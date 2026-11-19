@@ -20,6 +20,7 @@
 | 8 | [เรื่องที่ไม่ทำ: Redis](#8-เรื่องที่ไม่ทำ-redis) |
 | 9 | [เรื่องที่ต้องตัดสินใจ](#9-เรื่องที่ต้องตัดสินใจ) |
 | 10 | [ก่อนเริ่มงาน](#10-ก่อนเริ่มงาน) |
+| 11 | [Phase 6 (ร่าง): Hardening ของ lab ที่รันเป็น root](#11-phase-6-ร่าง-hardening-ของ-lab-ที่รันเป็น-root) |
 
 ---
 
@@ -31,7 +32,8 @@
 | 2 | ห้องแลปกับ AWS รันเหมือนกัน, port จาก EXPOSE, readiness | 2.2, 2.5, ครึ่งแรกของ 2.1 | backend | – | – | – | เล็ก-กลาง |
 | 3 | scanner อ่าน Cmd / Entrypoint / WorkingDir | ครึ่งหลังของ 2.1 | runner, backend, frontend | รัน role เดิมซ้ำ | – | – | เล็ก |
 | 4 | port บนเครื่องแลปไม่ชนกัน (**ข้าม** ดูข้อ 6) | 2.4 | backend, migration | – | – | – | กลาง |
-| 5 | smoke test ก่อน approve | 2.3 | backend, runner | **แก้ 2 role** | **ไฟล์ใหม่** | – | ใหญ่ |
+| 5 | ~~smoke test ก่อน approve~~ → **Preview บน AWS** (ดูข้อ 7) | 2.3 | backend, frontend, migration | – | – | – | กลาง |
+| 6 | **(ร่าง)** hardening ของ lab ที่รันเป็น root (ดูข้อ 11) | – (ไม่อยู่ใน issue) | backend | ชั้น 3 เท่านั้น | ชั้น 3 เท่านั้น | – | เล็ก (ชั้น 1–2) |
 
 - **ไม่มี Phase ไหนต้องแก้ Terraform** (มีเงื่อนไข ดูข้อ 6.6 และ 4.4)
 - **ไม่มี Phase ไหนต้องเพิ่ม Redis** (ข้อ 8)
@@ -301,6 +303,30 @@ Lab B:  เครื่อง :20002  →  app :8080   ✅ ไม่ชนกั
 
 ## 7. Phase 5: Smoke test ก่อน approve
 
+> **ตัดสินใจ (2026-11-20): ทำ "Preview บน AWS" แทน smoke test** รายละเอียดการทำอยู่ใน [LAB_IMAGE_UPLOAD_WORKING.md](LAB_IMAGE_UPLOAD_WORKING.md) ส่วน Phase 5
+>
+> **ตัวเลือกที่พิจารณา** (ปัญหาที่ Phase 5 แก้: image สแกนผ่านแต่เปิดไม่ขึ้น หลัง Phase 1–3 จะไปรู้ตอนมีคนกด Start ครั้งแรก)
+>
+> | ทาง | ทำอะไร | ผล |
+> |---|---|---|
+> | A | ไม่ทำ ให้อาจารย์ลองเปิดเอง | – |
+> | B | smoke อัตโนมัติหลัง approve แค่เตือน | เก็บไว้ |
+> | C | ปุ่มทดลองเปิด pod ชั่วคราวบน mn | **ตัด**: ต้องสร้างทางเข้าจากอินเทอร์เน็ตไป K3s ใหม่ (lab gateway ส่งต่อได้แค่ subnet ของ AWS) และเพิ่มภาระ master ที่คาดเดาไม่ได้ |
+> | D | smoke อัตโนมัติ + กันที่ publish (รันบน worker ที่ติด label) | เก็บไว้ ถ้าพบว่าอาจารย์ไม่ค่อย preview |
+> | E | ส่งอีเมลเตือนเมื่อ warm pod ช่วง prewarm ไม่ Ready | เก็บไว้ (งานเล็ก) |
+> | F | smoke เต็มรูปแบบตามแผนเดิมข้างล่าง (staging / promote / GC) | **ตัด**: D ได้ผลเท่ากันด้วยงานไม่ถึงครึ่ง |
+> | **G** | **Preview: ผู้สอนกดทดลองเปิด lab บน AWS ผ่าน lab gateway** | **เลือก** ใช้ของที่มีอยู่ทั้งหมด ไม่แตะเครื่องในบ้าน อาจารย์ลองใช้ lab จริงได้ และหลัง Phase 2 การเปิดสำเร็จ = ทุก port ตอบแล้ว |
+>
+> **รายละเอียดที่ตกลง**
+> - ใครกดได้: ผู้สร้างวิชา, ผู้สอนร่วม (`INSTRUCTOR`), admin (กติกาเดียวกับการแก้ lab `LabService.ensure_can_manage`) ยังไม่ทำ TA
+> - lab เป็น draft หรือ published ก็ได้ แต่ image ต้อง APPROVED
+> - เปิด AWS เสมอ อายุ `LAB_PREVIEW_MINUTES` = 10 นาที, 1 คน 1 preview ต่อ lab, ปิด burst = preview ปิดด้วย
+> - endpoint แยก `GET/POST/DELETE /labs/{id}/preview` (Start ของนักศึกษาไม่ถูกแตะ)
+> - ยังไม่เคย preview image ปัจจุบันแล้วจะ publish: **เตือน** แต่ยัง publish ได้
+> - ไม่นับใน activity / สถิติการเปิด lab ของนักศึกษา **แต่ยังนับใน billing** เพราะเสียค่า AWS จริง
+>
+> แผนเดิม (ทาง F) อยู่ข้างล่างไว้อ้างอิง **ไม่ได้ทำ**
+
 ### 7.1 ทำไม
 การสแกนตรวจว่า image **ปลอดภัยไหม** แต่ไม่ได้ตรวจว่า **เปิดได้จริงไหม** image ที่สแกนผ่านยังพังตอนรันได้หลายแบบ
 - คำสั่งรันจบเอง container ปิดทันที
@@ -443,3 +469,56 @@ Redis จะจำเป็นก็ต่อเมื่อรัน backend �
 - [ ] รันเทสให้ผ่านครบก่อนแก้อะไร (ดูตัวเลข skipped ทุกครั้ง)
 - [ ] แยก branch ใหม่จาก `main` ต่อ Phase เช่น `feature/lab-image-upload-p1`
 - [ ] อ่าน [archive/LAB_IMAGE_SCAN_GUIDE.md](archive/LAB_IMAGE_SCAN_GUIDE.md) ข้อ 1, 2, 4, 6 ก่อนเริ่ม Phase 3 และ 5
+
+---
+
+## 11. Phase 6 (ร่าง): Hardening ของ lab ที่รันเป็น root
+
+> **สถานะ: ร่าง ยังไม่ได้ทำ** (คุยกันเมื่อ 2026-11-19) ไม่อยู่ใน issue ของ Pete และ**ไม่เกี่ยวกับ Phase 5**
+> Phase 5 ถามว่า image "เปิดขึ้นไหม" ส่วน Phase นี้ถามว่า "ถ้านักศึกษาทำอะไรใน container จะลามออกนอก container ได้ไหม"
+> ข้อเสนอคือทำ**ก่อน**ขยาย Phase 5 ไปเป็น smoke อัตโนมัติ (ทาง D) เพราะ smoke pod ใช้ `_lab_container` ตัวเดียวกับ lab จริง
+
+### 11.1 ปัญหา
+- lab image ส่วนใหญ่รันเป็น root (scanner ขึ้น warning "image runs as root" บ่อย) นักศึกษาที่มี terminal ใน lab (เช่น code-server) จึงเป็น root ใน container
+- **บังคับ non-root ตรง ๆ ไม่ได้:** `runAsNonRoot` ทำให้ image ที่ user เป็น root เปิดไม่ขึ้นเลย และ `runAsUser: 1000` ทำให้ app ที่เขียน `/root` หรือฟัง port < 1024 พัง อีกทั้งหลายวิชาต้องให้นักศึกษา `apt install` ได้จริง
+- **เป้าหมายจึงเป็น:** เป็น root ใน container ได้ แต่ต้องไม่มีอำนาจนอก container
+
+### 11.2 สิ่งที่เจอในโค้ดตอนนี้
+pod ของ lab ในห้องแลป (`_lab_container` / `build_lab_pod` / DaemonSet ของ warm pod ใน [warm_pod_service.py](../web-portal/backend/app/services/warm_pod_service.py)) **ไม่ได้ตั้ง securityContext เลย**:
+- **mount token ของ service account ในทุก pod** (ค่าเริ่มต้นของ K8s) ใครอยู่ใน lab ก็อ่าน `/var/run/secrets/kubernetes.io/serviceaccount/token` ได้ ไม่ว่าจะเป็น root หรือไม่ (token ของ `default` ปกติแทบไม่มีสิทธิ์ แต่ไม่ควรอยู่ใน pod ของนักศึกษา และ egress ของ lab เปิดอยู่ จึงเรียก kube API ได้)
+- **ไม่ได้ใช้ seccomp** (kubelet ใช้ `Unconfined` ถ้าไม่ได้เปิด `--seccomp-default`) ขณะที่ Docker บน AWS ใช้ seccomp ค่าเริ่มต้นอยู่แล้ว **ห้องแลปจึงหลวมกว่า AWS**
+- lab อยู่ใน namespace `default` ร่วมกับของอื่น
+
+### 11.3 วิธีแก้ 3 ชั้น
+| ชั้น | ทำอะไร | ได้อะไร | ความเสี่ยงว่า image พัง | แก้ตรงไหน |
+|---|---|---|---|---|
+| **1** | pod: `automountServiceAccountToken: false`, `enableServiceLinks: false` / container: `seccompProfile: RuntimeDefault` | ปิด token + ทำให้ห้องแลปเท่ากับ Docker บน AWS | **ต่ำมาก** image ทุกตัวรันใต้ seccomp แบบเดียวกันบน AWS อยู่แล้ว | backend ~10 บรรทัด |
+| **2** | pod: `hostUsers: false` (user namespace) | root ใน container = uid ธรรมดา (เช่น 65536+) บนเครื่องจริง หลุดจาก container ได้ก็ไม่ใช่ root ของเครื่องแลป แต่ใน container ยังเป็น root, `apt install` ได้ปกติ **นี่คือวิธีแก้เรื่อง root ตัวจริง** | ต่ำ แต่ต้องลองบนเครื่องจริง | backend ~5 บรรทัด + flag `LAB_USER_NAMESPACES` (ค่าเริ่มต้นปิด) |
+| **3** | ย้าย lab ไป namespace ของตัวเอง + Pod Security `baseline` | K8s ปฏิเสธ pod ที่ privileged / hostPath / hostNetwork เป็นด่านกันโค้ดสร้าง pod ผิด | ต่ำ | backend (namespace) + manifest + Ansible role `k3s-server` + NetworkPolicy `vlab-lab-isolation` ต้องย้ายตาม |
+
+**ไม่ทำ:** `allowPrivilegeEscalation: false` (ทำให้ `sudo` ใน image ที่ user ไม่ใช่ root ใช้ไม่ได้ เช่น code-server ที่รันเป็น `coder`) และ drop `NET_RAW` (วิชาเครือข่ายต้องใช้ `ping`) ทั้งสองข้อแลกการใช้งานจริงมากเกินไป
+
+### 11.4 เงื่อนไขของชั้น 2 (user namespace)
+- K3s ที่ใช้คือ `v1.35.5+k3s1` (`ansible/group_vars/all.yml`) user namespace เปิดเป็นค่าเริ่มต้นตั้งแต่ K8s 1.33
+- **kernel ของเครื่อง worker ต้อง ≥ 6.3** (ต้องการ idmap mount) Ubuntu 24.04 ใช้ 6.8 ต้องเช็ก `uname -r` บนเครื่องแลปจริง
+- containerd ที่มากับ K3s 1.35 รองรับแล้ว
+- hostPort ใช้ร่วมกับ user namespace ได้ (network ของ pod ไม่เปลี่ยน)
+- ลองบน wn1 ก่อน: เปิด flag → เปิด lab เดิม 2–3 ตัว (code-server, busybox, image ที่ `apt install` ตอนเริ่ม) → ต้องเปิดได้ปกติ → ใน container `id` ต้องได้ `uid=0` แต่บนเครื่อง `ps -o uid` ของ process นั้นต้องไม่ใช่ 0
+
+### 11.5 ฝั่ง AWS
+- 1 EC2 ต่อ 1 session และเครื่องถูกลบเมื่อจบ หลุดจาก container ได้ก็เสียหายแค่เครื่องตัวเอง Docker ใส่ seccomp และตัด capability อันตรายให้แล้ว
+- user namespace บน AWS ต้องตั้ง `userns-remap` ใน Docker daemon ของ AMI แล้ว bake ใหม่ งานใหญ่ ได้ประโยชน์น้อยกว่าห้องแลป **ยังไม่ทำ**
+- ⚠️ **เรื่องที่ควรเช็กก่อนเรื่อง root:** process ใน container (ไม่ต้องเป็น root) อาจเรียก metadata ของ EC2 ที่ `169.254.169.254` แล้วได้ **credential ของ IAM role ของเครื่อง** Terraform ตั้ง IMDSv2 + `hop limit = 1` ให้ router กับเครื่อง experiment แต่**เครื่อง lab สร้างโดย SkyPilot** ยังไม่รู้ว่าตั้งแบบไหน
+  - เช็ก: ใน lab บน AWS (หรือใน Preview) รัน `curl -m 2 http://169.254.169.254/latest/meta-data/`
+  - ได้คำตอบ = ปัญหาจริง ต้องแก้ก่อน (ตั้ง IMDSv2 + hop limit 1 ใน config ของ SkyPilot / AMI หรือ iptables บล็อก `169.254.169.254` จาก `docker0`)
+  - ไม่ได้คำตอบ (timeout / 401) = ปลอดภัย
+
+### 11.6 ลำดับที่เสนอ
+1. ชั้น 1 ทำได้ทันที ทดสอบพร้อมรอบทดสอบ Phase 1–3, 5 ได้ (ไม่ต้องเปิดเครื่องเพิ่ม)
+2. ชั้น 2 ทำเป็น flag ปิดไว้ แล้วเปิดลองบน wn1 ในรอบทดสอบเดียวกัน
+3. เช็ก IMDS บน AWS ในรอบเดียวกัน (คำสั่งเดียว)
+4. ชั้น 3 ทำทีหลัง
+
+### 11.7 เทสที่ต้องมีเมื่อทำ
+- manifest ของ pod: `automountServiceAccountToken` เป็น `false`, มี `seccompProfile: RuntimeDefault`, `hostUsers: false` เฉพาะตอนเปิด flag, ไม่มี `allowPrivilegeEscalation` / capability ที่ทำให้ sudo พัง
+- warm pod (DaemonSet) และ direct pod ได้ค่าเดียวกัน (ใช้ `_lab_container` / pod spec ร่วมกัน)

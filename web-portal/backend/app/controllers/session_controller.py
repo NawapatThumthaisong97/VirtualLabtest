@@ -3,8 +3,10 @@ from typing import Optional
 from datetime import datetime
 
 from app.models.session import SessionStatus
+from app.models.user import User
 from app.schemas.session_schema import (
     CreateSessionResponse,
+    LabPreviewResponse,
     SessionDetailResponse,
     SessionResponse,
 )
@@ -38,3 +40,13 @@ class SessionController:
     def delete_session(self, session_id: UUID) -> dict:
         """ลบ session - stop cluster และ soft delete"""
         return self.service.delete_session(session_id)
+
+    # Preview: ผู้สอน / admin ทดลองเปิด lab บน AWS (docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 7)
+    def get_preview(self, user: User, lab_id: UUID) -> LabPreviewResponse:
+        return LabPreviewResponse(**self.service.get_preview(user, lab_id))
+
+    def start_preview(self, user: User, lab_id: UUID) -> LabPreviewResponse:
+        return LabPreviewResponse(**self.service.start_preview(user, lab_id))
+
+    def stop_preview(self, user: User, lab_id: UUID) -> LabPreviewResponse:
+        return LabPreviewResponse(**self.service.stop_preview(user, lab_id))

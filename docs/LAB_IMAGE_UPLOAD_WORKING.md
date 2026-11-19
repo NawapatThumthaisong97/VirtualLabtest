@@ -1092,3 +1092,273 @@ build `scan-runner` ด้วย Docker Desktop (`docker build -t vlab-scan-runn
 4. ถ้า deploy backend ที่ตั้ง `SCAN_RUNNER_VERSION=1.2.0` ก่อนรัน Ansible บน rn จะเห็นอาการอะไร ที่ไหน
 5. ทำไมคำเตือน "No command" อยู่ใน backend ไม่ใช่ใน runner
 6. ทำไมไม่ต้องแก้ `script/tailscale-acl.sh` ที่ยังอ้าง `scan-runner:1.1.0`
+
+---
+---
+
+# Phase 4: ข้าม
+
+ห้องแลปใช้ 1 เครื่อง = 1 นักศึกษา = 1 lab และ AWS ใช้ 1 EC2 = 1 lab port จึงไม่ชนกันในการใช้งานปกติ เหตุผลและกรณีขอบอยู่ใน [LAB_IMAGE_UPLOAD_PLAN.md](LAB_IMAGE_UPLOAD_PLAN.md) ข้อ 6
+
+---
+---
+
+# Phase 5: Preview (ผู้สอนทดลองเปิด lab บน AWS)
+
+> ส่วนหนึ่งของ [LAB_IMAGE_UPLOAD_PLAN.md](LAB_IMAGE_UPLOAD_PLAN.md) (ข้อ 7) · branch `feature/course-system`
+> หัวข้อของ Phase นี้ขึ้นต้นด้วย **P5-** เดิมแผนคือ "smoke test ก่อน approve" แต่ตัดสินใจเปลี่ยนเป็น Preview (เหตุผลและทางเลือกทั้งหมดอยู่ในแผนข้อ 7)
+
+## สารบัญ Phase 5
+
+| ข้อ | เรื่อง |
+|---|---|
+| P5-1 | [ปัญหาและทางที่เลือก](#p5-1-ปัญหาและทางที่เลือก) |
+| P5-2 | [ผลหลังแก้ (มุมมองอาจารย์)](#p5-2-ผลหลังแก้-มุมมองอาจารย์) |
+| P5-3 | [ไฟล์ที่แก้ทั้งหมด](#p5-3-ไฟล์ที่แก้ทั้งหมด) |
+| P5-4 | [Backend: กติกาของ Preview](#p5-4-backend-กติกาของ-preview) |
+| P5-5 | [Backend: เปิด / ดู / ปิด](#p5-5-backend-เปิด--ดู--ปิด) |
+| P5-6 | [Backend: ไม่ปนกับ session ของนักศึกษา](#p5-6-backend-ไม่ปนกับ-session-ของนักศึกษา) |
+| P5-7 | [Frontend](#p5-7-frontend) |
+| P5-8 | [เทส](#p5-8-เทส) |
+| P5-9 | [ทดสอบบนของจริง](#p5-9-ทดสอบบนของจริง) |
+| P5-10 | [Deploy](#p5-10-deploy) |
+| P5-11 | [ข้อจำกัดที่ยังเหลือ](#p5-11-ข้อจำกัดที่ยังเหลือ) |
+| P5-12 | [บทเรียนระหว่างทำ](#p5-12-บทเรียนระหว่างทำ) |
+| P5-13 | [คำถามทบทวน](#p5-13-คำถามทบทวน) |
+
+---
+
+## P5-1. ปัญหาและทางที่เลือก
+
+หลัง Phase 1–3 image ที่**สแกนผ่านแต่เปิดไม่ขึ้น** (app crash, ฟัง 127.0.0.1, port ผิด, ขาดไฟล์ / env) ยังถูก approve และไปรู้ก็ตอนมีคนกด Start ครั้งแรก ถ้าคนนั้นเป็นนักศึกษาทั้งห้องในคาบ คือแย่ที่สุด
+
+ตอนนี้อาจารย์**ลองเปิด lab ของตัวเองไม่ได้เลย** เพราะ Start (`create_session`) มีเงื่อนไขว่า lab ต้อง published **และ**คนกดต้องลงทะเบียนเป็นนักศึกษา
+
+ทางที่เลือก: ให้ผู้สอน**กด Preview** แล้วระบบเปิด lab บน **AWS ผ่าน lab gateway** ที่มีอยู่แล้ว ดีกว่าทางอื่นเพราะ
+- ใช้ของที่มีอยู่ทั้งหมด (launch บน AWS, lab gateway, การรอ port ของ Phase 2) ไม่แตะ Ansible / K8s / Terraform
+- ไม่เพิ่มภาระให้เครื่องในบ้าน (master รับหลายงานอยู่แล้ว)
+- อาจารย์**ลองใช้ lab จริง**ได้ ไม่ใช่แค่รู้ว่า "เปิดขึ้น"
+- หลัง Phase 2 session จะ RUNNING ก็ต่อเมื่อ**ทุก port ตอบแล้ว** การ preview สำเร็จจึงเท่ากับผ่าน smoke test ไปในตัว
+
+แลกกับค่า EC2 เล็กน้อยต่อครั้ง และต้องพึ่งให้อาจารย์กด (จึงมีคำเตือนตอน publish)
+
+---
+
+## P5-2. ผลหลังแก้ (มุมมองอาจารย์)
+
+```
+หน้า Labs ของวิชา → แถวของ lab (draft ก็ได้) → ปุ่ม 👁 (Preview)
+  └─ modal "Preview lab"
+       ├─ image ยังสแกนไม่ผ่าน → ปุ่มกดไม่ได้ + บอกเหตุผล
+       ├─ กด Start preview → "Starting the lab… ~3 minutes" (ปิด modal ได้ เครื่องยังเปิดต่อ)
+       ├─ สำเร็จ → ลิงก์ Port 8080 / … (เปิดแท็บใหม่) + นับถอยหลัง 10:00 + ปุ่ม Stop preview
+       └─ ล้ม → กล่องแดงพร้อมเหตุผลจาก backend + สาเหตุที่พบบ่อย
+
+แก้ lab → เปลี่ยนสถานะเป็น Published → Save
+  ├─ image นี้เคย preview สำเร็จแล้ว → บันทึกเลย
+  └─ ยังไม่เคย → "Publish without a preview?" [Go back] [Publish anyway]
+```
+
+---
+
+## P5-3. ไฟล์ที่แก้ทั้งหมด
+
+| ไฟล์ | แก้อะไร |
+|---|---|
+| [settings.py](../web-portal/backend/app/configs/settings.py) | `LAB_PREVIEW_MINUTES = 10` |
+| [session.py (model)](../web-portal/backend/app/models/session.py) | `is_preview` (Boolean, `server_default false`) |
+| [20261120_01_session_is_preview.py](../web-portal/backend/migrations/versions/20261120_01_session_is_preview.py) | ใหม่: เพิ่มคอลัมน์ |
+| [session_service.py](../web-portal/backend/app/services/session_service.py) | `get_preview` / `start_preview` / `stop_preview` + helper / `_new_sky_session(is_preview=…)` / `create_session` ไม่นับ preview ตอนเช็ก session ซ้ำ |
+| [session_schema.py](../web-portal/backend/app/schemas/session_schema.py) | `PreviewSessionResponse`, `LabPreviewResponse` (camelCase) |
+| [session_controller.py](../web-portal/backend/app/controllers/session_controller.py) / [session_route.py](../web-portal/backend/app/routes/session_route.py) | `GET/POST/DELETE /api/labs/{lab_id}/preview` |
+| [activity_service.py](../web-portal/backend/app/services/activity_service.py) | ไม่นับ preview ใน feed ของนักศึกษาและ `launch_count` ของผู้สอน |
+| [test_lab_preview.py](../web-portal/backend/tests/session/test_lab_preview.py) | ใหม่ 23 ข้อ |
+| [labPreview.ts](../web-portal/frontend/src/services/labPreview.ts) | ใหม่: API client |
+| [LabPreviewModal.tsx](../web-portal/frontend/src/components/instructor/LabPreviewModal.tsx) | ใหม่: modal ของ Preview |
+| [LabsTab.tsx](../web-portal/frontend/src/components/instructor/LabsTab.tsx) | ปุ่ม Preview + `needsPublishWarning` + กล่องยืนยันตอน publish |
+| [LabPreview.test.tsx](../web-portal/frontend/src/__tests__/LabPreview.test.tsx) | ใหม่ 11 ข้อ |
+
+**ไม่แตะ:** Ansible, Terraform, K8s manifest, scan-runner, AMI
+
+---
+
+## P5-4. Backend: กติกาของ Preview
+
+| # | กติกา | โค้ด |
+|---|---|---|
+| 1 | คนกดต้องเป็นผู้สร้างวิชา / ผู้สอนร่วม / admin | `LabService.ensure_can_manage(user, course_id)` (ตัวเดียวกับที่ใช้แก้ lab) |
+| 2 | lab ต้องยังไม่ถูกลบ สถานะ draft / published ก็ได้ | `_preview_lab` |
+| 3 | lab ต้องมี image และ image ต้อง **APPROVED** อยู่วิชาเดียวกัน | `start_preview` → `LabImageMissingError` / `LabImageNotReadyError` |
+| 4 | admin ปิด burst (AWS) อยู่ = preview ปิดด้วย | `admin_billing_service.is_burst_enabled` → `CloudBurstDisabledError` |
+| 5 | **AWS เสมอ** ไม่สนว่า lab ตั้งไว้เป็น K3s | `_new_sky_session(..., RunTarget.AWS, ...)` |
+| 6 | อายุ `LAB_PREVIEW_MINUTES` ทั้ง autostop ของ SkyPilot และ `expires_at` | `autostop_minutes=` / `lifetime_minutes=` |
+| 7 | 1 คน 1 preview ต่อ lab กดซ้ำได้ตัวเดิม | `_active_preview` |
+
+**ทำไมใช้ `ensure_can_manage` แทนเขียนสิทธิ์ใหม่:** "คนที่แก้ lab ได้ = คนที่ลองเปิด lab ได้" เข้าใจง่าย และไม่ต้องเพิ่ม permission ใหม่ใน RBAC กติกาเดียวกันนี้ไม่รวม TA (ตามที่ตกลง) โดยอัตโนมัติ
+
+**ทำไมตรวจสิทธิ์ใน service ไม่ใช่ `verify_permission` ของ route:** ต้องรู้ก่อนว่า lab อยู่วิชาไหนถึงจะตัดสินได้ เหมือน route สร้าง / แก้ lab ที่ตรวจใน service อยู่แล้ว
+
+**ทำไมเป็น endpoint แยก ไม่ใช่ `POST /sessions` + flag:** ถ้ารวมกัน โค้ดตรวจสิทธิ์สองแบบจะอยู่ในฟังก์ชันเดียว วันหนึ่งอาจเผลอให้นักศึกษาส่ง flag มาข้ามเงื่อนไข "ต้อง published" ได้ แยก endpoint แล้ว `create_session` ของนักศึกษาไม่ถูกแตะเลย (มีเทส `test_student_start_on_draft_is_still_blocked` กันไว้) แต่เบื้องหลังยังใช้ `_new_sky_session` + `_run_sky_launch` ตัวเดียวกัน ส่วนเปิดเครื่อง / ล้มแล้ว down / เก็บ log จึงเป็นโค้ดเดิมที่เทสกับ AWS จริงมาแล้ว
+
+---
+
+## P5-5. Backend: เปิด / ดู / ปิด
+
+| endpoint | ทำอะไร |
+|---|---|
+| `GET /api/labs/{id}/preview` | preview ที่ยังไม่จบของ**คนที่ถาม** + `lastSuccessAt` ของ image ปัจจุบัน + `minutes` |
+| `POST /api/labs/{id}/preview` | เปิดแล้ว**รอจนพร้อม** (~3 นาที แบบเดียวกับ Start ของนักศึกษา) มีอยู่แล้ว = คืนตัวเดิม |
+| `DELETE /api/labs/{id}/preview` | ปิด preview ของคนที่ถาม (ใช้ `delete_session` เดิม: down เครื่อง + soft delete) |
+
+ทั้งสามตัวคืนรูปแบบเดียวกัน (`LabPreviewResponse`) หน้าเว็บจึงอัปเดต state จากผลของคำสั่งไหนก็ได้
+
+### `_settle_preview`: เก็บกวาด preview ที่ไม่มีจริงแล้ว
+| สภาพ | ทำอะไร |
+|---|---|
+| PENDING ค้างเกิน `PENDING_TIMEOUT` (backend ตายกลาง launch) | FAILED (`STALE_PENDING`) + เก็บกวาดเครื่อง |
+| RUNNING แต่เลย `expires_at` แล้ว | STOPPED (`EXPIRED`) + down ซ้ำเผื่อ autostop ยังไม่ลบ |
+
+เรียกทั้งตอน GET และ POST จึงกด Preview ใหม่ได้ทันทีหลังหมดเวลา ไม่ต้องรอ session reconciler
+
+### `lastSuccessAt`: "เคย preview สำเร็จแล้วหรือยัง"
+```python
+max(started_at) ของ session ที่
+  lab_id = lab นี้, lab_image_id = image ปัจจุบันของ lab, is_preview = true, endpoints IS NOT NULL
+```
+- **`endpoints IS NOT NULL`** = เคยถึง RUNNING (`_run_sky_launch` ตั้ง endpoints เฉพาะตอนสำเร็จ) preview ที่ล้มจึงไม่นับ
+- **นับแม้ถูกลบ (soft delete) หรือหมดอายุไปแล้ว** ปิด preview แล้วคำเตือนตอน publish ก็ยังไม่กลับมา
+- **ผูกกับ image ปัจจุบัน** เปลี่ยน image ของ lab = ต้อง preview ใหม่
+- **ของใครก็ได้ที่มีสิทธิ์** ผู้สอนร่วมลองแล้วนับให้ทั้งวิชา แต่ preview **ที่กำลังเปิดอยู่**เป็นของคนที่เปิดเท่านั้น
+- คำนวณจากตาราง sessions ที่มีอยู่ ไม่ต้องเพิ่มคอลัมน์ใน `labs`
+
+---
+
+## P5-6. Backend: ไม่ปนกับ session ของนักศึกษา
+
+| ที่ | preview นับไหม | เหตุผล |
+|---|---|---|
+| เช็ก "มี session ของ lab นี้อยู่แล้ว" ใน `create_session` | **ไม่** | ผู้สอนที่ลงทะเบียนเป็นนักศึกษาด้วย (เช่น `world.user` ในเทส) จะไม่ถูกบล็อกตอนกด Start จริง |
+| activity feed ของนักศึกษา | **ไม่** | preview ไม่ใช่การทำแลป |
+| `launch_count` (จำนวนครั้งที่นักศึกษาเปิด lab วันนี้) ใน feed ของผู้สอน | **ไม่** | preview ของผู้สอนร่วม / admin ไม่ใช่นักศึกษาเปิด |
+| billing / ค่า AWS / หน้า admin monitor | **นับ** | เครื่องเปิดจริงและเสียเงินจริง ถ้าไม่นับ ยอดเงินจะไม่ตรงกับบิลของ AWS |
+
+ตอนวางแผนเคยเขียนว่า "ไม่นับใน billing" แต่เปลี่ยนเป็นนับ เพราะการซ่อนค่าใช้จ่ายจริงจาก admin เป็นเรื่องที่ไม่ควรทำ
+
+---
+
+## P5-7. Frontend
+
+### `LabPreviewModal`
+| สถานะ | แสดง |
+|---|---|
+| image ไม่มี / ยังสแกนไม่ผ่าน | ข้อความบอกเหตุผล ปุ่ม Start ถูกปิด |
+| กำลังเปิด (`starting` หรือ `active.status = pending`) | "Starting the lab… about 3 minutes, you can close this window" |
+| running | ลิงก์ของทุก port (เปิดแท็บใหม่ `noopener`), นับถอยหลังจาก `expiresAt`, ปุ่ม Stop |
+| ล้ม | กล่องแดง: ข้อความจาก backend + สาเหตุที่พบบ่อย (exit ทันที / ฟัง 127.0.0.1 / port ไม่ตรง) |
+| ว่าง | "Last successful preview of this image: …" หรือ "not been previewed yet" |
+
+- **ปิด modal ระหว่างกำลังเปิดได้:** POST ยังทำงานต่อที่ backend เปิด modal ใหม่ GET จะได้ `pending` แล้ว modal ถามซ้ำทุก 5 วินาทีจนพร้อม
+- **นับถอยหลังถึง 0 → ถามใหม่:** backend จะปิด preview ที่หมดอายุให้ (`_settle_preview`) modal กลับไปสถานะว่าง
+- `secondsLeft` / `formatCountdown` แยกเป็นฟังก์ชันล้วนให้เทสได้
+
+### `LabsTab`
+- ปุ่ม 👁 แสดงเฉพาะ lab ที่มี image (lab อ่านอย่างเดียวไม่มีอะไรให้ preview) ขยายคอลัมน์ action จาก 84px เป็น 124px
+- **คำเตือนตอน publish** (`needsPublishWarning`, ฟังก์ชันล้วน):
+
+| สถานการณ์ | เตือน |
+|---|---|
+| สถานะไม่ใช่ published หรือ lab ไม่มี image | ไม่ |
+| published อยู่แล้วด้วย image เดิม (แก้อย่างอื่น) | ไม่ |
+| image นี้เคย preview สำเร็จ | ไม่ |
+| lab ใหม่ที่ตั้ง published ทันที | เตือน |
+| เปลี่ยน image (preview เก่าไม่นับ) | เตือน |
+| เช็กสถานะ preview ไม่ได้ (เน็ต / สิทธิ์) | เตือน (เตือนไว้ก่อนปลอดภัยกว่า) |
+
+กด "Publish anyway" แล้วบันทึกตามปกติ (เตือนแต่ไม่ห้าม ตามที่ตกลง)
+
+---
+
+## P5-8. เทส
+
+### Backend (`test_lab_preview.py` 23 ข้อ)
+| กลุ่ม | เทส |
+|---|---|
+| ใครกดได้ | ผู้สร้างวิชา / ผู้สอนร่วม / admin ได้ · นักศึกษา / TA / ผู้สอนวิชาอื่นได้ 403 และไม่มีเครื่องถูกเปิด · Start ของนักศึกษากับ lab draft ยังถูกกันเหมือนเดิม |
+| การเปิด | lab K3s ไปเปิดบน AWS, `is_preview`, `expires_at` ≈ 10 นาที · lab published ก็ preview ได้ · กดซ้ำได้ตัวเดิม · หมดอายุแล้วเปิดใหม่ได้ · image ยังไม่ approved ไม่ได้ · lab ไม่มี image ไม่ได้ · ปิด burst ไม่ได้ · setup ล้ม → FAILED + down + ไม่นับว่าสำเร็จ |
+| สถานะ | ยังไม่เคย · ปิดแล้วยังจำว่าเคยสำเร็จ · ผู้สอนร่วมลองแล้วนับให้ แต่ preview ที่เปิดอยู่เป็นของคนเปิด · เปลี่ยน image ต้อง preview ใหม่ · ปิดตอนไม่มี = ไม่ทำอะไร |
+| ไม่ปนกับนักศึกษา | ผู้สอนที่เป็นนักศึกษาด้วยยังกด Start ได้ขณะ preview เปิดอยู่ · `launch_count` นับแค่ Start ของนักศึกษา (มี Start จริง 1 ครั้งเป็นตัวเทียบ) |
+| API | GET / POST / DELETE ผ่าน app จริง, body เป็น camelCase, นักศึกษาได้ 403 |
+
+### Frontend (`LabPreview.test.tsx` 11 ข้อ)
+`needsPublishWarning` 4 ข้อ (ตามตารางใน P5-7) · modal: image ยังไม่ผ่าน = กดไม่ได้ / เปิดสำเร็จเห็นลิงก์ + ปุ่ม Stop / ล้มเห็นเหตุผล / pending ถูกถามซ้ำจน running / แสดงครั้งล่าสุดที่สำเร็จ · countdown 2 ข้อ
+
+### Migration
+up → down → up บน DB ชั่วคราวผ่าน (`sessions.is_preview` มี → ไม่มี → มี)
+
+### ผล
+| ชุด | ผล |
+|---|---|
+| Backend `test_lab_preview.py` | 23 passed |
+| Backend ทั้งหมด | **768 passed, 2 failed, 3 skipped** (2 ตัวที่ล้มคือเทส SIEM ที่ต้องมี docker ใน WSL เหมือน Phase ก่อน ๆ) |
+| Frontend | 84 passed, `tsc -b` ผ่าน, `oxlint` ไม่มี error |
+
+---
+
+## P5-9. ทดสอบบนของจริง
+
+ต้องเปิดแค่ **AWS** (ไม่ต้องเปิดเครื่องแลป) ทดสอบด้วย backend ใน WSL ได้ ลิงก์จะเป็น private IP ของ EC2 (เปิดผ่าน Tailscale) เพราะ lab gateway เปิดเฉพาะบน `webservice-1`
+
+| # | ทำอะไร | ผลที่ต้องเห็น |
+|---|---|---|
+| 1 | login เป็นผู้สอน → lab draft ที่ image approved → Preview → Start | ~3 นาทีได้ลิงก์, เปิดได้, นับถอยหลังจาก 10:00 |
+| 2 | กด Stop | `sky status` ไม่มีเครื่องค้าง |
+| 3 | ปล่อยครบ 10 นาที | เครื่องหายเอง (autostop), modal กลับเป็นว่าง, `sky status` ว่าง |
+| 4 | Preview image ที่ app ฟัง 127.0.0.1 | ล้มใน ~4–5 นาที พร้อมข้อความ `port … not ready` |
+| 5 | publish lab ที่ยังไม่เคย preview | มีกล่องเตือน / publish lab ที่ preview แล้ว = ไม่มี |
+| 6 | login เป็นนักศึกษา เรียก `POST /api/labs/{id}/preview` เอง | 403 |
+| 7 | (ถ้าเปิด gateway บน webservice-1) Preview จากที่บ้าน | ลิงก์เป็น `https://l-<token>-<port>.<domain>` เปิดได้จากอินเทอร์เน็ต |
+
+---
+
+## P5-10. Deploy
+1. backend restart (migration `20261120_01` รันเองตอนเริ่มผ่าน `init_db.py` บน webservice-1 หรือ `alembic upgrade head` ใน WSL)
+2. frontend build ใหม่
+3. ไม่ต้องรัน Ansible ไม่ต้องแตะ Terraform / AMI
+4. ปรับอายุได้ทาง `.env`: `LAB_PREVIEW_MINUTES=15`
+
+ถอยกลับ: deploy โค้ดเดิม แล้ว `alembic downgrade 20261118_01`
+
+---
+
+## P5-11. ข้อจำกัดที่ยังเหลือ
+
+| # | เรื่อง | ผลกระทบ |
+|---|---|---|
+| 1 | ขึ้นกับว่าอาจารย์กด Preview | ถ้าไม่กดและข้ามคำเตือน ปัญหาจะไปเจอตอน Start เหมือนเดิม ถ้าพบบ่อยค่อยทำทาง D (smoke อัตโนมัติ) |
+| 2 | ทดสอบบน AWS ไม่ใช่ pod ในห้องแลป | ปัญหาของ image เจอเหมือนกัน (Phase 2 ทำให้สองที่รันคำสั่งแบบเดียวกันแล้ว) ส่วนปัญหาของระบบห้องแลป (probe / NetworkPolicy) ไม่ขึ้นกับ image ทดสอบครั้งเดียวในรอบทดสอบ |
+| 3 | POST รอ ~3 นาทีใน request เดียว | แบบเดียวกับ Start ของนักศึกษา ถ้ามี proxy ที่ตัด request ยาวต้องตั้ง timeout ให้พอ |
+| 4 | กด Stop ระหว่างกำลังเปิด | down เครื่องได้ แต่ POST ที่ยังรออยู่จะได้ error กลับ (เครื่องหายกลางทาง) ไม่มีเครื่องค้าง |
+| 5 | เสียค่า EC2 ทุกครั้ง | ~10 นาที / ครั้ง นับใน billing ตามจริง admin ปิดได้ด้วยการปิด burst |
+
+---
+
+## P5-12. บทเรียนระหว่างทำ
+
+### P5-12.1 เทสที่ผ่านเพราะไม่ได้ทดสอบอะไร (อีกแล้ว)
+เทสแรกของ "preview ไม่ถูกนับใน `launch_count`" เรียก feed ในนามผู้สร้างวิชา (`world.user`) ซึ่ง**มี role เป็นนักศึกษา** feed ที่ได้จึงเป็นแบบนักศึกษาซึ่งไม่มี `launch_count` อยู่แล้ว เทสผ่านไม่ว่าโค้ดจะถูกหรือผิด
+แก้โดยเรียกในนาม admin (ได้ feed แบบผู้สอน) และเพิ่ม Start ของนักศึกษาจริง 1 ครั้งเป็นตัวเทียบ แล้วเช็กว่านับได้ **1 พอดี** (ไม่ใช่แค่ "ไม่มี")
+> **💡** เทสแบบ "X ต้องไม่ถูกนับ" ต้องมีตัวเทียบที่**ต้องถูกนับ**อยู่ด้วยเสมอ ไม่งั้นเทสผ่านได้เพราะไม่มีอะไรถูกนับเลย (เหมือน P2-12.3)
+
+### P5-12.2 เปลี่ยนใจเรื่อง billing
+ตอนคุยเสนอว่า "preview ไม่นับใน billing" แต่ตอนเขียนจริงเห็นว่า billing คือค่า AWS ที่จ่ายจริง ถ้าไม่นับ หน้า admin จะต่ำกว่าบิลจริง จึงนับใน billing และไม่นับเฉพาะสถิติที่บอกว่า "นักศึกษาใช้ lab แค่ไหน"
+
+---
+
+## P5-13. คำถามทบทวน
+
+1. ถ้าเพิ่ม flag `preview: true` ใน `POST /sessions` แทนการทำ endpoint แยก จะเสี่ยงอะไร
+2. ทำไม `lastSuccessAt` ดูจาก `endpoints IS NOT NULL` ไม่ใช่ `status = RUNNING`
+3. อาจารย์ preview แล้วเปลี่ยน image ของ lab แล้วกด publish จะเห็นคำเตือนไหม เพราะอะไร
+4. ทำไมการ preview สำเร็จถึงเท่ากับผ่าน smoke test (โยงกับ Phase 2)
+5. ถ้า admin ปิด burst ระหว่างที่ preview เปิดอยู่ เครื่องนั้นจะเป็นอย่างไร (ดูว่าเช็ก burst ตอนไหน)
+6. ทำไม preview ยังนับใน billing แต่ไม่นับใน `launch_count`

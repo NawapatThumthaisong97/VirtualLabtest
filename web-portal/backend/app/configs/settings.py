@@ -240,6 +240,9 @@ class Settings(BaseSettings):
     # AWS: หลัง docker run รอให้ทุก port ของ lab ตอบได้นานสุดกี่วินาที ไม่ทัน = setup ล้ม, session FAILED, เครื่องถูกลบ
     # (docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 4.4) ต้องรวมกับเวลา pull แล้วไม่เกิน JOB_START_TIMEOUT (10 นาที)
     AWS_LAB_READY_TIMEOUT: int = 180
+    # Preview: อาจารย์ / admin ทดลองเปิด lab (แม้ยังเป็น draft) บน AWS เครื่องอยู่ได้กี่นาทีแล้วถูกลบเอง
+    # (docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 7) เปิดเครื่อง + pull ~3 นาที เหลือให้ลองใช้ ~7 นาที
+    LAB_PREVIEW_MINUTES: int = 10
 
     # คาบ online (docs/AWS_PRELAUNCH.md): เปิด EC2 รอไว้ให้นักศึกษาทุกคนที่ลงทะเบียนก่อนคาบ
     # ปิดไว้เป็นค่าเริ่มต้น เพราะเปิดแล้วเสียเงิน AWS จริงทุกคาบ online ทำงานใน scheduler รอบเดียวกับ prewarm

@@ -1,4 +1,5 @@
 from uuid import UUID, uuid4
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Optional, Any, TypeVar
@@ -39,6 +40,7 @@ from app.exceptions.domain import (
     ClusterOperationError,
     ForbiddenError,
     CloudBurstDisabledError,
+    LabImageNotReadyError,
 )
 from app.utils.logger import logger
 
@@ -401,7 +403,9 @@ class SessionService:
                 SessionModel.lab_id == lab_id,
                 # PENDING ด้วย กันกด Start ซ้ำระหว่างที่ launch รอบแรกยังไม่เสร็จ
                 SessionModel.status.in_([SessionStatus.RUNNING, SessionStatus.PENDING]),
-                SessionModel.deleted_at.is_(None)
+                SessionModel.deleted_at.is_(None),
+                # preview ของผู้สอนแยกจาก Start ปกติ (ผู้สอนที่ลงทะเบียนเป็นนักศึกษาด้วยจะไม่ถูกบล็อก)
+                SessionModel.is_preview.is_(False),
             )
             .first()
         )
@@ -516,7 +520,8 @@ class SessionService:
     def _new_sky_session(self, user_id: UUID, lab: Lab, lab_image: LabImage, run_target: RunTarget,
                          pin_node: Optional[str], class_slot_id: Optional[UUID],
                          prelaunched_at: Optional[datetime] = None,
-                         autostop_minutes: Optional[int] = None) -> tuple[SessionModel, Any]:
+                         autostop_minutes: Optional[int] = None,
+                         is_preview: bool = False) -> tuple[SessionModel, Any]:
         """สร้าง task ของ SkyPilot + record PENDING (ยังไม่ launch) คืน (session, task)
 
         แยกจาก _run_sky_launch ให้ prelaunch scheduler สร้าง record ทุกคนก่อน แล้วค่อย launch ใน thread
@@ -561,6 +566,7 @@ class SessionService:
             class_slot_id=class_slot_id,
             prelaunched_at=prelaunched_at,
             gateway_token=gateway_token,
+            is_preview=is_preview,
         )
         self.db.add(new_session)
         self.db.commit()
@@ -628,6 +634,138 @@ class SessionService:
             "started_at": session.started_at,
             "expires_at": session.expires_at,
         }
+
+    # ------------------------------------------------------------ Preview (docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 7)
+    #
+    # ผู้สอนของวิชา / admin ทดลองเปิด lab (แม้ยังเป็น draft) ก่อนให้นักศึกษาใช้
+    # - สิทธิ์: กติกาเดียวกับการแก้ lab (LabService.ensure_can_manage) ไม่ต้องลงทะเบียนเป็นนักศึกษา
+    # - image ต้อง APPROVED (ด่านความปลอดภัยไม่ถูกข้าม preview ข้ามแค่ "lab ยังเป็น draft")
+    # - เปิด AWS เสมอ (ได้ลิงก์ผ่าน lab gateway ไม่ยึดเครื่องแลป) อายุ LAB_PREVIEW_MINUTES
+    # - 1 คนมี preview ได้ทีละตัวต่อ lab กดซ้ำได้ตัวเดิม
+    # - endpoint แยกจาก Start ของนักศึกษา (create_session ไม่ถูกแตะ กติกาเดิมยังครบ)
+    # หลัง Phase 2 session จะ RUNNING ก็ต่อเมื่อทุก port ตอบแล้ว preview ที่สำเร็จจึงแปลว่า image เปิดได้จริง
+
+    def _preview_lab(self, user: User, lab_id: UUID) -> Lab:
+        lab = self.lab_repository.find_by_id(lab_id)
+        if not lab or lab.deleted_at is not None:
+            raise LabNotFoundError(f"Lab with id {lab_id} not found")
+        # import ในฟังก์ชัน: lab_service ไม่ได้พึ่ง session_service แต่กันวงจร import ในอนาคต
+        from app.services.lab_service import LabService
+        LabService(self.db, self.lab_repository).ensure_can_manage(user, lab.course_id)
+        return lab
+
+    def _active_preview(self, user_id: UUID, lab_id: UUID) -> Optional[SessionModel]:
+        return (
+            self.db.query(SessionModel)
+            .filter(
+                SessionModel.user_id == user_id,
+                SessionModel.lab_id == lab_id,
+                SessionModel.is_preview.is_(True),
+                SessionModel.status.in_([SessionStatus.PENDING, SessionStatus.RUNNING]),
+                SessionModel.deleted_at.is_(None),
+            )
+            .order_by(SessionModel.started_at.desc())
+            .first()
+        )
+
+    def _settle_preview(self, session: SessionModel) -> Optional[SessionModel]:
+        """preview ที่ค้าง (backend ตายกลาง launch) หรือหมดอายุแล้ว -> ปิดให้ แล้วคืน None"""
+        if session.status == SessionStatus.PENDING and self._is_stale_pending(session):
+            self._end_session(session, SessionStatus.FAILED, SessionEndReason.STALE_PENDING)
+            self._cleanup_quietly(session)
+            return None
+        if session.status == SessionStatus.RUNNING and session.expires_at is not None:
+            expires_at = session.expires_at
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=timezone.utc)
+            if datetime.now(timezone.utc) >= expires_at:
+                # autostop ลบเครื่องเองอยู่แล้ว down ซ้ำเผื่อไว้ (ไม่มี = ไม่เป็นไร)
+                self._end_session(session, SessionStatus.STOPPED, SessionEndReason.EXPIRED)
+                if session.sky_cluster_name:
+                    self._down_quietly(session.sky_cluster_name)
+                return None
+        return session
+
+    def _last_preview_ok(self, lab: Lab) -> Optional[datetime]:
+        """ครั้งล่าสุดที่ preview ของ image ปัจจุบันของ lab นี้เปิดสำเร็จ (ใครก็ได้ที่มีสิทธิ์)
+
+        สำเร็จ = เคยได้ endpoints (ตั้งตอน RUNNING เท่านั้น) นับแม้ถูกลบ / หมดอายุไปแล้ว
+        เปลี่ยน image ของ lab = ต้อง preview ใหม่ (เทียบ lab_image_id)
+        """
+        if lab.image_id is None:
+            return None
+        return (
+            self.db.query(func.max(SessionModel.started_at))
+            .filter(
+                SessionModel.lab_id == lab.id,
+                SessionModel.lab_image_id == lab.image_id,
+                SessionModel.is_preview.is_(True),
+                SessionModel.endpoints.isnot(None),
+            )
+            .scalar()
+        )
+
+    @staticmethod
+    def _preview_session_dict(session: SessionModel) -> dict:
+        return {
+            "session_id": session.id,
+            "status": session.status.value,
+            "endpoints": session.endpoints if session.status == SessionStatus.RUNNING else None,
+            "started_at": session.started_at,
+            "expires_at": session.expires_at,
+        }
+
+    def get_preview(self, user: User, lab_id: UUID) -> dict:
+        """สถานะ preview ของคนที่ถาม + ครั้งล่าสุดที่ image ปัจจุบัน preview สำเร็จ (หน้าอาจารย์ใช้เตือนตอน publish)"""
+        lab = self._preview_lab(user, lab_id)
+        active = self._active_preview(user.id, lab.id)
+        if active is not None:
+            active = self._settle_preview(active)
+        return {
+            "lab_id": lab.id,
+            "image_id": lab.image_id,
+            "active": self._preview_session_dict(active) if active is not None else None,
+            "last_success_at": self._last_preview_ok(lab),
+            "minutes": settings.LAB_PREVIEW_MINUTES,
+        }
+
+    def start_preview(self, user: User, lab_id: UUID) -> dict:
+        """เปิด preview บน AWS แล้วรอจนพร้อม (~3 นาที เหมือน Start ปกติ) มีอยู่แล้ว = คืนตัวเดิม ไม่เปิดเครื่องซ้อน"""
+        lab = self._preview_lab(user, lab_id)
+
+        active = self._active_preview(user.id, lab.id)
+        if active is not None and self._settle_preview(active) is not None:
+            return self.get_preview(user, lab_id)
+
+        if not lab.image_id:
+            raise LabImageMissingError(f"Lab {lab_id} does not have an image assigned")
+        lab_image = self.lab_image_repository.find_by_id(lab.image_id)
+        if not lab_image or lab_image.course_id != lab.course_id:
+            raise LabImageNotFoundError(f"LabImage with id {lab.image_id} not found")
+        if lab_image.status != ImageStatus.APPROVED:
+            raise LabImageNotReadyError("Lab image has not passed the security scan yet")
+        if not admin_billing_service.is_burst_enabled(self.db):
+            raise CloudBurstDisabledError(
+                "ปิดการเปิด lab บน AWS ชั่วคราว (admin ปิด burst เช่นใช้เกิน budget) จึงทดลองเปิดไม่ได้"
+            )
+
+        minutes = settings.LAB_PREVIEW_MINUTES
+        new_session, task = self._new_sky_session(
+            user.id, lab, lab_image, RunTarget.AWS, pin_node=None, class_slot_id=None,
+            autostop_minutes=minutes, is_preview=True,
+        )
+        logger.info(f"[preview] {user.id} previews lab {lab.id} on {new_session.sky_cluster_name}")
+        # launch พัง = FAILED + down + raise ClusterOperationError (ข้อความมีเหตุผล เช่น port ไม่ตอบ)
+        self._run_sky_launch(new_session, task, lab_image, lifetime_minutes=minutes)
+        return self.get_preview(user, lab_id)
+
+    def stop_preview(self, user: User, lab_id: UUID) -> dict:
+        """ปิด preview ของคนที่ถาม (ไม่มี = ไม่ต้องทำอะไร)"""
+        lab = self._preview_lab(user, lab_id)
+        active = self._active_preview(user.id, lab.id)
+        if active is not None:
+            self.delete_session(active.id)
+        return self.get_preview(user, lab_id)
 
     def _prelaunched_for(self, user_id: UUID, lab_id: UUID) -> Optional[SessionModel]:
         """เครื่องที่ prelaunch เปิดรอไว้ให้ user นี้ใน lab นี้ และยังไม่มีใครรับ (PENDING / RUNNING)"""

@@ -17,6 +17,7 @@ from app.repositories.lab_image_repository import LabImageRepository
 from app.schemas.session_schema import (
     CreateSessionRequest,
     CreateSessionResponse,
+    LabPreviewResponse,
     SessionDetailResponse,
     SessionResponse,
 )
@@ -147,6 +148,54 @@ def delete_session(
         "data": controller.delete_session(session_id),
     }
 
+
+
+# ---------------------------------------------------------------- Preview
+# ผู้สอนของวิชา / admin ทดลองเปิด lab บน AWS แม้ยังเป็น draft (docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 7)
+# สิทธิ์ตรวจใน service (กติกาเดียวกับการแก้ lab) ไม่ใช้ verify_permission ของ route
+# เพราะต้องรู้ว่า lab อยู่วิชาไหนก่อน แยกจาก POST /sessions ของนักศึกษาโดยตั้งใจ
+
+
+@router.get("/labs/{lab_id}/preview", response_model=ApiResponse[LabPreviewResponse])
+def get_lab_preview(
+    lab_id: UUID,
+    current_user: User = Depends(get_current_user),
+    controller: SessionController = Depends(get_controller),
+):
+    """preview ที่ยังไม่จบของคนที่ถาม + ครั้งล่าสุดที่ image ปัจจุบัน preview สำเร็จ"""
+    return {
+        "success": True,
+        "message": "Lab preview state",
+        "data": controller.get_preview(current_user, lab_id),
+    }
+
+
+@router.post("/labs/{lab_id}/preview", response_model=ApiResponse[LabPreviewResponse])
+def start_lab_preview(
+    lab_id: UUID,
+    current_user: User = Depends(get_current_user),
+    controller: SessionController = Depends(get_controller),
+):
+    """เปิด preview บน AWS แล้วรอจนพร้อม (~3 นาที) มีอยู่แล้ว = คืนตัวเดิม"""
+    return {
+        "success": True,
+        "message": "Lab preview started",
+        "data": controller.start_preview(current_user, lab_id),
+    }
+
+
+@router.delete("/labs/{lab_id}/preview", response_model=ApiResponse[LabPreviewResponse])
+def stop_lab_preview(
+    lab_id: UUID,
+    current_user: User = Depends(get_current_user),
+    controller: SessionController = Depends(get_controller),
+):
+    """ปิด preview ของคนที่ถาม"""
+    return {
+        "success": True,
+        "message": "Lab preview stopped",
+        "data": controller.stop_preview(current_user, lab_id),
+    }
 
 
 @router.get("/v1/whoami", response_model=ApiResponse[dict])
