@@ -54,7 +54,8 @@ class ActivityService:
             select(Session, Lab, Course)
             .join(Lab, Session.lab_id == Lab.id)
             .join(Course, Lab.course_id == Course.id)
-            .where(Session.user_id == user.id, Session.deleted_at.is_(None))
+            # preview ของผู้สอนไม่ใช่การทำแลป (ผู้สอนที่ลงทะเบียนเป็นนักศึกษาด้วยจะได้ไม่เห็นปนกัน)
+            .where(Session.user_id == user.id, Session.deleted_at.is_(None), Session.is_preview.is_(False))
             .order_by(func.coalesce(Session.ended_at, Session.started_at).desc().nullsfirst())
             .limit(limit * 2)
         ).all()
@@ -153,7 +154,9 @@ class ActivityService:
             select(Course.id, Course.code, func.count(Session.id), func.max(Session.started_at))
             .join(Lab, Lab.course_id == Course.id)
             .join(Session, Session.lab_id == Lab.id)
-            .where(Course.id.in_(course_ids), Session.started_at >= today, Session.user_id != user.id)
+            # ไม่นับ preview ของผู้สอนร่วม / admin (ไม่ใช่นักศึกษาเปิด lab)
+            .where(Course.id.in_(course_ids), Session.started_at >= today, Session.user_id != user.id,
+                   Session.is_preview.is_(False))
             .group_by(Course.id, Course.code)
         ).all()
         items += [

@@ -214,6 +214,8 @@ class ScanReconciler:
         verdict = outcome.get("verdict")
         summary = _summary_from(outcome)
         if verdict == "PASS" and outcome.get("digest"):
+            _fill_ports_from_image(image, summary)
+            _warn_if_no_command(image, summary)
             self._finish(image, ScanStatus.PASSED, summary, now, digest=outcome["digest"])
             self._approve_and_drop_archive(image)
             result.passed.append(image_id)
@@ -333,6 +335,64 @@ class ScanReconciler:
             except DomainError as error:
                 # ถูกอ้างอิงอยู่ / ไม่ใช่ PENDING / R2 ลบไม่ได้ -> ข้ามแถวนี้ รอบหน้าลองใหม่
                 logger.warning(f"Scan reconciler could not reject {image_id}: {error}")
+
+
+NO_PORTS_WARNING = "No ports: the image has no EXPOSE and none were entered, so students get no link to the lab"
+NO_COMMAND_WARNING = (
+    "No command: the image has no ENTRYPOINT or CMD and no Entrypoint was entered, so the lab stops right after it starts"
+)
+
+
+def ports_from_exposed(exposed) -> list[int]:
+    """summary.image.exposedPorts จาก runner -> list ของ port tcp
+
+    runner 1.2.0 ส่ง "8080/tcp" / "53/udp" (ข้าม udp ได้) ส่วน 1.1.0 ส่งเป็น int ที่ตัด /proto ทิ้ง ([8080, 5173])
+    ซึ่งแยก udp ไม่ได้ รับทั้งสองแบบ เพราะแถวที่สแกนด้วย 1.1.0 ยังอยู่ใน DB ไม่มี /proto = tcp ตามกติกาของ Docker
+    ค่าแปลก ๆ (ไม่ใช่ตัวเลข, นอกช่วง 1-65535, ซ้ำ) ข้ามทิ้ง ลำดับตามที่ได้มา
+    """
+    ports: list[int] = []
+    for raw in exposed if isinstance(exposed, list) else []:
+        number, _, proto = str(raw).strip().partition("/")
+        if (proto or "tcp").lower() != "tcp" or not number.isdigit():
+            continue
+        port = int(number)
+        if 1 <= port <= 65535 and port not in ports:
+            ports.append(port)
+    return ports
+
+
+def _fill_ports_from_image(image: LabImage, summary: dict) -> None:
+    """อาจารย์เว้น Exposed ports ว่าง -> ใช้ EXPOSE ของ image (docs/LAB_IMAGE_UPLOAD.md P2-7)
+
+    เรียกตอน PASS ก่อน approve (commit พร้อม _finish) ค่าที่อาจารย์กรอกเองชนะเสมอ ไม่ถูกทับ
+    summary["portsFromImage"] = True ให้หน้าเว็บบอกได้ว่า port มาจาก image
+    ทั้งสองทางว่าง: ยัง approve ได้ (lab ที่ไม่ต้องมีหน้าเว็บก็มี) แต่เตือนอาจารย์ใน warnings
+    """
+    if image.exposed_ports:
+        return
+    ports = ports_from_exposed((summary.get("image") or {}).get("exposedPorts"))
+    if ports:
+        # กำหนด list ใหม่ (ไม่ append ของเดิม) SQLAlchemy จึงเห็นว่าคอลัมน์ JSONB เปลี่ยน
+        image.exposed_ports = ports
+        summary["portsFromImage"] = True
+    else:
+        summary["warnings"] = [*summary.get("warnings", []), NO_PORTS_WARNING]
+
+
+def _warn_if_no_command(image: LabImage, summary: dict) -> None:
+    """image ไม่มี ENTRYPOINT / CMD และอาจารย์ไม่ได้กรอก Entrypoint = container จบทันทีที่เริ่ม (docs/LAB_IMAGE_UPLOAD.md P3-7)
+
+    เตือนที่ backend ไม่ใช่ใน runner เพราะ runner ไม่รู้ว่าอาจารย์กรอก Entrypoint ไว้หรือเปล่า
+    เตือนเฉพาะเมื่อรู้แน่ว่าไม่มี: runner 1.2.0 ส่ง key entrypoint / cmd มาเสมอ (list ว่าง = ไม่ได้ตั้ง)
+    ไม่มี key = runner 1.1.0 หรือถูกตัดออกเพราะผลใหญ่เกิน 4 KB -> ไม่รู้ ไม่เตือน
+    """
+    if (image.entrypoint_script or "").strip():
+        return
+    info = summary.get("image")
+    if not isinstance(info, dict) or "entrypoint" not in info or "cmd" not in info:
+        return
+    if not info["entrypoint"] and not info["cmd"]:
+        summary["warnings"] = [*summary.get("warnings", []), NO_COMMAND_WARNING]
 
 
 def _summary_from(outcome: dict) -> dict:

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Integer, DateTime, ForeignKey, Boolean, Enum
+from sqlalchemy import Column, String, Integer, DateTime, ForeignKey, Boolean, Enum, false
 from sqlalchemy.sql import func
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import relationship
@@ -76,6 +76,9 @@ class Session(Base):
     # ห้ามใส่ 2 field นี้ใน SessionResponse: token = กุญแจเข้า lab, upstreams = IP ภายใน
     gateway_token = Column(String(32), nullable=True, unique=True)
     upstreams = Column(JSONB, nullable=True)
+    # Preview: ผู้สอน / admin ทดลองเปิด lab ก่อน publish (เปิด AWS เสมอ อายุ LAB_PREVIEW_MINUTES)
+    # ไม่ใช่ session ของนักศึกษา: ไม่นับใน activity / สถิติการใช้ของวิชา แต่ยังนับใน billing (เสียเงิน AWS จริง)
+    is_preview = Column(Boolean, nullable=False, default=False, server_default=false())
 
     # Relationships
     user = relationship("User", back_populates="sessions", foreign_keys=[user_id])

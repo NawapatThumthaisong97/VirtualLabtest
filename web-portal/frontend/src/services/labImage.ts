@@ -13,13 +13,29 @@ export const RESERVED_REPOSITORIES = ['vlab/scan-runner'];
 /** เพดานของ PUT ครั้งเดียว ต้องตรงกับ LAB_IMAGE_MAX_ARCHIVE_BYTES ของ backend (5 GiB - 5 MiB) */
 export const MAX_ARCHIVE_BYTES = 5 * 1024 ** 3 - 5 * 1024 ** 2;
 
+/** summary.image: ค่าจาก config ของ image ที่ scanner อ่านได้ (runner 1.2.0 ขึ้นไปมี entrypoint / cmd / workingDir) */
+export interface ScannedImageInfo {
+  os?: string;
+  architecture?: string;
+  user?: string;
+  /** 1.2.0: "8080/tcp" · 1.1.0: 8080 */
+  exposedPorts?: (string | number)[];
+  /** [] = image ไม่ได้ตั้ง · ไม่มี key = ไม่รู้ (runner เก่า / ถูกตัดออก) */
+  entrypoint?: string[];
+  cmd?: string[];
+  workingDir?: string;
+}
+
 export interface ScanSummary {
   verdict?: 'PASS' | 'FAIL' | 'ERROR';
+  image?: ScannedImageInfo;
   reasons?: string[];
   warnings?: string[];
   lastError?: string;
   counts?: Record<string, number>;
   trivyVersion?: string;
+  /** true = อาจารย์เว้น Exposed ports ว่าง ระบบเติมจาก EXPOSE ของ image ตอนสแกนผ่าน */
+  portsFromImage?: boolean;
   [key: string]: unknown;
 }
 
@@ -37,7 +53,8 @@ export interface LabImage {
   diskSize: number;
   lifespanMinutes: number;
   exposedPorts: number[];
-  entrypointScript: string;
+  /** null = ใช้ ENTRYPOINT / CMD ของ image */
+  entrypointScript: string | null;
   workdir: string | null;
   envVars: Record<string, string> | null;
   status: ImageStatus;
@@ -61,8 +78,9 @@ export interface CreateLabImagePayload {
   memoryRequirement: string;
   diskSize: number;
   lifespanMinutes: number;
-  exposedPorts: number[];
-  entrypointScript: string;
+  /** ว่าง = ใช้ EXPOSE / ENTRYPOINT / CMD / WORKDIR ของ image (docs/LAB_IMAGE_UPLOAD.md Phase 1) */
+  exposedPorts?: number[];
+  entrypointScript?: string | null;
   workdir?: string | null;
   envVars?: Record<string, string> | null;
 }
