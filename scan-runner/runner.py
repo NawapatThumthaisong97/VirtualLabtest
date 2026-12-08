@@ -396,7 +396,7 @@ def _command(value: Any) -> list[str]:
 def image_info(config: dict) -> dict:
     """ข้อมูลจาก config ของ image (ผลของ skopeo inspect --config) ที่ backend ใช้ / แสดงให้อาจารย์ดู
 
-    ฟังก์ชันล้วน ไม่แตะไฟล์หรือ tool เทสได้ด้วย dict ตัวอย่าง (docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 5)
+    ฟังก์ชันล้วน ไม่แตะไฟล์หรือ tool เทสได้ด้วย dict ตัวอย่าง (docs/LAB_IMAGE_UPLOAD.md P3-4)
     - exposedPorts: "8080/tcp" แบบที่ Docker เก็บ (1.1.0 ส่ง int และตัด /proto ทิ้ง แยก udp ไม่ได้)
       เรียงตามเลข port ไม่มี /proto = tcp
     - entrypoint / cmd: list เสมอ (ว่าง = image ไม่ได้ตั้ง) backend แยกได้ว่า "ไม่มีคำสั่ง" กับ

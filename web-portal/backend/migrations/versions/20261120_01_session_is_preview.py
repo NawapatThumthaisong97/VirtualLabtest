@@ -1,4 +1,4 @@
-"""sessions.is_preview: ผู้สอน / admin ทดลองเปิด lab ก่อน publish (docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 7)
+"""sessions.is_preview: ผู้สอน / admin ทดลองเปิด lab ก่อน publish (docs/LAB_IMAGE_UPLOAD.md Phase 5)
 
 Revision ID: 20261120_01
 Revises: 20261118_01

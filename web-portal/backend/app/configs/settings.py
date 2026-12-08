@@ -238,10 +238,10 @@ class Settings(BaseSettings):
     # รอ pod ตรง Ready สูงสุดกี่วินาที (รวม pull image ตอนไม่มีคาบ ~700 MB จาก registry ในบ้าน)
     DIRECT_POD_READY_TIMEOUT: int = 180
     # AWS: หลัง docker run รอให้ทุก port ของ lab ตอบได้นานสุดกี่วินาที ไม่ทัน = setup ล้ม, session FAILED, เครื่องถูกลบ
-    # (docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 4.4) ต้องรวมกับเวลา pull แล้วไม่เกิน JOB_START_TIMEOUT (10 นาที)
+    # (docs/LAB_IMAGE_UPLOAD.md P2-5) ต้องรวมกับเวลา pull แล้วไม่เกิน JOB_START_TIMEOUT (10 นาที)
     AWS_LAB_READY_TIMEOUT: int = 180
     # Preview: อาจารย์ / admin ทดลองเปิด lab (แม้ยังเป็น draft) บน AWS เครื่องอยู่ได้กี่นาทีแล้วถูกลบเอง
-    # (docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 7) เปิดเครื่อง + pull ~3 นาที เหลือให้ลองใช้ ~7 นาที
+    # (docs/LAB_IMAGE_UPLOAD.md Phase 5) เปิดเครื่อง + pull ~3 นาที เหลือให้ลองใช้ ~7 นาที
     LAB_PREVIEW_MINUTES: int = 10
 
     # คาบ online (docs/AWS_PRELAUNCH.md): เปิด EC2 รอไว้ให้นักศึกษาทุกคนที่ลงทะเบียนก่อนคาบ

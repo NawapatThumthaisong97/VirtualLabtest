@@ -1,5 +1,5 @@
 /**
- * ทดลองเปิด lab (Preview) สำหรับผู้สอน / admin — docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 7
+ * ทดลองเปิด lab (Preview) สำหรับผู้สอน / admin — docs/LAB_IMAGE_UPLOAD.md Phase 5
  *
  * เปิดบน AWS เสมอ อายุสั้น แล้วเครื่องถูกลบเอง lab ที่ยังเป็น draft ก็ลองได้ แต่ image ต้องสแกนผ่านแล้ว
  * POST รอจนเครื่องพร้อม (~3 นาที) ปิด modal ระหว่างรอได้ เครื่องยังเปิดต่อ เปิด modal ใหม่จะเห็นสถานะเดิม

@@ -362,7 +362,7 @@ def ports_from_exposed(exposed) -> list[int]:
 
 
 def _fill_ports_from_image(image: LabImage, summary: dict) -> None:
-    """อาจารย์เว้น Exposed ports ว่าง -> ใช้ EXPOSE ของ image (docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 4.2)
+    """อาจารย์เว้น Exposed ports ว่าง -> ใช้ EXPOSE ของ image (docs/LAB_IMAGE_UPLOAD.md P2-7)
 
     เรียกตอน PASS ก่อน approve (commit พร้อม _finish) ค่าที่อาจารย์กรอกเองชนะเสมอ ไม่ถูกทับ
     summary["portsFromImage"] = True ให้หน้าเว็บบอกได้ว่า port มาจาก image
@@ -380,7 +380,7 @@ def _fill_ports_from_image(image: LabImage, summary: dict) -> None:
 
 
 def _warn_if_no_command(image: LabImage, summary: dict) -> None:
-    """image ไม่มี ENTRYPOINT / CMD และอาจารย์ไม่ได้กรอก Entrypoint = container จบทันทีที่เริ่ม (docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 5)
+    """image ไม่มี ENTRYPOINT / CMD และอาจารย์ไม่ได้กรอก Entrypoint = container จบทันทีที่เริ่ม (docs/LAB_IMAGE_UPLOAD.md P3-7)
 
     เตือนที่ backend ไม่ใช่ใน runner เพราะ runner ไม่รู้ว่าอาจารย์กรอก Entrypoint ไว้หรือเปล่า
     เตือนเฉพาะเมื่อรู้แน่ว่าไม่มี: runner 1.2.0 ส่ง key entrypoint / cmd มาเสมอ (list ว่าง = ไม่ได้ตั้ง)

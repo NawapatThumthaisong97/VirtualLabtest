@@ -1,5 +1,5 @@
 """เก็บผลสแกน (scan_reconciler._collect) แล้วเติม Exposed ports จาก EXPOSE ของ image
-(docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 4.2) — FakeK8s / FakeR2 ไม่ต่อ cluster จริง
+(docs/LAB_IMAGE_UPLOAD.md P2-7) — FakeK8s / FakeR2 ไม่ต่อ cluster จริง
 """
 import uuid
 from datetime import datetime, timezone

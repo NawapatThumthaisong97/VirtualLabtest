@@ -78,7 +78,7 @@ export interface CreateLabImagePayload {
   memoryRequirement: string;
   diskSize: number;
   lifespanMinutes: number;
-  /** ว่าง = ใช้ EXPOSE / ENTRYPOINT / CMD / WORKDIR ของ image (docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 3) */
+  /** ว่าง = ใช้ EXPOSE / ENTRYPOINT / CMD / WORKDIR ของ image (docs/LAB_IMAGE_UPLOAD.md Phase 1) */
   exposedPorts?: number[];
   entrypointScript?: string | null;
   workdir?: string | null;

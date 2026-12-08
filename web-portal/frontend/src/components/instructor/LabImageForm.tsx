@@ -33,7 +33,7 @@ interface LabImageFormProps {
   onCancel: () => void
 }
 
-/** ช่องในส่วน Advanced: ว่างทั้งหมดได้ = ใช้ค่าจาก image (docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 3.2) */
+/** ช่องในส่วน Advanced: ว่างทั้งหมดได้ = ใช้ค่าจาก image (docs/LAB_IMAGE_UPLOAD.md Phase 1 ข้อ 5) */
 const ADVANCED_FIELDS = ['entrypointScript', 'exposedPorts', 'workdir', 'envVars'] as const
 
 /** มีช่องไหนใน Advanced ที่กรอกไว้บ้าง (แสดงบนหัวข้อที่พับอยู่ จะได้ไม่ลืมว่ากรอกอะไรไว้) */

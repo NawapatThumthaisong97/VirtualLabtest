@@ -18,7 +18,7 @@ export interface LabForm {
 const initial: LabForm = { name: '', description: '', expired: '', document: null, image: null };
 
 // ค่าเริ่มต้นเดียวกับฟอร์ม Lab images (LabImageForm) — อาจารย์ไม่ต้องกรอกเอง
-// ports / entrypoint / workdir ไม่ส่ง = ใช้ EXPOSE / CMD / WORKDIR ของ image (docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 3)
+// ports / entrypoint / workdir ไม่ส่ง = ใช้ EXPOSE / CMD / WORKDIR ของ image (docs/LAB_IMAGE_UPLOAD.md Phase 1)
 const IMAGE_DEFAULTS = {
   cpuRequirement: '2+',
   memoryRequirement: '4+',

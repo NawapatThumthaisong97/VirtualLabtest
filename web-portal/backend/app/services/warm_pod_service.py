@@ -42,7 +42,7 @@ DIRECT_LABEL = "vlab/direct"
 FATAL_WAITING_REASONS = {"ErrImagePull", "ImagePullBackOff", "InvalidImageName",
                          "CreateContainerConfigError", "CrashLoopBackOff"}
 
-# readinessProbe ของ lab: pod เป็น Ready ก็ต่อเมื่อ app รับ TCP ที่ port แรกได้จริง (docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 4.3)
+# readinessProbe ของ lab: pod เป็น Ready ก็ต่อเมื่อ app รับ TCP ที่ port แรกได้จริง (docs/LAB_IMAGE_UPLOAD.md P2-6)
 # ถี่พอให้นักศึกษาไม่ต้องรอนานหลัง app ขึ้น ระยะรอรวมคุมด้วย DIRECT_POD_READY_TIMEOUT ไม่ใช่ failureThreshold
 # (readiness ล้มไม่ฆ่า container แค่ไม่ Ready) ไม่ใส่ livenessProbe: app ที่ช้าจะถูก restart วนโดยไม่จำเป็น
 READINESS_PERIOD_SECONDS = 2

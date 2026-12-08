@@ -1,5 +1,5 @@
 /**
- * Lab Preview API: ผู้สอน / admin ทดลองเปิด lab บน AWS ก่อน publish (docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 7)
+ * Lab Preview API: ผู้สอน / admin ทดลองเปิด lab บน AWS ก่อน publish (docs/LAB_IMAGE_UPLOAD.md Phase 5)
  *
  * - เปิดได้แม้ lab ยังเป็น draft แต่ image ต้องสแกนผ่าน (approved) แล้ว
  * - เปิดบน AWS เสมอ อายุสั้น (`minutes` จาก backend) แล้วเครื่องถูกลบเอง

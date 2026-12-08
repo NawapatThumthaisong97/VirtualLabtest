@@ -54,7 +54,7 @@ class LabImageUploadRequest(CamelModel):
     disk_size: int = Field(50, gt=0)
     lifespan_minutes: int = Field(60, gt=0)
     # ว่าง = ใช้ค่าของ image เอง (ports จาก EXPOSE เติมหลังสแกนใน Phase 2, entrypoint / workdir ไม่ทับ CMD / WORKDIR)
-    # docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 3
+    # docs/LAB_IMAGE_UPLOAD.md Phase 1
     exposed_ports: list[int] = Field(default_factory=list)
     entrypoint_script: str | None = Field(None, max_length=255)
     workdir: str | None = Field(None, max_length=255)

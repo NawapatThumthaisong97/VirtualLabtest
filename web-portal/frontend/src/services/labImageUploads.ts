@@ -1,5 +1,5 @@
 /**
- * อัปโหลด .tar ของ lab image แบบเบื้องหลัง (docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 3.4)
+ * อัปโหลด .tar ของ lab image แบบเบื้องหลัง (docs/LAB_IMAGE_UPLOAD.md Phase 1 ข้อ 6)
  *
  * เดิมสถานะการอัปโหลดอยู่ใน component (LabImageTab / CreateLabModal) พอเปลี่ยนหน้า component ถูกถอด
  * การอัปโหลดก็ถูกยกเลิกตาม ไฟล์ทั้งก้อนต้องส่งจาก browser ขึ้น R2 เอง (presigned PUT) server ส่งแทนไม่ได้

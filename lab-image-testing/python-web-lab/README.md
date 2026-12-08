@@ -1,6 +1,6 @@
 # python-web-lab: image ทดสอบระบบอัปโหลด lab image (Phase 1–3)
 
-lab เขียนโปรแกรม Python ที่ใช้งานได้จริง ใช้ทดสอบ [LAB_IMAGE_UPLOAD_PLAN.md](../../docs/LAB_IMAGE_UPLOAD_PLAN.md)
+lab เขียนโปรแกรม Python ที่ใช้งานได้จริง ใช้ทดสอบ [LAB_IMAGE_UPLOAD.md](../../docs/LAB_IMAGE_UPLOAD.md)
 - `passed/` คือ lab ที่ดี ต้องสแกนผ่านและเปิดได้
 - `failed/` คือ lab ที่ตั้งใจให้พัง ทีละแบบ แต่ละแบบต่อยอดจาก `passed` และแก้ไปแค่อย่างเดียว
 
@@ -58,7 +58,7 @@ lab เขียนโปรแกรม Python ที่ใช้งานไ�
 | `unused-port` | `fail-unused-port` | PASSED<br>Ports `80, 5000, 8888` *from image* | probe รอ port 80 ที่ไม่มีใครฟัง → FAILED หลัง 180 วินาที | port 80 not ready → FAILED |
 | `no-command` | `fail-no-command` | PASSED + warning **No command** และ **No ports**<br>Entrypoint `(none)`, Workdir `/`<br>+ warning "runs as root" | container สร้างไม่ได้ (`no command specified`) → FAILED | `docker run` ล้มตั้งแต่ setup → FAILED |
 
-- **`unused-port`:** คือข้อจำกัด P2-11 ข้อ 7 ใน [LAB_IMAGE_UPLOAD_WORKING.md](../../docs/LAB_IMAGE_UPLOAD_WORKING.md) (EXPOSE ที่ติดมาจาก base image) ตอนนี้พังจริงตามที่จดไว้ ถ้าวันหนึ่งแก้แล้ว ให้ย้ายแถวนี้ไปอยู่ใน `passed/`
+- **`unused-port`:** คือข้อจำกัด P2-11 ข้อ 7 ใน [LAB_IMAGE_UPLOAD.md](../../docs/LAB_IMAGE_UPLOAD.md) (EXPOSE ที่ติดมาจาก base image) ตอนนี้พังจริงตามที่จดไว้ ถ้าวันหนึ่งแก้แล้ว ให้ย้ายแถวนี้ไปอยู่ใน `passed/`
 - **`no-command` บน K3s:** สถานะ `CreateContainerError` ไม่อยู่ใน `FATAL_WAITING_REASONS` ([warm_pod_service.py](../../web-portal/backend/app/services/warm_pod_service.py)) อาจต้องรอจนครบ 180 วินาที แทนที่จะล้มทันที ให้จดเวลาที่ใช้ไว้ตอนทดสอบ
 
 ### ทดสอบ Advanced ด้วย `passed.tar` (ไม่ต้อง build เพิ่ม)

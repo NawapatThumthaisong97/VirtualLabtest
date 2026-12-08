@@ -1,4 +1,4 @@
-"""lab_images.entrypoint_script nullable: ว่าง = ใช้ ENTRYPOINT / CMD ของ image (docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 3.3)
+"""lab_images.entrypoint_script nullable: ว่าง = ใช้ ENTRYPOINT / CMD ของ image (docs/LAB_IMAGE_UPLOAD.md Phase 1 ข้อ 4.4)
 
 Revision ID: 20261118_01
 Revises: 20261111_01

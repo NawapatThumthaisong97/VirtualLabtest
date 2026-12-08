@@ -88,7 +88,7 @@ class SessionDetailResponse(SessionResponse):
     pass
 
 
-# ---------------------------------------------------------------- Preview (docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 7)
+# ---------------------------------------------------------------- Preview (docs/LAB_IMAGE_UPLOAD.md Phase 5)
 # ใช้ CamelModel (ต่างจาก schema session เดิมที่เป็น snake_case) ตามแบบของ endpoint ใต้ /labs
 
 

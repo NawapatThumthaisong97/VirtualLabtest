@@ -151,7 +151,7 @@ def delete_session(
 
 
 # ---------------------------------------------------------------- Preview
-# ผู้สอนของวิชา / admin ทดลองเปิด lab บน AWS แม้ยังเป็น draft (docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 7)
+# ผู้สอนของวิชา / admin ทดลองเปิด lab บน AWS แม้ยังเป็น draft (docs/LAB_IMAGE_UPLOAD.md Phase 5)
 # สิทธิ์ตรวจใน service (กติกาเดียวกับการแก้ lab) ไม่ใช้ verify_permission ของ route
 # เพราะต้องรู้ว่า lab อยู่วิชาไหนก่อน แยกจาก POST /sessions ของนักศึกษาโดยตั้งใจ
 

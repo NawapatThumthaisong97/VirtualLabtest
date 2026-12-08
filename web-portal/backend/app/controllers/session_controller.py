@@ -41,7 +41,7 @@ class SessionController:
         """ลบ session - stop cluster และ soft delete"""
         return self.service.delete_session(session_id)
 
-    # Preview: ผู้สอน / admin ทดลองเปิด lab บน AWS (docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 7)
+    # Preview: ผู้สอน / admin ทดลองเปิด lab บน AWS (docs/LAB_IMAGE_UPLOAD.md Phase 5)
     def get_preview(self, user: User, lab_id: UUID) -> LabPreviewResponse:
         return LabPreviewResponse(**self.service.get_preview(user, lab_id))
 

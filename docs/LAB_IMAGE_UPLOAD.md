@@ -1,6 +1,180 @@
+# Lab Image Upload: แผนและบันทึกการทำงาน
+
+> ที่มา: issue "Container Image Upload: แผนปรับปรุง" ของ Pete (ส่วนที่ 1 UX/UI และส่วนที่ 2.1–2.5) และคอมเมนต์เรื่อง Redis ใต้ issue
+> เอกสารนี้รวมแผน การตัดสินใจ และบันทึกการทำงานของทุก Phase ไว้ที่เดียว (เดิมแยกเป็น `LAB_IMAGE_UPLOAD_PLAN.md` กับ `LAB_IMAGE_UPLOAD_WORKING.md` รวมกันเมื่อ 2026-12-08)
+> ระบบสแกนที่เอกสารนี้ต่อยอดอธิบายไว้ใน [archive/LAB_IMAGE_SCAN_GUIDE.md](archive/LAB_IMAGE_SCAN_GUIDE.md)
+>
+> **วิธีอ่าน:** อ่านส่วน A ก่อนเพื่อเห็นภาพรวมและสถานะ แล้วค่อยเข้าไปดู Phase ที่สนใจ แต่ละ Phase มีโครงเดียวกัน คือ ปัญหา → ผลหลังแก้ → ไฟล์ที่แก้ → รายละเอียดและเหตุผล → เทส → deploy → ข้อจำกัด → บทเรียน → คำถามทบทวน
+> กล่อง **💡** คือหลักคิดที่ใช้กับงานอื่นได้ กล่อง **⚠️** คือสิ่งที่ยังไม่เสร็จหรือต้องระวัง
+> หัวข้อของ Phase 2 เป็นต้นไปขึ้นต้นด้วย `P2-`, `P3-`, … จะได้ไม่ชนกับเลขข้อของ Phase 1
+
+## สารบัญ
+
+| ส่วน | เรื่อง |
+|---|---|
+| A-1 | [สถานะและสรุปทุก Phase](#a-1-สถานะและสรุปทุก-phase) |
+| A-2 | [ปัญหาที่แก้](#a-2-ปัญหาที่แก้) |
+| A-3 | [หลักที่ใช้ทุก Phase](#a-3-หลักที่ใช้ทุก-phase) |
+| A-4 | [เรื่องที่ไม่ทำ: Redis](#a-4-เรื่องที่ไม่ทำ-redis) |
+| A-5 | [การตัดสินใจ](#a-5-การตัดสินใจ) |
+| A-6 | [สภาพแวดล้อมปัจจุบันและวิธีทดสอบ](#a-6-สภาพแวดล้อมปัจจุบันและวิธีทดสอบ) |
+| Phase 1 | [ฟอร์มอัปโหลดและการอัปโหลดเบื้องหลัง](#phase-1-ฟอร์มอัปโหลดและการอัปโหลดเบื้องหลัง) |
+| Phase 2 | [รันเหมือนกันทุกที่ และแจ้งเมื่อพร้อมจริง](#phase-2-รันเหมือนกันทุกที่-และแจ้งเมื่อพร้อมจริง) |
+| Phase 3 | [scanner อ่าน config ของ image](#phase-3-scanner-อ่าน-config-ของ-image) |
+| Phase 4 | [แยก port บนเครื่องออกจาก port ของ app (ข้าม)](#phase-4-แยก-port-บนเครื่องออกจาก-port-ของ-app-ข้าม) |
+| Phase 5 | [Preview (ผู้สอนทดลองเปิด lab บน AWS)](#phase-5-preview-ผู้สอนทดลองเปิด-lab-บน-aws) |
+| Phase 6 | [Hardening ของ lab ที่รันเป็น root (ร่าง)](#phase-6-hardening-ของ-lab-ที่รันเป็น-root-ร่าง) |
+
+---
+
+# ส่วน A: ภาพรวม
+
+## A-1. สถานะและสรุปทุก Phase
+
+| Phase | เรื่อง | ข้อใน issue | แก้ตรงไหน | Ansible | สถานะ |
+|---|---|---|---|---|---|
+| 1 | ฟอร์มอัปโหลด: Advanced ว่างได้ + อัปโหลดเบื้องหลัง | ส่วนที่ 1, คอมเมนต์ Redis | frontend, schema, migration `20261118_01` | – | ✅ เสร็จ |
+| 2 | ห้องแลปกับ AWS รันเหมือนกัน, รอ app พร้อม, เติม port จาก EXPOSE | 2.2, 2.5, ครึ่งแรกของ 2.1 | backend | – | ✅ เสร็จ |
+| 3 | scanner 1.2.0 อ่าน Cmd / Entrypoint / WorkingDir / ประเภท port | ครึ่งหลังของ 2.1 | runner, backend, frontend | รัน `scan-runner-image` ซ้ำ (เลขเวอร์ชัน) | ✅ เสร็จ, ขึ้น registry แล้ว |
+| 4 | port บนเครื่องแลปไม่ชนกัน | 2.4 | – | – | ⏭️ ข้าม |
+| 5 | ~~smoke test ก่อน approve~~ → **Preview บน AWS** | 2.3 | backend, frontend, migration `20261120_01` | – | ✅ เสร็จ |
+| 6 | hardening ของ lab ที่รันเป็น root | ไม่อยู่ใน issue | backend (+ Ansible ในชั้น 3) | ชั้น 3 เท่านั้น | 📝 ร่าง |
+
+- **ไม่มี Phase ไหนแก้ Terraform, AMI หรือ K8s manifest** และไม่เพิ่ม Redis (A-4)
+- โค้ดทั้งหมดอยู่บน branch `feature/course-system` (commit `59aa2ed` Phase 1, `661a011` Phase 2, `1049438` Phase 3, `c1b84b9` Phase 5)
+- **ทดสอบบนของจริงยังไม่ครบ** ดูสิ่งที่เหลือใน A-6.4
+
+```
+Phase 1 ──► Phase 2 ──► Phase 3 ──► (Phase 4 ข้าม) ──► Phase 5 ──► Phase 6 (ร่าง)
+  └──── ประโยชน์มากสุด ────┘
+```
+
+---
+
+## A-2. ปัญหาที่แก้
+
+| # | อาการ | สาเหตุในโค้ดเดิม | แก้ใน Phase |
+|---|---|---|---|
+| 1 | อาจารย์ต้องกรอก Entrypoint ทุกครั้ง และค่าที่ระบบใส่ไว้ให้ใช้กับ image ส่วนใหญ่ไม่ได้ | ฟอร์มบังคับกรอก ค่าเริ่มต้น `/bin/bash /run.sh` และ port `8080, 5173, 8443`, schema `min_length=1`, คอลัมน์ `NOT NULL` | 1 |
+| 2 | ระหว่างอัปโหลด (~3 นาที) อาจารย์ต้องค้างอยู่หน้าเดิม เปลี่ยนหน้าแล้วอัปโหลดหยุด | สถานะการอัปโหลดเก็บไว้ใน component พอ component ถูกปิด การอัปโหลดก็หายไปด้วย | 1 |
+| 3 | image ที่ตั้ง `ENTRYPOINT` ไว้ (เช่น code-server) เปิดในห้องแลปได้ แต่บน AWS พัง | AWS เอา `/bin/bash -c "<entrypoint>"` ไปต่อท้าย `docker run <image>` ทำให้คำสั่งกลายเป็น argument ของ ENTRYPOINT เดิม ส่วนห้องแลปใช้ `command:` ซึ่งทับ ENTRYPOINT จริง | 2 |
+| 4 | นักศึกษาได้ลิงก์ตั้งแต่ app ยังไม่พร้อม | ห้องแลป: pod ไม่มี readinessProbe / AWS: backend รอแค่ให้ job เป็น RUNNING | 2 |
+| 5 | อาจารย์ไม่กรอก port = ไม่มีลิงก์ | ไม่มีใครเอา `EXPOSE` ของ image มาใช้ | 2 |
+| 6 | ช่องที่เว้นว่างไม่รู้ว่า image จะรันอะไร, image ที่ไม่มีคำสั่งผ่านการสแกนเงียบ ๆ, `EXPOSE 53/udp` กลายเป็น tcp | runner 1.1.0 อ่านแค่ User / ExposedPorts และตัด `/proto` ทิ้ง | 3 |
+| 7 | lab สองตัวที่ใช้ port 8080 เปิดบนเครื่องเดียวกันไม่ได้ | `hostPort` = `containerPort` | 4 (ข้าม) |
+| 8 | image ที่สแกนผ่านอาจเปิดไม่ขึ้นเลย และกว่าจะรู้ก็ตอนนักศึกษากดเปิดในคาบ อาจารย์ลองเปิด lab ของตัวเองไม่ได้ | การสแกนตรวจแค่ความปลอดภัย และ Start ต้อง published + ต้องเป็นนักศึกษา | 5 |
+| 9 | lab ส่วนใหญ่รันเป็น root, pod มี token ของ K8s ติดมา, ห้องแลปไม่ได้ใช้ seccomp | pod ของ lab ไม่ได้ตั้ง securityContext เลย | 6 (ร่าง) |
+
+---
+
+## A-3. หลักที่ใช้ทุก Phase
+
+1. **ช่องว่าง = ใช้ค่าจาก image** ระบบไม่เดาค่าแทนอาจารย์ และไม่เอาค่าที่อ่านจาก image ไปเขียนทับช่องที่อาจารย์กรอกเอง
+2. **ห้องแลปกับ AWS ต้องรันแบบเดียวกัน** ถ้าเปิดในห้องแลปได้ บน AWS ก็ต้องเปิดได้ ทั้งสองที่ใช้ `/bin/sh -c` ทับ entrypoint เหมือนกัน
+3. **สถานะอยู่ใน Postgres** ไม่เพิ่ม middleware ใหม่ ([ARCHITECTURE.md](../ARCHITECTURE.md) CONSTRAINT 2) งานเบื้องหลังใช้ reconciler loop แบบที่ scan ใช้อยู่แล้ว
+4. **backend ไม่รู้รหัสของ registry** (หลักข้อ 6 ของ scan guide) งานไหนต้อง push หรือลบใน registry ต้องทำใน pod ที่ mount Secret `registry-push`
+5. **ทุก Phase ต้องมีเทส** โดยเฉพาะ manifest ที่สร้างจากฟังก์ชันล้วน (`build_*`) ซึ่งเทสได้โดยไม่ต้องมี cluster
+
+---
+
+## A-4. เรื่องที่ไม่ทำ: Redis
+
+คำถามใน issue: "ควรมี Redis ไหม เพราะตอนอัปโหลดต้องรอค้างหน้าเดิม 3 นาที"
+
+**ไม่ต้องมี**
+- **เวลาที่รอคือช่วงที่ไฟล์วิ่งจาก browser ขึ้น R2** ผ่าน presigned URL ไฟล์อยู่บนเครื่องอาจารย์ Redis หรือ server ตัวไหนก็ส่งแทนไม่ได้ ข้อนี้แก้ที่ frontend ใน Phase 1 (ข้อ 6)
+- **การสแกนรันเป็น background อยู่แล้ว** (webhook → `QUEUED` → reconciler → K8s Job) ไม่ต้องมีใครมารับช่วงต่อ
+
+งานที่ปกติคนเอา Redis มาทำ ระบบเรามีตัวทำแทนอยู่แล้ว:
+
+| ปกติใช้ Redis ทำ | ระบบเราใช้ |
+|---|---|
+| คิวงาน | แถว `QUEUED` ใน Postgres + reconciler |
+| worker | K8s Job |
+| lock กันงานซ้อนเมื่อมี backend หลายตัว | `pg_try_advisory_lock` |
+| กันกด Launch ซ้ำ | partial unique index ([thesis/scaling-redis-notes.md](../thesis/scaling-redis-notes.md)) |
+| แจ้งสถานะไปหน้าเว็บ | polling |
+
+ถ้าเพิ่ม Redis เราได้ service ใหม่ที่ต้องลง ต้องตั้งรหัส ต้องตั้ง ACL และต้องดูแลตอนมันล่ม และถ้า Redis restart แล้วข้อมูลหาย งานในคิวจะหายไปด้วย ซึ่งผิดหลัก "สถานะอยู่ใน DB" ที่ทำให้ backend ล่มแล้วกลับมาทำต่อได้
+
+Redis จะจำเป็นก็ต่อเมื่อรัน backend หลาย replica แล้วต้องการ **rate limit** ร่วมกัน (ตามที่ทีมสรุปไว้ในโน้ตเดียวกัน)
+
+**ของค้างที่ลบได้ (ยังไม่ได้ลบ):** `REDIS_URL` ใน [settings.py](../web-portal/backend/app/configs/settings.py) และ [.env.example](../web-portal/backend/.env.example), `redis==5.2.1` ใน [requirement.txt](../web-portal/backend/requirement.txt) ไม่มีโค้ดไหนใช้เลย
+
+---
+
+## A-5. การตัดสินใจ
+
+| # | คำถาม | ตัดสินใจ | รายละเอียด |
+|---|---|---|---|
+| 1 | Phase 4 (แยก port บนเครื่องแลป) ทำไหม | **ข้าม** (2026-11-19) | ห้องแลป 1 เครื่อง = 1 นักศึกษา = 1 lab และ AWS 1 EC2 = 1 lab ดู Phase 4 |
+| 2 | Phase 5 ทำแบบไหน | **Preview บน AWS** แทน smoke test (2026-11-20) | ตัวเลือกทั้งหมดอยู่ใน P5-1 |
+| 3 | Preview ใครกดได้ | Instructor ของวิชา + admin ยังไม่ทำ TA | TA มีในตาราง `enrollments` แต่ยังไม่มีฟีเจอร์ไหนใช้ |
+| 4 | ยังไม่เคย Preview แล้วจะ publish | **เตือน** แต่ยัง publish ได้ | |
+| 5 | อายุของ Preview | **10 นาที** (`LAB_PREVIEW_MINUTES`) | ปรับทาง `.env` ได้ |
+| 6 | Preview นับใน billing ไหม | **นับ** (เสียเงิน AWS จริง) แต่ไม่นับในสถิติของนักศึกษา | เปลี่ยนจากที่คุยไว้ตอนแรก ดู P5-12.2 |
+| 7 | readiness เช็กกี่ port | ห้องแลป: port แรก / AWS: ทุก port | probe หนึ่งตัวเช็กได้ port เดียว |
+| 8 | root / non-root | ไม่บังคับ non-root แต่จำกัดสิ่งที่ root ทำได้ | Phase 6 (ร่าง) |
+| 9 | ทางเก่า `_build_k8s_task` (SkyPilot บน K3s) | **ยังไม่ตัดสินใจ** | ยังเติม `/bin/bash /run.sh` เมื่อ entrypoint ว่าง และไม่มี readiness ถ้าไม่มีใครใช้ควรลบ |
+
+---
+
+## A-6. สภาพแวดล้อมปัจจุบันและวิธีทดสอบ
+
+### A-6.1 เครื่อง (2026-12-08)
+
+| host ใน inventory | ชื่อเครื่อง | Tailscale IP | หน้าที่ | หมายเหตุ |
+|---|---|---|---|---|
+| `master-1` | masterlab2 | 100.77.79.61 | K3s server + Job สแกน | |
+| `registry-host` | (ใหม่) | **100.105.120.38** | camp registry 5001/5002 + build scanner | **ลงใหม่ 2026-12-08** เดิม `100.91.238.2` |
+| `webservice-1` | webserverlab2 | 100.124.148.97 | backend + frontend | **เข้าได้เฉพาะใน Tailscale** ยังรันโค้ดก่อน Phase 1 |
+| workers | – | – | เครื่องแลป | **ปิดอยู่ใน inventory** (offline) |
+
+### A-6.2 ย้าย registry ไปเครื่องใหม่ (ทำแล้ว)
+1. ใส่ SSH key: `ssh-copy-id -i ~/.ssh/id_ed25519.pub panupong@100.105.120.38`
+2. แก้ `ansible/inventory.yml`: `registry-host` → `100.105.120.38` (ทุก role ดึง IP ของ registry จากตรงนี้ที่เดียว)
+3. เพิ่ม `registry_users` (`scanner`, `ansible` รหัส ≥ 12 ตัว) ใน `ansible/group_vars/all.yml`
+4. `ansible-playbook -i inventory.yml site.yml -K --limit registry`
+   - เครื่องใหม่รอบแรกจะชน **unattended-upgrades** ที่ล็อก apt อยู่ (`Could not get lock /var/lib/dpkg/lock-frontend`) ให้รอจนจบแล้วรันซ้ำ **ห้าม kill**
+5. `ansible-playbook -i inventory.yml site.yml -K --limit master --tags k3s-server` (registry mirror, NetworkPolicy + Secret ของ `vlab-scan`)
+
+ผลที่ตรวจแล้ว: `vlab/scan-runner` มีแท็ก `1.2.0`, port 5002 ไม่ login ได้ 401, master ต่อ 5001 ได้ 200 / 5002 ได้ 401 (ACL ถูก), NetworkPolicy `restrict-egress` อนุญาต `100.105.120.38/32` port 5001+5002, Secret `registry-push` มี user `scanner`
+
+### A-6.3 ทดสอบ scan pipeline ด้วย backend ในเครื่อง (WSL)
+webserver เปิดให้เข้าเฉพาะใน Tailscale (`BIND_IP` = Tailscale IP) แต่ webhook มาจาก **Cloudflare Worker บนอินเทอร์เน็ต** ซึ่งเข้า Tailscale ไม่ได้ จึงทดสอบด้วย backend ในเครื่อง + ngrok
+
+| ต้องมี | ค่า |
+|---|---|
+| `web-portal/backend/.env` | `DOCKER_REGISTRY_HOST=100.105.120.38:5001`, `LAB_IMAGE_SCAN_ENABLED=True`, `K8S_ENABLED=True`, `R2_WEBHOOK_SECRET` = `WEBHOOK_SECRET` ของ Worker (= `vault_r2_webhook_secret`) |
+| `web-portal/backend/kubeconfig.yaml` | ของ master (`/etc/rancher/k3s/k3s.yaml` อ่านได้โดยไม่ต้อง sudo) แก้ `server:` เป็น `https://100.77.79.61:6443` (อยู่ใน `.gitignore`) |
+| DB ในเครื่อง | `.venv/bin/alembic upgrade head` |
+| webhook | `ngrok http 8000` แล้วตั้ง `WEBHOOK_URL` ของ Worker เป็น `https://<ngrok>/api/webhook/upload-trigger` (**เปลี่ยนกลับหลังเทส**) |
+| CORS ของ R2 | อนุญาต origin ของ frontend ในเครื่อง |
+| ⚠️ backend บน webserver | **หยุดระหว่างเทส** ไม่งั้น scan reconciler สองตัวจะลบ Job สแกนของกันและกัน (`_delete_orphan_jobs`) |
+
+image ทดสอบอยู่ใน [lab-image-testing/python-web-lab/](../lab-image-testing/python-web-lab/) (`passed/` และ `failed/*`) ดู Job บน master ด้วย `sudo k3s kubectl -n vlab-scan get pods -o wide -w`
+
+### A-6.4 สิ่งที่ยังไม่ได้ทดสอบบนของจริง
+| เรื่อง | ต้องมี |
+|---|---|
+| scan pipeline ครบวงจร (Phase 1 + 2 + 3) | A-6.3 |
+| readinessProbe ในห้องแลป vs NetworkPolicy (P2-9) **สำคัญที่สุด** | worker ออนไลน์ |
+| AWS `--entrypoint` + รอ port (Phase 2) และ Preview (Phase 5) | `ecr_sync_enabled: true` + key ของ ecr-sync (AWS ดึง image จาก ECR) |
+| metadata ของ EC2 (`169.254.169.254`) จาก container (Phase 6) | lab หรือ Preview บน AWS |
+
+### A-6.5 Ansible ที่ต้องรันของแต่ละ node
+| node | ต้องรันอะไร | เมื่อไหร่ |
+|---|---|---|
+| registry | `--limit registry` (ทั้ง play) | ✅ ทำแล้ว ต้องรันซ้ำทุกครั้งที่ขึ้นเวอร์ชัน scanner |
+| master | `--limit master --tags k3s-server` | ✅ ทำแล้ว ต้องรันซ้ำเมื่อ registry เปลี่ยน IP หรือรหัสของ `scanner` เปลี่ยน |
+| webserver | `--limit webservice` (role `web-service`: sync โค้ด + `.env` + migration ผ่าน `init_db.py`) | ⏳ หลังเทสผ่าน ต้องรัน**หลัง** registry มี scanner 1.2.0 แล้ว |
+| worker / aws-router | ไม่ต้องแตะ | – |
+
+---
+
 # Phase 1: ฟอร์มอัปโหลดและการอัปโหลดเบื้องหลัง
 
-> ส่วนหนึ่งของ [LAB_IMAGE_UPLOAD_PLAN.md](LAB_IMAGE_UPLOAD_PLAN.md) (ข้อ 3) · branch `feature/lab-image-upload-p1`
+> ส่วนหนึ่งของเอกสารนี้ (ปัญหา A-2 ข้อ 1–2) · branch `feature/lab-image-upload-p1` (รวมเข้า `feature/course-system` แล้ว)
 > เอกสารนี้บันทึกทุกอย่างที่แก้ใน Phase 1 พร้อมเหตุผลของแต่ละจุด เขียนไว้ให้อ่านทบทวนทีหลังได้โดยไม่ต้องไล่ diff เอง
 > กล่อง **💡** คือหลักคิดที่ใช้กับงานอื่นได้ กล่อง **⚠️** คือสิ่งที่ยังไม่เสร็จหรือต้องระวัง
 
@@ -417,8 +591,8 @@ Phase 1 ไม่แตะ K3s หรือ AWS จึงทดสอบบน�
 
 | # | เรื่อง | ผลกระทบ | แก้ใน |
 |---|---|---|---|
-| 1 | **ports ว่างยังไม่ถูกเติมจาก EXPOSE** | image ที่อาจารย์ไม่กรอก ports (รวมทุก image ที่สร้างจาก Lab Builder) **lab เปิดได้แต่ไม่มีลิงก์ให้นักศึกษา** placeholder "Empty = use the image's EXPOSE" จะเป็นจริงหลัง Phase 2 | Phase 2 ข้อ 4.2 — **ควร release Phase 1 พร้อม Phase 2** หรือบอกอาจารย์ให้กรอก ports ไปก่อน (**แก้แล้วใน Phase 2** ดูข้อ P2-7) |
-| 2 | `_build_k8s_task` (ทางเก่าผ่าน SkyPilot บน K3s) ยังเติม `/bin/bash /run.sh` เมื่อ entrypoint ว่าง | ถ้ายังมีการใช้ทางนี้ image ที่ไม่มี `/run.sh` จะเปิดไม่ขึ้น ห้องแลปตอนนี้ใช้ direct pod / warm pod เป็นหลัก | เรื่องที่ต้องตัดสินใจข้อ 1 ในแผน |
+| 1 | **ports ว่างยังไม่ถูกเติมจาก EXPOSE** | image ที่อาจารย์ไม่กรอก ports (รวมทุก image ที่สร้างจาก Lab Builder) **lab เปิดได้แต่ไม่มีลิงก์ให้นักศึกษา** placeholder "Empty = use the image's EXPOSE" จะเป็นจริงหลัง Phase 2 | Phase 2 — **ควร release Phase 1 พร้อม Phase 2** หรือบอกอาจารย์ให้กรอก ports ไปก่อน (**แก้แล้วใน Phase 2** ดูข้อ P2-7) |
+| 2 | `_build_k8s_task` (ทางเก่าผ่าน SkyPilot บน K3s) ยังเติม `/bin/bash /run.sh` เมื่อ entrypoint ว่าง | ถ้ายังมีการใช้ทางนี้ image ที่ไม่มี `/run.sh` จะเปิดไม่ขึ้น ห้องแลปตอนนี้ใช้ direct pod / warm pod เป็นหลัก | การตัดสินใจ A-5 ข้อ 9 |
 | 3 | reload / ปิดแท็บ การอัปโหลดหาย | มีคำเตือนแล้ว แต่กันไม่ได้ 100% (เช่นเครื่องดับ) | ถ้าจำเป็นค่อยทำ R2 multipart upload |
 | 4 | ไม่มีหน้าแก้ไข config ของ image หลังอัปโหลด | กรอกผิดต้องอัปใหม่ด้วย tag ใหม่ | ยังไม่อยู่ในแผน |
 | 5 | อัปพร้อมกันหลายไฟล์ไม่มีการจำกัด | อัป 3 ไฟล์พร้อมกันจะแบ่งแบนด์วิดท์กัน ไม่พัง แค่ช้า | ไม่จำเป็นต้องแก้ |
@@ -480,7 +654,7 @@ Phase 1 ไม่แตะ K3s หรือ AWS จึงทดสอบบน�
 
 # Phase 2: รันเหมือนกันทุกที่ และแจ้งเมื่อพร้อมจริง
 
-> ส่วนหนึ่งของ [LAB_IMAGE_UPLOAD_PLAN.md](LAB_IMAGE_UPLOAD_PLAN.md) (ข้อ 4) · branch `feature/lab-image-upload-p2` (แตกจาก Phase 1)
+> ส่วนหนึ่งของเอกสารนี้ (ปัญหา A-2 ข้อ 3–5) · branch `feature/lab-image-upload-p2` (รวมเข้า `feature/course-system` แล้ว)
 > หัวข้อของ Phase นี้ขึ้นต้นด้วย **P2-** จะได้ไม่ชนกับเลขข้อของ Phase 1 ข้างบน
 
 ## สารบัญ Phase 2
@@ -647,7 +821,7 @@ if ports:
 | startup | กัน liveness ไว้จนกว่าจะผ่านครั้งแรก | ไม่ต้องใช้ เพราะไม่มี liveness |
 
 - **ใครใช้ผล Ready:** direct pod วน `is_ready(pod)` จนครบ `DIRECT_POD_READY_TIMEOUT` (180 วินาที) อยู่แล้ว ([session_service.py](../web-portal/backend/app/services/session_service.py) `_launch_direct_pod`) ส่วน warm pod แจกเฉพาะตัวที่ Ready และมีทาง "รอ warm pod ที่กำลังขึ้น" อยู่แล้ว ไม่ต้องแก้ทั้งสองที่
-- **ทำไมแค่ port แรก:** probe หนึ่งตัวเช็กได้ port เดียว ส่วนการเช็กหลาย port ต้องใช้ `exec` ซึ่ง image อาจไม่มี `nc` หรือ `bash` port แรกเกือบทุก image คือ app หลัก (ตัดสินใจไว้ในแผนข้อ 9 เรื่องที่ 2)
+- **ทำไมแค่ port แรก:** probe หนึ่งตัวเช็กได้ port เดียว ส่วนการเช็กหลาย port ต้องใช้ `exec` ซึ่ง image อาจไม่มี `nc` หรือ `bash` port แรกเกือบทุก image คือ app หลัก (การตัดสินใจ A-5 ข้อ 7)
 - **ไม่ใส่ `failureThreshold`:** readiness ที่ล้มไม่ทำอะไรกับ container ระยะเวลาที่รอรวมคุมด้วย `DIRECT_POD_READY_TIMEOUT` อยู่แล้ว
 - **NetworkPolicy `vlab-lab-isolation` ปิดขาเข้าทั้งหมด** แต่ kubelet ต่อ pod IP จากเครื่องตัวเอง และ kube-router ของ k3s ปล่อย traffic จาก node ตัวเองผ่าน ([lab-isolation-networkpolicy.yaml](../k8s/lab-isolation-networkpolicy.yaml) บรรทัด 7-11) **ข้อนี้ต้องยืนยันบนเครื่องจริง** (P2-9)
 - **hostPort ไม่สนใจ readiness:** traffic ที่เข้า hostPort วิ่งตรงไป container ไม่ผ่าน Service จึงไม่ถูกกันเมื่อไม่ Ready ประโยชน์ของ probe ในระบบเราคือ **"backend จะไม่ส่งลิงก์จนกว่าจะ Ready"**
@@ -747,7 +921,7 @@ runner 1.1.0 ส่ง `summary.image.exposedPorts` เป็น **int ที่
 | 2 | runner 1.1.0 ตัด `/udp` ทิ้ง | image ที่ `EXPOSE 53/udp` จะได้ port 53 เป็น tcp | Phase 3 ให้ runner ส่ง proto (**แก้แล้วใน Phase 3** ดูข้อ P3-4) |
 | 3 | app ที่ใช้เวลาเริ่ม > 180 วินาที | เดิมเปิดได้ (แค่ลิงก์ใช้ไม่ได้ช่วงแรก) ตอนนี้ล้ม | ปรับ `DIRECT_POD_READY_TIMEOUT` / `AWS_LAB_READY_TIMEOUT` |
 | 4 | image ที่อนุมัติไปแล้วก่อน Phase 2 และ port ว่าง | ไม่ถูกเติมย้อนหลัง (เติมตอนสแกนผ่านเท่านั้น) | ไม่น่ามี เพราะก่อน Phase 1 ฟอร์มบังคับใส่ port ไว้แล้ว |
-| 5 | `_build_k8s_task` (ทางเก่าผ่าน SkyPilot) ไม่มี readiness | ถ้ายังใช้ทางนี้ จะส่งลิงก์ก่อนพร้อมเหมือนเดิม | เรื่องที่ต้องตัดสินใจข้อ 1 ในแผน |
+| 5 | `_build_k8s_task` (ทางเก่าผ่าน SkyPilot) ไม่มี readiness | ถ้ายังใช้ทางนี้ จะส่งลิงก์ก่อนพร้อมเหมือนเดิม | การตัดสินใจ A-5 ข้อ 9 |
 | 6 | **AWS รอทุก port แต่ห้องแลปรอแค่ port แรก** ([session_service.py](../web-portal/backend/app/services/session_service.py) ส่ง `ports` ทั้งหมดให้ `_aws_wait_ready_script`) | lab ที่มี port เปิดเฉพาะตอนนักศึกษาสั่งเอง (เช่น "เขียน Flask แล้วรันที่ 5000") เปิดในห้องแลปได้ แต่บน AWS จะ FAILED ทุกครั้ง ผิดหลักข้อ 2 ของแผน ("รันเหมือนกันทุกที่") music-lab ไม่โดน เพราะ `run.sh` เปิดครบทั้ง 8080 / 5173 / 8443 ตั้งแต่เริ่ม | ยังไม่แก้ ทางที่เสนอ: ให้ AWS รอแค่ `ports[:1]` เหมือนห้องแลป (แก้บรรทัดเดียว + `test_task_builder.py`) **ต้องแก้ก่อนทดสอบบน AWS หรือเอาขึ้นใช้จริง** |
 | 7 | **EXPOSE ที่ติดมาจาก base image** ถูกเติมเป็น port ของ lab ด้วย (P2-7 อ่าน `ExposedPorts` ทั้งหมดใน config ซึ่งรวมของ base image) | เช่น `FROM nginx` ได้ `EXPOSE 80` มาแม้ lab ไม่ได้ใช้ ถ้าเป็นเลขน้อยสุดจะกลายเป็น port แรก ทั้งห้องแลปและ AWS รอ port ที่ไม่มีใครฟังจนหมดเวลา อาจารย์อาจไม่รู้ตัวเพราะไม่ได้กรอก port เอง | ตอนนี้กันได้แค่ให้อาจารย์เห็น port *from image* ในหน้า Lab images แล้วกรอกทับใน Advanced ทางแก้จริงคือให้เลือก "port หลัก" ได้ หรือให้ smoke test (Phase 5) จับ |
 
@@ -807,7 +981,7 @@ runner 1.1.0 ส่ง `summary.image.exposedPorts` เป็น **int ที่
 
 # Phase 3: scanner อ่าน config ของ image
 
-> ส่วนหนึ่งของ [LAB_IMAGE_UPLOAD_PLAN.md](LAB_IMAGE_UPLOAD_PLAN.md) (ข้อ 5) · ทำบน branch `feature/course-system` (ต่อจาก Phase 1–2)
+> ส่วนหนึ่งของเอกสารนี้ (ปัญหา A-2 ข้อ 6) · ทำบน branch `feature/course-system` (ต่อจาก Phase 1–2)
 > หัวข้อของ Phase นี้ขึ้นต้นด้วย **P3-**
 
 ## สารบัญ Phase 3
@@ -948,7 +1122,7 @@ tag ของ scanner ใน registry เป็น **immutable** (ห้าม p
 | `scan_runner_version` ใน role | tag ที่ role build และ push |
 | `SCAN_RUNNER_VERSION` ใน `settings.py` | tag ที่ backend ใส่ใน manifest ของ Job สแกน |
 
-**ไม่ได้แก้** `script/tailscale-acl.sh` ที่ใช้ `vlab/scan-runner:1.1.0` เป็น image ทดสอบเครือข่าย (`check`) เพราะใช้แค่ python3 ข้างใน และ 1.1.0 ยังอยู่ใน registry ตลอด (immutable ไม่ถูกลบ)
+**ไม่ได้แก้** `script/tailscale-acl.sh` ที่ใช้ `vlab/scan-runner:1.1.0` เป็น image ทดสอบเครือข่าย (`check`) เพราะใช้แค่ python3 ข้างใน และตอนนั้น 1.1.0 ยังอยู่ใน registry **⚠️ หลังย้าย registry ไปเครื่องใหม่ (2026-12-08) มีแค่ 1.2.0** ต้องส่ง `VLAB_PROBE_IMAGE=<rn>:5001/vlab/scan-runner:1.2.0` หรือแก้ค่าเริ่มต้นในสคริปต์
 
 ---
 
@@ -1039,11 +1213,11 @@ build `scan-runner` ด้วย Docker Desktop (`docker build -t vlab-scan-runn
    ansible-playbook -i inventory.yml site.yml -K --limit rn --tags scan-runner
    ```
    role จะตรวจ cosign ของ Trivy → build → smoke test (`version` ต้องรายงาน Trivy ตรง) → push เข้า :5002
-2. ตรวจ: `curl -s http://100.119.124.73:5001/v2/vlab/scan-runner/tags/list` ต้องมีทั้ง `1.1.0` และ `1.2.0`
+2. ตรวจ: `curl -s http://100.105.120.38:5001/v2/vlab/scan-runner/tags/list` ต้องมี `1.2.0` (registry เครื่องใหม่ตั้งแต่ 2026-12-08 มีแค่ 1.2.0 เครื่องเก่ามีทั้ง `1.1.0` และ `1.2.0`)
 3. แล้วค่อย restart backend (WSL หรือรัน role `web-service` ไปที่ webservice-1)
 4. อัป image ทดสอบหนึ่งตัว → ใน `scan_summary.runnerVersion` ต้องเป็น `1.2.0` และหน้าเว็บแสดงคำสั่งจาก image
 
-ถอยกลับ: ตั้ง `SCAN_RUNNER_VERSION=1.1.0` ใน `.env` ของ backend แล้ว restart (1.1.0 ยังอยู่ใน registry) backend รองรับผลของทั้งสองเวอร์ชันอยู่แล้ว
+ถอยกลับ: ตั้ง `SCAN_RUNNER_VERSION=1.1.0` ใน `.env` ของ backend แล้ว restart backend รองรับผลของทั้งสองเวอร์ชันอยู่แล้ว **⚠️ registry เครื่องใหม่ไม่มี 1.1.0** ต้อง build 1.1.0 ขึ้นไปก่อน (checkout โค้ดเวอร์ชันนั้นแล้วรัน role `scan-runner-image` ด้วย `scan_runner_version: "1.1.0"`)
 
 ---
 
@@ -1096,17 +1270,66 @@ build `scan-runner` ด้วย Docker Desktop (`docker build -t vlab-scan-runn
 ---
 ---
 
-# Phase 4: ข้าม
+# Phase 4: แยก port บนเครื่องออกจาก port ของ app (ข้าม)
 
-ห้องแลปใช้ 1 เครื่อง = 1 นักศึกษา = 1 lab และ AWS ใช้ 1 EC2 = 1 lab port จึงไม่ชนกันในการใช้งานปกติ เหตุผลและกรณีขอบอยู่ใน [LAB_IMAGE_UPLOAD_PLAN.md](LAB_IMAGE_UPLOAD_PLAN.md) ข้อ 6
+> **ตัดสินใจข้าม (2026-11-19)** การใช้งานจริงคือ ห้องแลป: 1 เครื่อง = 1 นักศึกษา = 1 lab และ AWS: 1 EC2 = 1 lab
+> port จึงไม่ชนกันในการใช้งานปกติ กรณีขอบที่ยังชนได้มีแค่ในห้องแลป:
+> - นักศึกษาวิชาอื่นนั่งเครื่องที่ warm pod ของวิชาที่มีคาบจองไว้ แล้วเปิด lab ที่ใช้ port เดียวกัน → ได้ error "เครื่องเต็ม" ทันที (`pod_problem` จับ Unschedulable)
+> - คาบติดกัน: warm pod ของคาบถัดไปรอ (Pending) จน lab ของคาบก่อนปิด แล้วขึ้นเอง
+>
+> ทั้งสองกรณีไม่พังเงียบ ถ้าเจอบ่อยจริงค่อยกลับมาทำตามแบบข้างล่าง
+
+## P4-1. ปัญหา
+pod ของ lab ใช้ `hostPort` เท่ากับ port ของ app ([warm_pod_service.py:94](../web-portal/backend/app/services/warm_pod_service.py#L94)) เครื่องหนึ่งจึงเปิด lab ที่ใช้ 8080 ได้ทีละตัวเท่านั้น lab ตัวที่สองจะ Pending (`pod_problem` จับได้ว่า Unschedulable)
+
+## P4-2. วิธีแก้
+```
+Lab A:  เครื่อง :20001  →  app :8080
+Lab B:  เครื่อง :20002  →  app :8080   ✅ ไม่ชนกัน
+```
+- ตอน APPROVED ระบบจองเลข port บนเครื่องจากช่วง `LAB_HOST_PORT_MIN`–`MAX` (20000–29999) **ทีละ port ของ app** (image ที่มี 2 port ได้ 2 เลข)
+- app ข้างในยังฟัง 8080 เหมือนเดิม และอาจารย์ไม่ต้องรู้เรื่องนี้เลย
+
+## P4-3. สิ่งที่ต้องแก้
+| ส่วน | รายละเอียด |
+|---|---|
+| ตารางใหม่ `lab_image_host_ports` | `host_port INT PRIMARY KEY`, `lab_image_id FK ON DELETE CASCADE`, `container_port INT`, unique `(lab_image_id, container_port)` ใช้ PK กันเลขซ้ำแทนการ lock เอง ถ้าสองคนจองพร้อมกัน ตัวที่ชนจะได้ IntegrityError แล้วลองเลขถัดไป |
+| migration | สร้างตาราง + **backfill** ให้ image ที่ APPROVED อยู่แล้วทุกตัว |
+| จองเลข | ใน `approve_image` ([lab_image_service.py:307](../web-portal/backend/app/services/lab_image_service.py#L307)) หาเลขว่างตัวแรกในช่วง ถ้าเต็มให้ approve ไม่ผ่านพร้อมข้อความที่ชัดเจน |
+| แก้ port หลัง approve | ถ้าอาจารย์แก้ `exposed_ports` ให้คืนเลขที่ไม่ใช้แล้ว และจองเลขให้ port ใหม่ |
+| คืนเลข | reject / ลบ image → CASCADE คืนเลขเอง |
+| pod | `_host_port()` รับ `(container_port, host_port)` แล้วสร้าง `{"containerPort": 8080, "hostPort": 20001}` (ยังผูก `127.0.0.1` เมื่อเปิด isolation) |
+| ลิงก์ | endpoints ([warm_pod_service.py:403-409](../web-portal/backend/app/services/warm_pod_service.py#L403-L409)) เปลี่ยนเป็น `{"8080": "http://<host>:20001"}` key ยังเป็น port ของ app หน้าเว็บจึงไม่ต้องแก้ |
+| warm pod | DaemonSet ใช้ `_lab_container` เดียวกัน ได้เลขใหม่ไปด้วยเลย ต้องสร้าง DaemonSet เดิมใหม่ครั้งหนึ่งหลัง deploy |
+
+## P4-4. เรื่องที่ต้องระวัง
+- **app ที่สร้าง URL เต็มเอง** (เช่น Vite HMR ที่ต่อ websocket กลับมาที่ `:5173`) อาจพัง เพราะ browser เห็น `:20001` แต่ app คิดว่าตัวเองอยู่ที่ `:5173` เป็นปัญหาเดียวกับที่เจอตอนทำ lab gateway (ดู [AWS_LAB_GATEWAY.md](AWS_LAB_GATEWAY.md) เรื่อง Vite) ทางแก้คือส่ง env `VLAB_PUBLIC_URL_<port>` เข้า container เหมือน `gateway_envs`
+- image ตัวเดียวกันยังเปิดบนเครื่องเดียวกันได้แค่ 1 ตัว เพราะเลขผูกกับ image ไม่ได้ผูกกับ session ห้องแลปนั่งเครื่องละคน ข้อนี้จึงรับได้
+- ช่วง 20000–29999 รองรับได้ 10,000 port ถ้าทุก image มี 3 port จะได้ประมาณ 3,300 image
+
+## P4-5. ไม่ต้องแก้ infra เพราะ
+- ไม่ชนกับ NodePort ของ K3s (30000–32767)
+- Ansible ไม่มี ufw หรือ iptables ที่ปิด port บน worker
+- ถ้าเปิด `LAB_ISOLATION_ENABLED` port จะผูกกับ `127.0.0.1` จึงไม่ผ่าน Tailscale อยู่แล้ว ถ้าไม่เปิด ACL ก็ให้ `autogroup:member` เข้าได้ทุก port อยู่แล้ว (จะเพิ่ม test ใน `vlab-acl.hujson` ว่า worker → worker:20001 ต้อง deny ก็ได้)
+
+## P4-6. AWS ไม่ใช้ Phase นี้
+บน AWS หนึ่ง session ได้ VM หนึ่งเครื่อง port จึงไม่มีทางชนกัน คง `-p 8080:8080` ไว้เหมือนเดิม
+**ถ้าวันหนึ่งจะใช้ 2xxxx บน AWS ด้วย** ต้องแก้ Terraform 2 rule ([security_groups.tf:134-141](../terraform/security_groups.tf#L134-L141) และ [:157-164](../terraform/security_groups.tf#L157-L164)) และ `LAB_GATEWAY_PORT_MIN/MAX` ([settings.py:259](../web-portal/backend/app/configs/settings.py#L259)) ซึ่งไม่คุ้ม
+
+## P4-7. เทส
+- จองเลขแล้วไม่ซ้ำ / เต็มแล้ว approve ไม่ผ่าน / ลบ image แล้วเลขกลับมาว่าง / แก้ port หลัง approve
+- manifest: `containerPort != hostPort`, endpoints ชี้ไปที่ host port
+
+## P4-8. เสร็จเมื่อ
+เปิด lab 2 ตัวที่ใช้ 8080 บนเครื่องเดียวกันได้พร้อมกัน และลิงก์ของแต่ละตัวพาไปถูก lab
 
 ---
 ---
 
 # Phase 5: Preview (ผู้สอนทดลองเปิด lab บน AWS)
 
-> ส่วนหนึ่งของ [LAB_IMAGE_UPLOAD_PLAN.md](LAB_IMAGE_UPLOAD_PLAN.md) (ข้อ 7) · branch `feature/course-system`
-> หัวข้อของ Phase นี้ขึ้นต้นด้วย **P5-** เดิมแผนคือ "smoke test ก่อน approve" แต่ตัดสินใจเปลี่ยนเป็น Preview (เหตุผลและทางเลือกทั้งหมดอยู่ในแผนข้อ 7)
+> ส่วนหนึ่งของเอกสารนี้ (ปัญหา A-2 ข้อ 8, การตัดสินใจ A-5 ข้อ 2–6) · branch `feature/course-system`
+> หัวข้อของ Phase นี้ขึ้นต้นด้วย **P5-** เดิมแผนคือ "smoke test ก่อน approve" แต่ตัดสินใจเปลี่ยนเป็น Preview (ทางเลือกทั้งหมดอยู่ท้าย P5-1)
 
 ## สารบัญ Phase 5
 
@@ -1141,6 +1364,28 @@ build `scan-runner` ด้วย Docker Desktop (`docker build -t vlab-scan-runn
 - หลัง Phase 2 session จะ RUNNING ก็ต่อเมื่อ**ทุก port ตอบแล้ว** การ preview สำเร็จจึงเท่ากับผ่าน smoke test ไปในตัว
 
 แลกกับค่า EC2 เล็กน้อยต่อครั้ง และต้องพึ่งให้อาจารย์กด (จึงมีคำเตือนตอน publish)
+
+### ตัวเลือกที่พิจารณา
+
+| ทาง | ทำอะไร | ผล |
+|---|---|---|
+| A | ไม่ทำ ให้อาจารย์ลองเปิดเอง | – |
+| B | smoke อัตโนมัติหลัง approve แค่เตือน | เก็บไว้ |
+| C | ปุ่มทดลองเปิด pod ชั่วคราวบน mn | **ตัด**: ต้องสร้างทางเข้าจากอินเทอร์เน็ตไป K3s ใหม่ (lab gateway ส่งต่อได้แค่ subnet ของ AWS) และเพิ่มภาระ master ที่คาดเดาไม่ได้ |
+| D | smoke อัตโนมัติ + กันที่ publish (รันบน worker ที่ติด label) | เก็บไว้ ถ้าพบว่าอาจารย์ไม่ค่อย preview |
+| E | ส่งอีเมลเตือนเมื่อ warm pod ช่วง prewarm ไม่ Ready | เก็บไว้ (งานเล็ก) |
+| F | smoke เต็มรูปแบบตามแผนเดิม (staging / promote / GC) | **ตัด**: D ได้ผลเท่ากันด้วยงานไม่ถึงครึ่ง |
+| **G** | **Preview: ผู้สอนกดทดลองเปิด lab บน AWS ผ่าน lab gateway** | **เลือก** ใช้ของที่มีอยู่ทั้งหมด ไม่แตะเครื่องในบ้าน อาจารย์ลองใช้ lab จริงได้ และหลัง Phase 2 การเปิดสำเร็จ = ทุก port ตอบแล้ว |
+
+**รายละเอียดที่ตกลง**
+- ใครกดได้: ผู้สร้างวิชา, ผู้สอนร่วม (`INSTRUCTOR`), admin (กติกาเดียวกับการแก้ lab `LabService.ensure_can_manage`) ยังไม่ทำ TA
+- lab เป็น draft หรือ published ก็ได้ แต่ image ต้อง APPROVED
+- เปิด AWS เสมอ อายุ `LAB_PREVIEW_MINUTES` = 10 นาที, 1 คน 1 preview ต่อ lab, ปิด burst = preview ปิดด้วย
+- endpoint แยก `GET/POST/DELETE /labs/{id}/preview` (Start ของนักศึกษาไม่ถูกแตะ)
+- ยังไม่เคย preview image ปัจจุบันแล้วจะ publish: **เตือน** แต่ยัง publish ได้
+- ไม่นับใน activity / สถิติการเปิด lab ของนักศึกษา **แต่ยังนับใน billing** เพราะเสียค่า AWS จริง
+
+แผนเดิมแบบเต็ม (ทาง F: staging → smoke → promote, registry GC) ไม่ได้ทำ ดูได้จาก git history: `git show c1b84b9:docs/LAB_IMAGE_UPLOAD_PLAN.md` ข้อ 7
 
 ---
 
@@ -1362,3 +1607,57 @@ up → down → up บน DB ชั่วคราวผ่าน (`sessions.is_
 4. ทำไมการ preview สำเร็จถึงเท่ากับผ่าน smoke test (โยงกับ Phase 2)
 5. ถ้า admin ปิด burst ระหว่างที่ preview เปิดอยู่ เครื่องนั้นจะเป็นอย่างไร (ดูว่าเช็ก burst ตอนไหน)
 6. ทำไม preview ยังนับใน billing แต่ไม่นับใน `launch_count`
+
+---
+---
+
+# Phase 6: Hardening ของ lab ที่รันเป็น root (ร่าง)
+
+> **สถานะ: ร่าง ยังไม่ได้ทำ** (คุยกันเมื่อ 2026-11-19) ไม่อยู่ใน issue ของ Pete และ**ไม่เกี่ยวกับ Phase 5**
+> Phase 5 ถามว่า image "เปิดขึ้นไหม" ส่วน Phase นี้ถามว่า "ถ้านักศึกษาทำอะไรใน container จะลามออกนอก container ได้ไหม"
+> ข้อเสนอคือทำ**ก่อน**ขยาย Phase 5 ไปเป็น smoke อัตโนมัติ (ทาง D) เพราะ smoke pod ใช้ `_lab_container` ตัวเดียวกับ lab จริง
+
+## P6-1. ปัญหา
+- lab image ส่วนใหญ่รันเป็น root (scanner ขึ้น warning "image runs as root" บ่อย) นักศึกษาที่มี terminal ใน lab (เช่น code-server) จึงเป็น root ใน container
+- **บังคับ non-root ตรง ๆ ไม่ได้:** `runAsNonRoot` ทำให้ image ที่ user เป็น root เปิดไม่ขึ้นเลย และ `runAsUser: 1000` ทำให้ app ที่เขียน `/root` หรือฟัง port < 1024 พัง อีกทั้งหลายวิชาต้องให้นักศึกษา `apt install` ได้จริง
+- **เป้าหมายจึงเป็น:** เป็น root ใน container ได้ แต่ต้องไม่มีอำนาจนอก container
+
+## P6-2. สิ่งที่เจอในโค้ดตอนนี้
+pod ของ lab ในห้องแลป (`_lab_container` / `build_lab_pod` / DaemonSet ของ warm pod ใน [warm_pod_service.py](../web-portal/backend/app/services/warm_pod_service.py)) **ไม่ได้ตั้ง securityContext เลย**:
+- **mount token ของ service account ในทุก pod** (ค่าเริ่มต้นของ K8s) ใครอยู่ใน lab ก็อ่าน `/var/run/secrets/kubernetes.io/serviceaccount/token` ได้ ไม่ว่าจะเป็น root หรือไม่ (token ของ `default` ปกติแทบไม่มีสิทธิ์ แต่ไม่ควรอยู่ใน pod ของนักศึกษา และ egress ของ lab เปิดอยู่ จึงเรียก kube API ได้)
+- **ไม่ได้ใช้ seccomp** (kubelet ใช้ `Unconfined` ถ้าไม่ได้เปิด `--seccomp-default`) ขณะที่ Docker บน AWS ใช้ seccomp ค่าเริ่มต้นอยู่แล้ว **ห้องแลปจึงหลวมกว่า AWS**
+- lab อยู่ใน namespace `default` ร่วมกับของอื่น
+
+## P6-3. วิธีแก้ 3 ชั้น
+| ชั้น | ทำอะไร | ได้อะไร | ความเสี่ยงว่า image พัง | แก้ตรงไหน |
+|---|---|---|---|---|
+| **1** | pod: `automountServiceAccountToken: false`, `enableServiceLinks: false` / container: `seccompProfile: RuntimeDefault` | ปิด token + ทำให้ห้องแลปเท่ากับ Docker บน AWS | **ต่ำมาก** image ทุกตัวรันใต้ seccomp แบบเดียวกันบน AWS อยู่แล้ว | backend ~10 บรรทัด |
+| **2** | pod: `hostUsers: false` (user namespace) | root ใน container = uid ธรรมดา (เช่น 65536+) บนเครื่องจริง หลุดจาก container ได้ก็ไม่ใช่ root ของเครื่องแลป แต่ใน container ยังเป็น root, `apt install` ได้ปกติ **นี่คือวิธีแก้เรื่อง root ตัวจริง** | ต่ำ แต่ต้องลองบนเครื่องจริง | backend ~5 บรรทัด + flag `LAB_USER_NAMESPACES` (ค่าเริ่มต้นปิด) |
+| **3** | ย้าย lab ไป namespace ของตัวเอง + Pod Security `baseline` | K8s ปฏิเสธ pod ที่ privileged / hostPath / hostNetwork เป็นด่านกันโค้ดสร้าง pod ผิด | ต่ำ | backend (namespace) + manifest + Ansible role `k3s-server` + NetworkPolicy `vlab-lab-isolation` ต้องย้ายตาม |
+
+**ไม่ทำ:** `allowPrivilegeEscalation: false` (ทำให้ `sudo` ใน image ที่ user ไม่ใช่ root ใช้ไม่ได้ เช่น code-server ที่รันเป็น `coder`) และ drop `NET_RAW` (วิชาเครือข่ายต้องใช้ `ping`) ทั้งสองข้อแลกการใช้งานจริงมากเกินไป
+
+## P6-4. เงื่อนไขของชั้น 2 (user namespace)
+- K3s ที่ใช้คือ `v1.35.5+k3s1` (`ansible/group_vars/all.yml`) user namespace เปิดเป็นค่าเริ่มต้นตั้งแต่ K8s 1.33
+- **kernel ของเครื่อง worker ต้อง ≥ 6.3** (ต้องการ idmap mount) Ubuntu 24.04 ใช้ 6.8 ต้องเช็ก `uname -r` บนเครื่องแลปจริง
+- containerd ที่มากับ K3s 1.35 รองรับแล้ว
+- hostPort ใช้ร่วมกับ user namespace ได้ (network ของ pod ไม่เปลี่ยน)
+- ลองบน wn1 ก่อน: เปิด flag → เปิด lab เดิม 2–3 ตัว (code-server, busybox, image ที่ `apt install` ตอนเริ่ม) → ต้องเปิดได้ปกติ → ใน container `id` ต้องได้ `uid=0` แต่บนเครื่อง `ps -o uid` ของ process นั้นต้องไม่ใช่ 0
+
+## P6-5. ฝั่ง AWS
+- 1 EC2 ต่อ 1 session และเครื่องถูกลบเมื่อจบ หลุดจาก container ได้ก็เสียหายแค่เครื่องตัวเอง Docker ใส่ seccomp และตัด capability อันตรายให้แล้ว
+- user namespace บน AWS ต้องตั้ง `userns-remap` ใน Docker daemon ของ AMI แล้ว bake ใหม่ งานใหญ่ ได้ประโยชน์น้อยกว่าห้องแลป **ยังไม่ทำ**
+- ⚠️ **เรื่องที่ควรเช็กก่อนเรื่อง root:** process ใน container (ไม่ต้องเป็น root) อาจเรียก metadata ของ EC2 ที่ `169.254.169.254` แล้วได้ **credential ของ IAM role ของเครื่อง** Terraform ตั้ง IMDSv2 + `hop limit = 1` ให้ router กับเครื่อง experiment แต่**เครื่อง lab สร้างโดย SkyPilot** ยังไม่รู้ว่าตั้งแบบไหน
+  - เช็ก: ใน lab บน AWS (หรือใน Preview) รัน `curl -m 2 http://169.254.169.254/latest/meta-data/`
+  - ได้คำตอบ = ปัญหาจริง ต้องแก้ก่อน (ตั้ง IMDSv2 + hop limit 1 ใน config ของ SkyPilot / AMI หรือ iptables บล็อก `169.254.169.254` จาก `docker0`)
+  - ไม่ได้คำตอบ (timeout / 401) = ปลอดภัย
+
+## P6-6. ลำดับที่เสนอ
+1. ชั้น 1 ทำได้ทันที ทดสอบพร้อมรอบทดสอบ Phase 1–3, 5 ได้ (ไม่ต้องเปิดเครื่องเพิ่ม)
+2. ชั้น 2 ทำเป็น flag ปิดไว้ แล้วเปิดลองบน wn1 ในรอบทดสอบเดียวกัน
+3. เช็ก IMDS บน AWS ในรอบเดียวกัน (คำสั่งเดียว)
+4. ชั้น 3 ทำทีหลัง
+
+## P6-7. เทสที่ต้องมีเมื่อทำ
+- manifest ของ pod: `automountServiceAccountToken` เป็น `false`, มี `seccompProfile: RuntimeDefault`, `hostUsers: false` เฉพาะตอนเปิด flag, ไม่มี `allowPrivilegeEscalation` / capability ที่ทำให้ sudo พัง
+- warm pod (DaemonSet) และ direct pod ได้ค่าเดียวกัน (ใช้ `_lab_container` / pod spec ร่วมกัน)

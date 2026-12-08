@@ -57,7 +57,7 @@ AWS_LAB_CONTAINER = "lab"
 
 
 def _aws_wait_ready_script(ports: list, timeout_seconds: int) -> str:
-    """bash ท้าย setup ของ AWS: รอจนทุก port ของ lab รับ TCP ได้ (docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 4.4)
+    """bash ท้าย setup ของ AWS: รอจนทุก port ของ lab รับ TCP ได้ (docs/LAB_IMAGE_UPLOAD.md P2-5)
 
     - ต่อที่ IP ของ container ไม่ใช่ 127.0.0.1:<port> ของ VM เพราะ docker-proxy รับ TCP บน host port
       ได้ทันทีแม้ app ข้างในยังไม่ฟัง เช็ก localhost จึงผ่านตลอด
@@ -635,7 +635,7 @@ class SessionService:
             "expires_at": session.expires_at,
         }
 
-    # ------------------------------------------------------------ Preview (docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 7)
+    # ------------------------------------------------------------ Preview (docs/LAB_IMAGE_UPLOAD.md Phase 5)
     #
     # ผู้สอนของวิชา / admin ทดลองเปิด lab (แม้ยังเป็น draft) ก่อนให้นักศึกษาใช้
     # - สิทธิ์: กติกาเดียวกับการแก้ lab (LabService.ensure_can_manage) ไม่ต้องลงทะเบียนเป็นนักศึกษา

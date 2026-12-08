@@ -1,5 +1,5 @@
 """
-Preview: ผู้สอน / admin ทดลองเปิด lab บน AWS ก่อน publish (docs/LAB_IMAGE_UPLOAD_PLAN.md ข้อ 7)
+Preview: ผู้สอน / admin ทดลองเปิด lab บน AWS ก่อน publish (docs/LAB_IMAGE_UPLOAD.md Phase 5)
 ใช้ sky ปลอม (FakeSky) ไม่เปิด EC2 จริง
 """
 import uuid
