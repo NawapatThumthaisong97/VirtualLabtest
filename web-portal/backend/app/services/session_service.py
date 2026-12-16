@@ -1,4 +1,5 @@
 from uuid import UUID, uuid4
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Optional, Any, TypeVar
@@ -39,16 +40,58 @@ from app.exceptions.domain import (
     ClusterOperationError,
     ForbiddenError,
     CloudBurstDisabledError,
+    LabImageNotReadyError,
 )
 from app.utils.logger import logger
 
 # session ที่ PENDING นานกว่านี้ถือว่าค้าง (launch จริง: K3s ~5 นาที, AWS ~2.5 นาที)
 PENDING_TIMEOUT = timedelta(minutes=20)
 
-# รอ job ของ lab ผ่าน setup จนเป็น RUNNING (AWS: docker login + pull ~10 วินาที)
+# รอ job ของ lab ผ่าน setup จนเป็น RUNNING (AWS: docker login + pull ~10 วินาที + รอ app พร้อม ≤ AWS_LAB_READY_TIMEOUT)
 JOB_START_TIMEOUT = timedelta(minutes=10)
 JOB_POLL_SECONDS = 5
 JOB_STARTING_STATUSES = {None, "INIT", "PENDING", "SETTING_UP"}
+
+# ชื่อ container ของ lab บน VM ของ AWS (เครื่องละ 1 lab)
+AWS_LAB_CONTAINER = "lab"
+
+
+def _aws_wait_ready_script(ports: list, timeout_seconds: int) -> str:
+    """bash ท้าย setup ของ AWS: รอจนทุก port ของ lab รับ TCP ได้ (docs/LAB_IMAGE_UPLOAD.md P2-5)
+
+    - ต่อที่ IP ของ container ไม่ใช่ 127.0.0.1:<port> ของ VM เพราะ docker-proxy รับ TCP บน host port
+      ได้ทันทีแม้ app ข้างในยังไม่ฟัง เช็ก localhost จึงผ่านตลอด
+    - container ตายระหว่างรอ = ล้มทันที (ไม่ต้องรอจนหมดเวลา) พร้อมพิมพ์ log ท้าย ๆ ของ container
+      ลง log ของ setup (create_session เก็บท้าย log ไว้ก่อนลบเครื่อง ดู FAILED_LOG_TAIL_LINES)
+    - ไม่มี port = เช็กแค่ว่า container ยังไม่ตายใน 3 วินาทีแรก (คำสั่งที่จบเองจะถูกจับได้ตรงนี้)
+    exit 1 = setup ล้ม -> job เป็น FAILED_SETUP -> _wait_job_running raise -> session FAILED + ลบเครื่อง
+    """
+    name = AWS_LAB_CONTAINER
+    port_list = " ".join(str(int(p)) for p in ports)
+    # template ของ docker inspect ({{.State.Running}}) ใน f-string ต้องเขียนเป็น {{{{ }}}}
+    return (
+        "# ---- wait for the lab to be ready\n"
+        "vlab_fail() {\n"
+        '  echo "vlab: $1" >&2\n'
+        f"  sudo docker logs --tail 50 {name} >&2 2>&1 || true\n"
+        "  exit 1\n"
+        "}\n"
+        "vlab_running() {\n"
+        f"  [ \"$(sudo docker inspect -f '{{{{.State.Running}}}}' {name} 2>/dev/null)\" = true ]\n"
+        "}\n"
+        f"vlab_ip=$(sudo docker inspect -f '{{{{range .NetworkSettings.Networks}}}}{{{{.IPAddress}}}}{{{{end}}}}' {name})\n"
+        f"vlab_deadline=$((SECONDS + {int(timeout_seconds)}))\n"
+        f"for vlab_port in {port_list}; do\n"
+        "  until timeout 1 bash -c \"</dev/tcp/$vlab_ip/$vlab_port\" 2>/dev/null; do\n"
+        '    vlab_running || vlab_fail "lab container exited before port $vlab_port was ready"\n'
+        f'    [ "$SECONDS" -lt "$vlab_deadline" ] || vlab_fail "port $vlab_port not ready after {int(timeout_seconds)}s"\n'
+        "    sleep 2\n"
+        "  done\n"
+        '  echo "vlab: port $vlab_port ready"\n'
+        "done\n"
+        "sleep 3\n"
+        'vlab_running || vlab_fail "lab container exited right after start"\n'
+    )
 
 # ตอน launch พัง เก็บท้าย log ของ job ไว้ก่อนลบ cluster (ลบแล้ว sky logs ดูไม่ได้อีก)
 FAILED_LOG_TAIL_LINES = 50
@@ -251,9 +294,11 @@ class SessionService:
         image = f"{settings.ECR_REGISTRY_HOST}/{lab_image.full_image_name}"
         ports = lab_image.get_skypilot_resources().get("ports") or []
 
-        # env ของ lab ต้องส่งเข้า container ไม่ใช่ VM เลยแปลงเป็น -e ของ docker run
-        docker_args = ["--rm", "--name", "lab"]
+        # -d: เปิด container ใน setup แล้วรอ port ก่อน (ดู _aws_wait_ready_script) ไม่ใช้ --rm เพื่อให้ยังอ่าน
+        # log ของ container ที่ล้มได้ (VM ถูกลบเมื่อ session จบอยู่แล้ว)
+        docker_args = ["-d", "--name", AWS_LAB_CONTAINER]
         docker_args += [arg for port in ports for arg in ("-p", f"{port}:{port}")]
+        # env ของ lab ต้องส่งเข้า container ไม่ใช่ VM เลยแปลงเป็น -e ของ docker run
         envs = self._lab_envs(lab_image, env)
         if gateway_token:
             # lab gateway: Vite allowed hosts + VLAB_PUBLIC_URL_<port> (ไม่แตะ _lab_envs ที่ K3s / warm pod ใช้ร่วม)
@@ -262,12 +307,17 @@ class SessionService:
             docker_args += ["-e", f"{key}={value}"]
         if lab_image.workdir:
             docker_args += ["-w", lab_image.workdir]
-        docker_run = "sudo docker run " + " ".join(shlex.quote(a) for a in docker_args)
         # entrypoint ว่าง = ใช้ ENTRYPOINT/CMD ของ image เอง เช่น code-server ที่ตั้ง ENTRYPOINT ไว้
-        # ถ้าต่อคำสั่งท้าย docker run จะกลายเป็น argument ของ ENTRYPOINT นั้นแล้วพัง
-        # (K3s ใช้ไม่ได้แบบนี้ เพราะ SkyPilot แทน command ของ pod เอง ต้องมี run เสมอ)
+        # มีค่า = --entrypoint /bin/sh ... -c "<entrypoint>" ทับ ENTRYPOINT ของ image จริง แบบเดียวกับ
+        # command: ["/bin/sh", "-c", ...] ของ pod ในห้องแลป (เดิมต่อ "/bin/bash -c ..." ท้าย image ซึ่งกลายเป็น
+        # argument ของ ENTRYPOINT เดิม image ที่ตั้ง ENTRYPOINT ไว้จึงเปิดในห้องแลปได้แต่บน AWS พัง)
         entrypoint = (lab_image.entrypoint_script or "").strip()
-        command = f" /bin/bash -c {shlex.quote(entrypoint)}" if entrypoint else ""
+        if entrypoint:
+            docker_args += ["--entrypoint", "/bin/sh"]
+        docker_args.append(image)
+        if entrypoint:
+            docker_args += ["-c", entrypoint]
+        docker_run = "sudo docker run " + " ".join(shlex.quote(a) for a in docker_args)
 
         resources: dict[str, Any] = {
             "infra": f"aws/{settings.AWS_REGION}",
@@ -283,14 +333,23 @@ class SessionService:
         return {
             "name": app_name,
             "resources": resources,
+            # setup จบ = app พร้อมแล้ว: _wait_job_running รอจน job เป็น RUNNING ซึ่งเกิดหลัง setup จบเท่านั้น
+            # app ไม่ขึ้น = setup ล้ม (FAILED_SETUP) -> create_session ตั้ง FAILED แล้วลบเครื่องเอง
+            # entrypoint ถูก shlex.quote เป็นก้อนเดียว ถึงจะมีหลายบรรทัดก็อยู่ใน -c ของ container ไม่หลุดไปรันบน VM
             "setup": (
                 f'echo "$ECR_TOKEN" | sudo docker login -u AWS --password-stdin {registry}\n'
                 f"sudo docker pull {shlex.quote(image)}\n"
+                # setup รันซ้ำได้ (sky launch เข้า cluster เดิม) ชื่อ container ต้องไม่ชนของรอบก่อน
+                f"sudo docker rm -f {AWS_LAB_CONTAINER} >/dev/null 2>&1 || true\n"
+                f"{docker_run} >/dev/null\n"
+                f"{_aws_wait_ready_script(ports, settings.AWS_LAB_READY_TIMEOUT)}"
             ),
             # foreground: job อยู่ใน RUNNING ตลอดที่ lab เปิด (_wait_job_running ใช้สถานะนี้)
-            # ส่ง entrypoint เป็นก้อนเดียวผ่าน bash -c ถ้าต่อท้ายตรง ๆ แล้ว entrypoint มีหลายบรรทัด
-            # บรรทัดที่ 2 เป็นต้นไปจะไปรันบน VM แทนที่จะรันใน container
-            "run": f"{docker_run} {shlex.quote(image)}{command}\n",
+            # log ของ container ไหลเข้า log ของ job, exit code ของ job = exit code ของ container
+            "run": (
+                f"sudo docker logs -f {AWS_LAB_CONTAINER} &\n"
+                f'exit "$(sudo docker wait {AWS_LAB_CONTAINER})"\n'
+            ),
         }
 
     def _cluster_name(self, lab_image: LabImage, unique: bool = False) -> str:
@@ -344,7 +403,9 @@ class SessionService:
                 SessionModel.lab_id == lab_id,
                 # PENDING ด้วย กันกด Start ซ้ำระหว่างที่ launch รอบแรกยังไม่เสร็จ
                 SessionModel.status.in_([SessionStatus.RUNNING, SessionStatus.PENDING]),
-                SessionModel.deleted_at.is_(None)
+                SessionModel.deleted_at.is_(None),
+                # preview ของผู้สอนแยกจาก Start ปกติ (ผู้สอนที่ลงทะเบียนเป็นนักศึกษาด้วยจะไม่ถูกบล็อก)
+                SessionModel.is_preview.is_(False),
             )
             .first()
         )
@@ -459,7 +520,8 @@ class SessionService:
     def _new_sky_session(self, user_id: UUID, lab: Lab, lab_image: LabImage, run_target: RunTarget,
                          pin_node: Optional[str], class_slot_id: Optional[UUID],
                          prelaunched_at: Optional[datetime] = None,
-                         autostop_minutes: Optional[int] = None) -> tuple[SessionModel, Any]:
+                         autostop_minutes: Optional[int] = None,
+                         is_preview: bool = False) -> tuple[SessionModel, Any]:
         """สร้าง task ของ SkyPilot + record PENDING (ยังไม่ launch) คืน (session, task)
 
         แยกจาก _run_sky_launch ให้ prelaunch scheduler สร้าง record ทุกคนก่อน แล้วค่อย launch ใน thread
@@ -504,6 +566,7 @@ class SessionService:
             class_slot_id=class_slot_id,
             prelaunched_at=prelaunched_at,
             gateway_token=gateway_token,
+            is_preview=is_preview,
         )
         self.db.add(new_session)
         self.db.commit()
@@ -571,6 +634,138 @@ class SessionService:
             "started_at": session.started_at,
             "expires_at": session.expires_at,
         }
+
+    # ------------------------------------------------------------ Preview (docs/LAB_IMAGE_UPLOAD.md Phase 5)
+    #
+    # ผู้สอนของวิชา / admin ทดลองเปิด lab (แม้ยังเป็น draft) ก่อนให้นักศึกษาใช้
+    # - สิทธิ์: กติกาเดียวกับการแก้ lab (LabService.ensure_can_manage) ไม่ต้องลงทะเบียนเป็นนักศึกษา
+    # - image ต้อง APPROVED (ด่านความปลอดภัยไม่ถูกข้าม preview ข้ามแค่ "lab ยังเป็น draft")
+    # - เปิด AWS เสมอ (ได้ลิงก์ผ่าน lab gateway ไม่ยึดเครื่องแลป) อายุ LAB_PREVIEW_MINUTES
+    # - 1 คนมี preview ได้ทีละตัวต่อ lab กดซ้ำได้ตัวเดิม
+    # - endpoint แยกจาก Start ของนักศึกษา (create_session ไม่ถูกแตะ กติกาเดิมยังครบ)
+    # หลัง Phase 2 session จะ RUNNING ก็ต่อเมื่อทุก port ตอบแล้ว preview ที่สำเร็จจึงแปลว่า image เปิดได้จริง
+
+    def _preview_lab(self, user: User, lab_id: UUID) -> Lab:
+        lab = self.lab_repository.find_by_id(lab_id)
+        if not lab or lab.deleted_at is not None:
+            raise LabNotFoundError(f"Lab with id {lab_id} not found")
+        # import ในฟังก์ชัน: lab_service ไม่ได้พึ่ง session_service แต่กันวงจร import ในอนาคต
+        from app.services.lab_service import LabService
+        LabService(self.db, self.lab_repository).ensure_can_manage(user, lab.course_id)
+        return lab
+
+    def _active_preview(self, user_id: UUID, lab_id: UUID) -> Optional[SessionModel]:
+        return (
+            self.db.query(SessionModel)
+            .filter(
+                SessionModel.user_id == user_id,
+                SessionModel.lab_id == lab_id,
+                SessionModel.is_preview.is_(True),
+                SessionModel.status.in_([SessionStatus.PENDING, SessionStatus.RUNNING]),
+                SessionModel.deleted_at.is_(None),
+            )
+            .order_by(SessionModel.started_at.desc())
+            .first()
+        )
+
+    def _settle_preview(self, session: SessionModel) -> Optional[SessionModel]:
+        """preview ที่ค้าง (backend ตายกลาง launch) หรือหมดอายุแล้ว -> ปิดให้ แล้วคืน None"""
+        if session.status == SessionStatus.PENDING and self._is_stale_pending(session):
+            self._end_session(session, SessionStatus.FAILED, SessionEndReason.STALE_PENDING)
+            self._cleanup_quietly(session)
+            return None
+        if session.status == SessionStatus.RUNNING and session.expires_at is not None:
+            expires_at = session.expires_at
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=timezone.utc)
+            if datetime.now(timezone.utc) >= expires_at:
+                # autostop ลบเครื่องเองอยู่แล้ว down ซ้ำเผื่อไว้ (ไม่มี = ไม่เป็นไร)
+                self._end_session(session, SessionStatus.STOPPED, SessionEndReason.EXPIRED)
+                if session.sky_cluster_name:
+                    self._down_quietly(session.sky_cluster_name)
+                return None
+        return session
+
+    def _last_preview_ok(self, lab: Lab) -> Optional[datetime]:
+        """ครั้งล่าสุดที่ preview ของ image ปัจจุบันของ lab นี้เปิดสำเร็จ (ใครก็ได้ที่มีสิทธิ์)
+
+        สำเร็จ = เคยได้ endpoints (ตั้งตอน RUNNING เท่านั้น) นับแม้ถูกลบ / หมดอายุไปแล้ว
+        เปลี่ยน image ของ lab = ต้อง preview ใหม่ (เทียบ lab_image_id)
+        """
+        if lab.image_id is None:
+            return None
+        return (
+            self.db.query(func.max(SessionModel.started_at))
+            .filter(
+                SessionModel.lab_id == lab.id,
+                SessionModel.lab_image_id == lab.image_id,
+                SessionModel.is_preview.is_(True),
+                SessionModel.endpoints.isnot(None),
+            )
+            .scalar()
+        )
+
+    @staticmethod
+    def _preview_session_dict(session: SessionModel) -> dict:
+        return {
+            "session_id": session.id,
+            "status": session.status.value,
+            "endpoints": session.endpoints if session.status == SessionStatus.RUNNING else None,
+            "started_at": session.started_at,
+            "expires_at": session.expires_at,
+        }
+
+    def get_preview(self, user: User, lab_id: UUID) -> dict:
+        """สถานะ preview ของคนที่ถาม + ครั้งล่าสุดที่ image ปัจจุบัน preview สำเร็จ (หน้าอาจารย์ใช้เตือนตอน publish)"""
+        lab = self._preview_lab(user, lab_id)
+        active = self._active_preview(user.id, lab.id)
+        if active is not None:
+            active = self._settle_preview(active)
+        return {
+            "lab_id": lab.id,
+            "image_id": lab.image_id,
+            "active": self._preview_session_dict(active) if active is not None else None,
+            "last_success_at": self._last_preview_ok(lab),
+            "minutes": settings.LAB_PREVIEW_MINUTES,
+        }
+
+    def start_preview(self, user: User, lab_id: UUID) -> dict:
+        """เปิด preview บน AWS แล้วรอจนพร้อม (~3 นาที เหมือน Start ปกติ) มีอยู่แล้ว = คืนตัวเดิม ไม่เปิดเครื่องซ้อน"""
+        lab = self._preview_lab(user, lab_id)
+
+        active = self._active_preview(user.id, lab.id)
+        if active is not None and self._settle_preview(active) is not None:
+            return self.get_preview(user, lab_id)
+
+        if not lab.image_id:
+            raise LabImageMissingError(f"Lab {lab_id} does not have an image assigned")
+        lab_image = self.lab_image_repository.find_by_id(lab.image_id)
+        if not lab_image or lab_image.course_id != lab.course_id:
+            raise LabImageNotFoundError(f"LabImage with id {lab.image_id} not found")
+        if lab_image.status != ImageStatus.APPROVED:
+            raise LabImageNotReadyError("Lab image has not passed the security scan yet")
+        if not admin_billing_service.is_burst_enabled(self.db):
+            raise CloudBurstDisabledError(
+                "ปิดการเปิด lab บน AWS ชั่วคราว (admin ปิด burst เช่นใช้เกิน budget) จึงทดลองเปิดไม่ได้"
+            )
+
+        minutes = settings.LAB_PREVIEW_MINUTES
+        new_session, task = self._new_sky_session(
+            user.id, lab, lab_image, RunTarget.AWS, pin_node=None, class_slot_id=None,
+            autostop_minutes=minutes, is_preview=True,
+        )
+        logger.info(f"[preview] {user.id} previews lab {lab.id} on {new_session.sky_cluster_name}")
+        # launch พัง = FAILED + down + raise ClusterOperationError (ข้อความมีเหตุผล เช่น port ไม่ตอบ)
+        self._run_sky_launch(new_session, task, lab_image, lifetime_minutes=minutes)
+        return self.get_preview(user, lab_id)
+
+    def stop_preview(self, user: User, lab_id: UUID) -> dict:
+        """ปิด preview ของคนที่ถาม (ไม่มี = ไม่ต้องทำอะไร)"""
+        lab = self._preview_lab(user, lab_id)
+        active = self._active_preview(user.id, lab.id)
+        if active is not None:
+            self.delete_session(active.id)
+        return self.get_preview(user, lab_id)
 
     def _prelaunched_for(self, user_id: UUID, lab_id: UUID) -> Optional[SessionModel]:
         """เครื่องที่ prelaunch เปิดรอไว้ให้ user นี้ใน lab นี้ และยังไม่มีใครรับ (PENDING / RUNNING)"""

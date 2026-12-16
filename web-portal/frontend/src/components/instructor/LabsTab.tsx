@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Container, Edit3, FlaskConical, Plus, Trash2 } from 'lucide-react'
+import { Container, Edit3, Eye, FlaskConical, Plus, Trash2 } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import Card from './Card'
 import SectionHeader from './SectionHeader'
@@ -10,6 +10,24 @@ import { apiErrorMessage, labImageService, type LabImage } from '../../services/
 import { useToast } from '../../hooks/useToast'
 import ConfirmModal from '../ConfirmModal'
 import ScanStatusBadge from './ScanStatusBadge'
+import LabPreviewModal from './LabPreviewModal'
+import { labPreviewService } from '../../services/labPreview'
+
+/**
+ * ต้องเตือนก่อน publish ไหม (docs/LAB_IMAGE_UPLOAD.md P5-7: เตือนแต่ไม่ห้าม)
+ * เตือนเมื่อ lab กำลังจะ published พร้อม image และยังไม่มีใคร preview image นั้นสำเร็จ
+ * ไม่เตือน: lab อ่านอย่างเดียว (ไม่มี image), ไม่ได้ publish, หรือ published อยู่แล้วด้วย image เดิม
+ * lastSuccessAt / previewedImageId มาจาก GET /labs/{id}/preview ของ lab ที่บันทึกไว้แล้ว
+ */
+export function needsPublishWarning(
+  next: { status: string; imageId: string | null },
+  saved: { status: string; imageId: string | null } | null,
+  previewed: { imageId: string | null; lastSuccessAt: string | null } | null,
+): boolean {
+  if (next.status !== 'published' || !next.imageId) return false
+  if (saved && saved.status === 'published' && saved.imageId === next.imageId) return false
+  return !(previewed && previewed.lastSuccessAt && previewed.imageId === next.imageId)
+}
 
 interface LabsTabProps {
   courseId: string
@@ -34,6 +52,9 @@ export default function LabsTab({ courseId, onManageImages }: LabsTabProps) {
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
   const [labToDelete, setLabToDelete] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [previewLab, setPreviewLab] = useState<Lab | null>(null)
+  // ค่าที่รอยืนยันว่าจะ publish ทั้งที่ยังไม่เคย preview
+  const [pendingPublish, setPendingPublish] = useState<LabFormValues | null>(null)
   const toast = useToast()
 
   const fetchLabs = useCallback(async () => {
@@ -94,7 +115,28 @@ export default function LabsTab({ courseId, onManageImages }: LabsTabProps) {
     setEditingLab(null)
   }
 
+  /** ก่อนบันทึก: จะ publish lab ที่ยังไม่เคย preview → ถามยืนยันก่อน (เตือนแต่ไม่ห้าม) */
   const handleSubmit = async (data: LabFormValues) => {
+    const next = { status: data.status, imageId: data.imageId || null }
+    if (next.status === 'published' && next.imageId) {
+      let previewed = null
+      if (editingLab) {
+        try {
+          previewed = await labPreviewService.get(editingLab.id)
+        } catch {
+          previewed = null // เช็กไม่ได้ = ถือว่ายังไม่เคย (เตือนไว้ก่อนปลอดภัยกว่า)
+        }
+      }
+      const saved = editingLab ? { status: editingLab.status, imageId: editingLab.imageId ?? null } : null
+      if (needsPublishWarning(next, saved, previewed)) {
+        setPendingPublish(data)
+        return
+      }
+    }
+    await saveLab(data)
+  }
+
+  const saveLab = async (data: LabFormValues) => {
     const payload = {
       title: data.title.trim(),
       orderNo: parseInt(data.orderNo, 10),
@@ -173,6 +215,32 @@ export default function LabsTab({ courseId, onManageImages }: LabsTabProps) {
         isLoading={deleting}
       />
 
+      <ConfirmModal
+        isOpen={!!pendingPublish}
+        onClose={() => !submitting && setPendingPublish(null)}
+        onConfirm={async () => {
+          const data = pendingPublish
+          if (!data) return
+          await saveLab(data)
+          setPendingPublish(null)
+        }}
+        title="Publish without a preview?"
+        message="Nobody has previewed this lab with its current image yet. A short preview on a cloud machine catches labs that do not start before students hit them. Publish anyway?"
+        confirmText="Publish anyway"
+        cancelText="Go back"
+        variant="warning"
+        isLoading={submitting}
+      />
+
+      {previewLab && (
+        <LabPreviewModal
+          labId={previewLab.id}
+          labTitle={previewLab.title}
+          image={previewLab.imageId ? imageById.get(previewLab.imageId) : undefined}
+          onClose={() => setPreviewLab(null)}
+        />
+      )}
+
       <Card>
         <SectionHeader
           icon={FlaskConical}
@@ -210,7 +278,7 @@ export default function LabsTab({ courseId, onManageImages }: LabsTabProps) {
           </div>
         ) : (
           <div className="mt-5 overflow-x-auto rounded-xl border border-slate-200">
-            <div className="hidden min-w-[720px] grid-cols-[48px_1fr_220px_80px_90px_84px] gap-3 border-b border-slate-200 bg-slate-50 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400 md:grid">
+            <div className="hidden min-w-[760px] grid-cols-[48px_1fr_220px_80px_90px_124px] gap-3 border-b border-slate-200 bg-slate-50 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400 md:grid">
               <span>#</span>
               <span>Lab</span>
               <span>Image</span>
@@ -223,7 +291,7 @@ export default function LabsTab({ courseId, onManageImages }: LabsTabProps) {
               return (
                 <div
                   key={lab.id}
-                  className="grid min-w-[720px] grid-cols-[48px_1fr_220px_80px_90px_84px] items-center gap-3 border-b border-slate-200 px-4 py-3 text-xs last:border-0"
+                  className="grid min-w-[760px] grid-cols-[48px_1fr_220px_80px_90px_124px] items-center gap-3 border-b border-slate-200 px-4 py-3 text-xs last:border-0"
                 >
                   <div className="font-mono text-slate-400">#{lab.orderNo}</div>
                   <div className="min-w-0">
@@ -264,6 +332,17 @@ export default function LabsTab({ courseId, onManageImages }: LabsTabProps) {
                     {lab.status === 'published' ? 'Published' : lab.status === 'draft' ? 'Draft' : 'Archived'}
                   </span>
                   <div className="flex gap-1">
+                    {/* lab อ่านอย่างเดียว (ไม่มี image) ไม่มีอะไรให้ preview */}
+                    {lab.imageId && (
+                      <button
+                        className={iconButton}
+                        onClick={() => setPreviewLab(lab)}
+                        aria-label={`Preview ${lab.title}`}
+                        title="Preview on a cloud machine"
+                      >
+                        <Eye size={14} aria-hidden />
+                      </button>
+                    )}
                     <button className={iconButton} onClick={() => handleEditLab(lab)} aria-label={`Edit ${lab.title}`}>
                       <Edit3 size={14} aria-hidden />
                     </button>

@@ -2,11 +2,24 @@
 
 > **อ่านก่อน:** เอกสารนี้อธิบายระบบสแกน lab image ตั้งแต่อาจารย์อัปโหลดไฟล์จนถึง image ขึ้น ECR
 > รวมถึงชั้นป้องกันรอบๆ (camp registry ที่แยก pull/push, Tailscale ACL) ทุกอย่างเขียนตามโค้ดที่ใช้งานจริง
-> และทดสอบครบวงจรผ่านแล้วเมื่อ 2026-10-30
+> ทดสอบครบวงจรผ่านแล้วเมื่อ 2026-10-30 (scanner 1.1.0) **อัปเดตเป็นเวอร์ชันปัจจุบันเมื่อ 2026-12-08**: scanner **1.2.0**,
+> registry ย้ายไปเครื่องใหม่ `100.105.120.38` สิ่งที่เปลี่ยนดูกล่อง "เปลี่ยนอะไรตั้งแต่ฉบับ 2026-10-30" ข้างล่าง
+> งานปรับปรุงการอัปโหลด / Preview ที่ต่อยอดจากระบบนี้อยู่ใน [../LAB_IMAGE_UPLOAD.md](../LAB_IMAGE_UPLOAD.md)
 >
 > ผมเขียนแบบพี่สอนน้อง: ทุกส่วนจะบอกว่า **ทำอะไร** และ **ทำไมถึงทำแบบนั้น** เพราะสิ่งที่แยก DevOps
 > ที่ดีออกจากคนที่แค่ copy คำสั่งคือการรู้ว่าแต่ละบรรทัดกันปัญหาอะไรอยู่
 > กล่อง **💡 Mentor** คือหลักคิดที่เอาไปใช้กับระบบอื่นได้ กล่อง **🧪 ลองเอง** คือแบบฝึกที่ทำบน cluster จริงได้
+
+> **เปลี่ยนอะไรตั้งแต่ฉบับ 2026-10-30**
+> | เรื่อง | เดิม | ตอนนี้ | ดูข้อ |
+> |---|---|---|---|
+> | scanner | 1.1.0 | **1.2.0**: `validate` อ่าน Entrypoint / Cmd / WorkingDir และเก็บ `/proto` ของ port (`image_info()`), `encode_result` ตัดคำสั่งก่อน port | 6 |
+> | reconciler ตอน PASS | approve เลย | เติม `exposed_ports` จาก `EXPOSE` ถ้าอาจารย์เว้นว่าง + เตือน "No ports" / "No command" ก่อน approve | 4.4 |
+> | registry (rn) | `100.119.124.73` | **`100.105.120.38`** (เครื่องใหม่ ลง Ansible 2026-12-08) | 0, 11 |
+> | master (mn) | masterpc `100.99.154.106` | **masterlab2 `100.77.79.61`** | 0 |
+> | backend | WSL ของเครื่องคนในทีม | **VM `webservice-1`** (`100.124.148.97`, role `web-service`) เข้าได้เฉพาะใน Tailscale / ทดสอบด้วย WSL + ngrok ได้ | 0, 11 |
+> | คำสั่ง Ansible | `--limit rn` / `--limit mn` | **`--limit registry` / `--limit master`** (ชื่อกลุ่มใน `inventory.yml`) | 9, 11 |
+> | tests ของ runner | 9 ข้อ | 22 ข้อ (+ `test_image_info.py`) | 12 |
 
 ## สารบัญ
 
@@ -57,16 +70,20 @@
 | Build scanner image | `ansible/roles/scan-runner-image/` | rn |
 | Build lab image | `ansible/build-images.yml` | rn |
 | Sync ขึ้น ECR | `ansible/roles/ecr-sync/` | rn (systemd timer) |
+| เติม port / เตือนตอน PASS | `scan_reconciler.py` (`_fill_ports_from_image`, `_warn_if_no_command`) | backend |
 | Tailscale ACL | `tailscale/vlab-acl.hujson`, `tailscale/vlab-tags.tsv`, `script/tailscale-acl.sh` | ทั้ง tailnet |
 
-### เครื่องในระบบ (`ansible/inventory.yml`)
+### เครื่องในระบบ (`ansible/inventory.yml`, 2026-12-08)
 
-| host | ชื่อเครื่อง | Tailscale IP | หน้าที่ | tag |
-|---|---|---|---|---|
-| mn | masterpc | 100.99.154.106 | K3s server + **ที่รัน Job สแกน** | `tag:vlab-server` |
-| wn1 | workerlabtop | 100.68.15.113 | K3s agent (รัน lab ของนักศึกษา) | `tag:vlab-worker` |
-| rn | registrypc | 100.119.124.73 | camp registry, build image, ecr-sync | `tag:vlab-registry` |
-| — | เครื่องคนในทีม | — | backend (FastAPI บน WSL), รัน Ansible | ไม่ติด tag (`autogroup:member`) |
+ในเอกสารนี้เรียกสั้น ๆ ว่า mn / wn1 / rn ส่วนคำสั่ง Ansible ต้องใช้ชื่อกลุ่มใน inventory (`master`, `workers`, `registry`, `webservice`)
+
+| ชื่อสั้น | host / กลุ่มใน inventory | ชื่อเครื่อง | Tailscale IP | หน้าที่ | tag |
+|---|---|---|---|---|---|
+| mn | `master-1` / `master` | masterlab2 | 100.77.79.61 | K3s server + **ที่รัน Job สแกน** | `tag:vlab-server` |
+| wn1 | `workers` | workerlabtop | (offline, ปิดอยู่ใน inventory) | K3s agent (รัน lab ของนักศึกษา) | `tag:vlab-worker` |
+| rn | `registry-host` / `registry` | (เครื่องใหม่) | **100.105.120.38** | camp registry, build scanner, ecr-sync | `tag:vlab-registry` |
+| web | `webservice-1` / `webservice` | webserverlab2 | 100.124.148.97 | backend + frontend (role `web-service`) ฟังเฉพาะ Tailscale IP | – |
+| — | เครื่องคนในทีม (WSL) | — | — | รัน Ansible, backend สำหรับทดสอบ | ไม่ติด tag (`autogroup:member`) |
 
 ---
 
@@ -87,7 +104,8 @@
                          Job รันบน master (nodeSelector) ┘
                          fetch → validate → scan → publish
                                                          │
-             PASS: push เข้า rn:5002 (login ด้วย Secret registry-push) → APPROVED → ลบ tar จาก R2
+             PASS: push เข้า rn:5002 (login ด้วย Secret registry-push)
+                   → port ว่าง = เติมจาก EXPOSE, เตือน No ports / No command → APPROVED → ลบ tar จาก R2
              FAIL / ERROR: บันทึกผล → ครบ 7 วัน reject (ลบ tar + ลบแถว)
                                                          │
              rn: vlab-ecr-sync.timer (ทุก ~2 นาที) อ่านจาก localhost:5001 → skopeo copy ขึ้น ECR
@@ -96,7 +114,7 @@
 ### camp registry: ประตูเข้า กับ ประตูออก
 
 ```
-                       rn (registrypc)
+                       rn (registry-host)
    ┌───────────────────────────────────────────────────────┐
    │ camp-registry-pull :5001   read-only, ไม่มี auth        │◄── worker / master pull (K3s)
    │ camp-registry-push :5002   htpasswd (bcrypt)            │◄── master (Job สแกน, user scanner)
@@ -153,7 +171,7 @@ playbook ที่ดีรันซ้ำแล้วต้องไม่เ�
 ตัวอย่าง: bcrypt สุ่ม salt ทุกครั้ง ถ้าเขียน htpasswd ใหม่ทุกรอบ จะ changed ตลอด และ registry ถูก restart ทุกครั้งที่รัน role จึงตรวจรหัสเดิมก่อน (`htpasswd -v`) แล้วเขียนเฉพาะที่เปลี่ยน
 
 ### 2.5 Immutable artifact (ของที่ปล่อยแล้วห้ามเปลี่ยน)
-`vlab/scan-runner:1.1.0` ต้องหมายถึงเนื้อหาเดียวกันตลอดไป ถ้าแก้โค้ด ต้องขึ้นเวอร์ชันใหม่ ห้าม push ทับ เพราะ Job ที่กำลังรันอยู่อาจกำลังใช้ tag นั้น และ ECR ตั้งเป็น `IMMUTABLE` ด้วยเหตุผลเดียวกัน
+`vlab/scan-runner:1.2.0` ต้องหมายถึงเนื้อหาเดียวกันตลอดไป ถ้าแก้โค้ด ต้องขึ้นเวอร์ชันใหม่ ห้าม push ทับ เพราะ Job ที่กำลังรันอยู่อาจกำลังใช้ tag นั้น และ ECR ตั้งเป็น `IMMUTABLE` ด้วยเหตุผลเดียวกัน
 
 ### 2.6 Reconciliation loop (ดูสถานะจริงแล้วแก้ให้ตรงเป้า)
 แทนที่จะสั่งงานครั้งเดียวแล้วหวังว่าจะสำเร็จ reconciler จะวนดูทุก 15 วินาทีว่าสถานะจริง (Job ใน K8s) ต่างจากสถานะที่ต้องการ (แถวใน DB) ตรงไหน แล้วแก้ทีละนิด ข้อดีคือ backend ล่มกลางทาง รอบหน้าก็ทำต่อได้ ซึ่งเป็นหลักเดียวกับที่ Kubernetes ใช้เอง
@@ -231,7 +249,7 @@ _reject_expired(...)                         # ขั้น 4ข (ทำทุ�
 | `FAILED` | `_retry_or_error("scan job failed: <reason>")` |
 | `SUCCEEDED` แต่อ่านผลไม่ได้ | `_retry_or_error("scan result missing or unreadable")` |
 | ผล `etag` ไม่ตรงกับไฟล์ปัจจุบัน | ทิ้งผล กลับ `QUEUED` รีเซ็ตจำนวนครั้ง (อาจารย์อัปไฟล์ทับระหว่างสแกน) |
-| `PASS` และมี `digest` | `_finish(PASSED, digest)` แล้ว `_approve_and_drop_archive` |
+| `PASS` และมี `digest` | `_fill_ports_from_image` + `_warn_if_no_command` (ข้อ 4.4.1) → `_finish(PASSED, digest)` → `_approve_and_drop_archive` |
 | `FAIL` | `_finish(FAILED)` |
 | `ERROR` + `retryable` | `_retry_or_error(<reasons>)` |
 | `ERROR` ถาวร, PASS ที่ไม่มี digest, verdict แปลก | `_finish(ERROR)` |
@@ -243,6 +261,11 @@ Helper
 - `_retry_or_error(image, reason, ...)` ถ้าลองไปแล้วน้อยกว่า `SCAN_MAX_ATTEMPTS` (2) กลับ `QUEUED` และเก็บ `lastError` ไม่งั้นเป็น `ERROR` ทั้งสองกรณีลบ Job ของรอบนั้น
 - `_approve_and_drop_archive(image)` เรียก `approve_image` ถ้า approve ไม่ผ่าน (เช่นสถานะถูกเปลี่ยนไประหว่างนั้น) จะไม่ลบไฟล์ ให้คนมาดูต่อ ถ้าผ่านจะลบ tar จาก R2 เพราะ registry เป็นที่เก็บจริงแล้ว ลบไม่ได้แค่ log
 - `_delete_job(name)` ลบ Job แล้วจำชื่อไว้ใน `self._deleted` กันนับเป็น orphan ซ้ำในรอบเดียวกัน
+
+#### 4.4.1 ก่อน approve: เติม port และเตือน (ตั้งแต่ scanner 1.2.0 / Phase 2–3 ของ LAB_IMAGE_UPLOAD.md)
+- **`_fill_ports_from_image`:** อาจารย์เว้น Exposed ports ว่าง → ใช้ `summary.image.exposedPorts` จาก runner ผ่าน `ports_from_exposed()` (เอาเฉพาะ tcp, รับทั้ง `8080` ของ 1.1.0 และ `"8080/tcp"` ของ 1.2.0) แล้วตั้ง `summary.portsFromImage = true` ค่าที่อาจารย์กรอกเองไม่ถูกทับ ไม่มีทั้งสองทาง = approve ได้แต่เพิ่ม warning "No ports …"
+- **`_warn_if_no_command`:** image ไม่มีทั้ง ENTRYPOINT และ CMD และอาจารย์ไม่ได้กรอก Entrypoint → warning "No command …" เตือนเฉพาะตอนรู้แน่ (runner 1.2.0 ส่ง key `entrypoint` / `cmd` เป็น list เสมอ ไม่มี key = runner เก่าหรือถูกตัด = ไม่เตือน)
+- ทั้งสองอย่างทำก่อน `_finish` จึง commit พร้อมสถานะ และอยู่ใน backend ไม่ใช่ runner เพราะต้องรู้ว่าอาจารย์กรอกอะไรไว้
 
 > **💡 Mentor:** ดูแถว "ผล etag ไม่ตรง" ให้ดี นี่คือ race condition ที่คนส่วนใหญ่ลืม: อาจารย์อัปไฟล์ใหม่ทับ
 > ระหว่างที่ไฟล์เก่ากำลังถูกสแกน ถ้าเชื่อผลโดยไม่เช็ก etag จะ approve ไฟล์ใหม่ที่ไม่เคยถูกสแกน
@@ -275,13 +298,13 @@ Helper
 | `SCAN_FAIL_SEVERITY` | `CRITICAL` | ระดับที่ทำให้ FAIL |
 | `SCAN_WORK_SIZE_LIMIT` | `15Gi` | ขนาด `emptyDir` ของ `/work` |
 | `SCAN_PRIORITY_CLASS` | `vlab-scan` | PriorityClass ของ Pod |
-| `SCAN_RUNNER_IMAGE` / `SCAN_RUNNER_VERSION` | ว่าง / `1.1.0` | ไม่ตั้ง image = `<DOCKER_REGISTRY_HOST>/vlab/scan-runner:<version>` (`settings.scan_runner_image`) |
-| `DOCKER_REGISTRY_HOST` | ว่าง | **pull** endpoint (`100.119.124.73:5001`) ใช้ทั้ง SkyPilot และ image ของ scanner |
+| `SCAN_RUNNER_IMAGE` / `SCAN_RUNNER_VERSION` | ว่าง / `1.2.0` | ไม่ตั้ง image = `<DOCKER_REGISTRY_HOST>/vlab/scan-runner:<version>` (`settings.scan_runner_image`) |
+| `DOCKER_REGISTRY_HOST` | ว่าง | **pull** endpoint (`100.105.120.38:5001`) ใช้ทั้ง SkyPilot และ image ของ scanner |
 | `REGISTRY_PUSH_HOST` / `REGISTRY_PUSH_PORT` | ว่าง / `5002` | **push** endpoint ไม่ตั้ง host = host ของ `DOCKER_REGISTRY_HOST` + พอร์ตนี้ (`settings.registry_push_host`) |
 | `SCAN_PUSH_SECRET` | `registry-push` | ชื่อ Secret ที่ mount ให้ `publish` (ต้องตรงกับ `scan_push_secret` ของ role `k3s-server`) |
 | `SCAN_NODE_SELECTOR` | `{"node-role.kubernetes.io/control-plane": "true"}` | บังคับ Pod ลง master ตั้ง `{}` = ไม่บังคับ |
 
-> **🧪 ลองเอง:** ใน `.env` ไม่มี `REGISTRY_PUSH_HOST` แต่ระบบก็รู้ว่าต้อง push ไป `100.119.124.73:5002`
+> **🧪 ลองเอง:** ใน `.env` ไม่มี `REGISTRY_PUSH_HOST` แต่ระบบก็รู้ว่าต้อง push ไป `100.105.120.38:5002`
 > ลองหาใน `settings.py` ว่าค่านี้คำนวณมาจากไหน แล้วลองนึกว่าถ้าวันหนึ่งย้าย registry ไปเครื่องอื่น ต้องแก้กี่ที่
 
 ---
@@ -349,8 +372,10 @@ Helper
 
 ## 6. Scanner image (`scan-runner/`)
 
-เวอร์ชันปัจจุบัน **1.1.0** (`sha256:8565ed4af32ff004e982d3f840211fbea124a85a7bbd99942e23c8003981b2ea`)
-1.1.0 ต่างจาก 1.0.0 ตรงที่ `publish` login ก่อน push
+เวอร์ชันปัจจุบัน **1.2.0** (บน registry `100.105.120.38`: `100.105.120.38:5001/vlab/scan-runner@sha256:beca7c748e01fe049625e6c34af01ec027c24e27aaaf48beb188bb4727d44403`)
+- 1.2.0 ต่างจาก 1.1.0: `validate` อ่าน Entrypoint / Cmd / WorkingDir และเก็บ `/proto` ของ port ผ่าน `image_info()` (ฟังก์ชันล้วน), `encode_result` ตัดคำสั่งก่อน `exposedPorts` เพื่อให้ผลไม่เกิน 4 KB
+- 1.1.0 ต่างจาก 1.0.0: `publish` login ก่อน push
+- ⚠️ registry เครื่องใหม่มีแค่ **1.2.0** (1.1.0 อยู่บนเครื่องเก่าที่ปลดไปแล้ว) การถอยกลับด้วย `SCAN_RUNNER_VERSION=1.1.0` ต้อง build 1.1.0 ใหม่ก่อน
 
 ### 6.1 ข้างใน image (`Dockerfile`)
 - **2 stage:** ดึงแค่ binary `trivy` จาก `ghcr.io/aquasecurity/trivy:0.76.1@sha256:...` มาวางบน `alpine:3.24@sha256:...` ทั้งสองตัว pin ด้วย digest ค่าจริงส่งมาจาก Ansible
@@ -431,6 +456,9 @@ Helper
 | fetch | `step_fetch(state)` | ขั้น fetch ทั้งหมด (รวม retry 3 ครั้ง) |
 | validate | `detect_archive_format()` | อ่าน header ของ tar คืน `docker-archive` / `oci-archive` |
 | validate | `step_validate(state)` | ขั้น validate ทั้งหมด |
+| validate | `image_info(config)` | ข้อมูลจาก config ของ image: os, arch, user, exposedPorts (`"8080/tcp"`), entrypoint, cmd, workingDir (ฟังก์ชันล้วน, 1.2.0) |
+| validate | `_command(value)` | Entrypoint / Cmd เป็น list ตัดที่ 10 argument × 120 ตัวอักษร ไม่ใช่ list = `[]` |
+| validate | `tcp_ports(exposed)` | `["8080/tcp", "53/udp"]` → `[8080]` ใช้เทียบกับ `DECLARED_PORTS` |
 | scan | `evaluate_report(report, sev, ignore_unfixed)` | ตัดสิน policy จาก report (ฟังก์ชันล้วน) |
 | scan | `trivy_version()` | อ่านเวอร์ชันจาก `trivy --version --format json` |
 | scan | `step_scan(state)` | รัน Trivy แล้วเรียก `evaluate_report` |
@@ -477,7 +505,8 @@ Helper
 {
   "steps": {
     "fetch":    {"ok": true, "bytes": 3808256, "sha256": "8087a2d2...bbc5"},
-    "validate": {"ok": true, "image": {"os": "linux", "architecture": "amd64", "user": "", "exposedPorts": []}},
+    "validate": {"ok": true, "image": {"os": "linux", "architecture": "amd64", "user": "", "exposedPorts": ["8080/tcp"],
+                                      "entrypoint": [], "cmd": ["httpd", "-f", "-p", "8080"], "workingDir": "/www"}},
     "scan":     {"ok": true, "trivyVersion": "0.76.1", "failSeverity": "CRITICAL",
                  "counts": {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0, "UNKNOWN": 0},
                  "secrets": 0, "top": []},
@@ -514,8 +543,11 @@ fetch (init) ─► validate (init) ─► scan (init) ─► publish (main) ─
    - มี `manifest.json` → `docker-archive`, มี `index.json` + `oci-layout` → `oci-archive`, ไม่เข้าทั้งสองแบบ → `FAIL`
 2. `skopeo inspect --config <transport>:/work/image.tar` อ่านไม่ได้ (tar เสีย, หลาย image ใน tar เดียว, manifest ผิด) → `FAIL`
 3. ต้องเป็น `linux/<ALLOWED_ARCH>` (amd64) ไม่งั้น `FAIL`
-4. warning (ไม่ทำให้ไม่ผ่าน): image รันเป็น root, port ใน `DECLARED_PORTS` ไม่ได้ `EXPOSE` ครบ
-5. บันทึก transport ลง state ให้ `publish` ใช้ และบันทึก os / arch / user / exposed ports ลง summary
+4. warning (ไม่ทำให้ไม่ผ่าน): image รันเป็น root, port ใน `DECLARED_PORTS` ไม่ได้ `EXPOSE` ครบ (เทียบเฉพาะ tcp)
+5. บันทึก transport ลง state ให้ `publish` ใช้ และบันทึกผลของ `image_info()` ลง summary
+   - `exposedPorts`: `"<port>/<proto>"` เรียงตามเลข ไม่มี proto = tcp ตัดเลขนอก 1–65535 สูงสุด 20 ตัว (1.1.0 ส่งเป็น int และตัด proto ทิ้ง จึงแยก udp ไม่ได้)
+   - `entrypoint` / `cmd`: **list เสมอ** (ว่าง = image ไม่ได้ตั้ง) backend จึงแยก "ไม่มีคำสั่ง" ออกจาก "ไม่รู้" ได้ shell form (`CMD npm start`) Docker แปลงเป็น `["/bin/sh","-c","npm start"]` ไว้แล้ว
+   - `workingDir`: `""` = ไม่ได้ตั้ง (image จาก BuildKit มักได้ `"/"`)
 
 #### `scan` (`step_scan`)
 1. อ่าน `POLICY_FAIL_SEVERITY` (ห้ามเป็น `UNKNOWN`), `POLICY_IGNORE_UNFIXED`, `TRIVY_TIMEOUT_MINUTES` (20)
@@ -561,7 +593,8 @@ fetch (init) ─► validate (init) ─► scan (init) ─► publish (main) ─
    7. push ทับ tag เดิมได้ เพราะ `(repository, tag)` ใน DB เป็น unique tag นี้จึงเป็นของแถวนี้แถวเดียว
 2. `build_result(state)` รวมผล: `imageId`, `etag`, `verdict`, `retryable` (เฉพาะ ERROR), `reasons` (≤5), `warnings` (≤8), `digest` (เฉพาะ PASS), `summary` (เวอร์ชัน runner/Trivy, severity, counts, top findings, image info, `archiveSha256`)
 3. `encode_result` ตัดส่วนที่ไม่จำเป็นทีละชั้นจนไม่เกิน 3,500 ไบต์ (K8s ตัดที่ 4,096)
-   ลำดับการตัด: `secretTop` → ลด `top` เหลือ 2 → ลบ `top` → ย่อ warnings → ย่อ reasons → ลบ `image`
+   ลำดับการตัด: `secretTop` → ลด `top` เหลือ 2 → ลบ `top` → ย่อ warnings → ย่อ reasons → ย่อคำสั่ง (≤ 4 argument × 40 ตัว) → ลบ `entrypoint` / `cmd` / `workingDir` → ลบ `image`
+   คำสั่งถูกตัดก่อน `exposedPorts` เพราะ backend ใช้ port เติมให้ lab และ**ลบ key ทิ้ง ไม่ใช่ตั้งเป็น `[]`** เพราะ `[]` แปลว่า "image ไม่มีคำสั่ง" ซึ่งจะทำให้ backend เตือนผิด
    ส่วนที่ reconciler ต้องใช้ (`etag`, `verdict`, `digest`) ไม่ถูกตัด
 4. เขียน JSON ลง `/dev/termination-log` ถ้าเขียนไม่ได้ runner พัง (exit non-zero) → reconciler retry
 
@@ -570,19 +603,20 @@ fetch (init) ─► validate (init) ─► scan (init) ─► publish (main) ─
 > authfile 0600 อ่านได้แค่ user 10001 และถูกลบทันทีที่ push จบ ต่างกันไม่กี่บรรทัด แต่ปิดช่องรั่วไปได้ทั้งช่อง
 
 #### ตัวอย่างผลที่ `publish` เขียนลง termination log
-PASS (จาก `vlab/print-test2077:latest` ที่ทดสอบจริง):
+PASS (โครงจาก `vlab/print-test2077:latest` ที่ทดสอบจริงกับ 1.1.0 ปรับส่วน `image` เป็นรูปแบบของ 1.2.0):
 ```json
 {"imageId":"b81aa248-7937-...","etag":"d313c7e5c05841c025b76c1f6394a2dc","verdict":"PASS","retryable":false,
  "reasons":[],"warnings":["image runs as root"],"digest":"sha256:5b5427e6...b800",
- "summary":{"runnerVersion":"1.1.0","trivyVersion":"0.76.1","failSeverity":"CRITICAL",
+ "summary":{"runnerVersion":"1.2.0","trivyVersion":"0.76.1","failSeverity":"CRITICAL",
             "counts":{"CRITICAL":0,"HIGH":0,"MEDIUM":0,"LOW":0,"UNKNOWN":0},"secrets":0,
-            "image":{"os":"linux","architecture":"amd64","user":"","exposedPorts":[]},
+            "image":{"os":"linux","architecture":"amd64","user":"","exposedPorts":["8080/tcp"],
+                     "entrypoint":[],"cmd":["httpd","-f","-p","8080"],"workingDir":"/www"},
             "archiveSha256":"8087a2d2...bbc5"}}
 ```
 ERROR (แถว seed ที่ไม่มีไฟล์บน R2):
 ```json
 {"imageId":"f247a5ca-71cd-...","etag":"d41d8cd98f00b204e9800998ecf8427e","verdict":"ERROR","retryable":true,
- "reasons":["download failed: HTTP 404"],"warnings":[],"digest":null,"summary":{"runnerVersion":"1.1.0"}}
+ "reasons":["download failed: HTTP 404"],"warnings":[],"digest":null,"summary":{"runnerVersion":"1.2.0"}}
 ```
 `summary` เก็บเฉพาะค่าที่ไม่ว่าง ERROR ตั้งแต่ขั้น fetch จึงเหลือแค่ `runnerVersion`
 reconciler ใช้ `etag`, `verdict`, `retryable`, `digest`, `reasons` ตัดสิน ส่วน `summary` (บวก verdict / reasons / warnings) ถูกเก็บลง DB ผ่าน `_summary_from` ให้หน้าเว็บแสดง
@@ -590,7 +624,7 @@ reconciler ใช้ `etag`, `verdict`, `retryable`, `digest`, `reasons` ตั�
 #### `version`
 พิมพ์เวอร์ชันของ runner, Python, Trivy, skopeo เป็น JSON (role `scan-runner-image` ใช้ smoke test หลัง build)
 ```json
-{"runner": "1.1.0", "python": "3.12.x", "trivy": "0.76.1", "skopeo": "1.x.x"}
+{"runner": "1.2.0", "python": "3.14.10", "trivy": "0.76.1", "skopeo": "1.20.1"}
 ```
 
 #### ผลที่เป็นไปได้ของแต่ละขั้น
@@ -619,13 +653,15 @@ reconciler ใช้ `etag`, `verdict`, `retryable`, `digest`, `reasons` ตั�
 | ERROR ที่ fetch (404) | ทุกขั้นข้าม | ~5 วินาที | ขั้นหลังเห็น verdict แล้วข้ามตัวเอง |
 
 #### ทดสอบ `validate` / `scan` นอก Pod
-mount โฟลเดอร์ที่มี `image.tar` เป็น `/work` (ข้าม `fetch` ซึ่งต้องมี URL จริง) และใส่ข้อจำกัดเดียวกับใน Pod (รันบน rn) ขั้นตอนนี้เขียนตามโค้ด ยังไม่ได้ลองรันจริง:
+mount โฟลเดอร์ที่มี `image.tar` เป็น `/work` (ข้าม `fetch` ซึ่งต้องมี URL จริง) และใส่ข้อจำกัดเดียวกับใน Pod (รันบน rn)
+**ลองรันจริงแล้ว (2026-11-19)** กับ scanner 1.2.0 ที่ build ด้วย Docker Desktop: ได้ `exposedPorts`, `entrypoint`, `cmd`, `workingDir` ตรงกับ Dockerfile ของ image ทดสอบ
+บน Windows ต้องเพิ่ม `--user 0` เพราะ bind mount ไม่มี `fsGroup` แบบใน Pod:
 ```bash
 mkdir work && cp image.tar work/ && sudo chown -R 10001:10001 work
 docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges \
-  -v "$PWD/work:/work" localhost:5001/vlab/scan-runner:1.1.0 validate
+  -v "$PWD/work:/work" localhost:5001/vlab/scan-runner:1.2.0 validate
 docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges \
-  -v "$PWD/work:/work" localhost:5001/vlab/scan-runner:1.1.0 scan
+  -v "$PWD/work:/work" localhost:5001/vlab/scan-runner:1.2.0 scan
 cat work/state.json
 ```
 
@@ -649,7 +685,7 @@ apply โดย role `k3s-server` (tag `scan`) ซึ่งแทน `REGISTRY_I
 > ระบบนี้ใช้ทั้งสองชั้น (defense in depth) NetworkPolicy กัน Pod สแกนเข้าหา backend หรือ kube API
 > ส่วน ACL กันเครื่อง worker push เข้า registry ชั้นหนึ่งกันสิ่งที่อีกชั้นมองไม่เห็น
 
-> **🧪 ลองเอง:** บน masterpc
+> **🧪 ลองเอง:** บน masterlab2
 > ```bash
 > kubectl -n vlab-scan get networkpolicy restrict-egress -o jsonpath='{.spec.egress[1].ports}'; echo
 > ```
@@ -721,6 +757,8 @@ registry_users:
 
 **เปลี่ยนรหัส:** แก้ใน `all.yml` แล้วรัน role `registry` (htpasswd + restart push) และ role `k3s-server --tags scan` (Secret) ถ้าเป็นรหัสของ `scanner`
 
+ไม่มี `registry_users` ใน `all.yml` = role `registry` หยุดตั้งแต่ task `Validate registry inputs` และ role `k3s-server` สร้าง Secret ไม่ได้ (เจอตอนลงเครื่องใหม่ 2026-12-08)
+
 ---
 
 ## 9. Ansible role อื่นที่เกี่ยวข้อง
@@ -735,7 +773,7 @@ play `Provision Virtual-Lab registry` ใน `site.yml` รัน role ตาม
 
 ### 9.1 `scan-runner-image`: build และ push scanner image
 ```bash
-ansible-playbook -i inventory.yml site.yml -K --limit rn --tags scan-runner
+ansible-playbook -i inventory.yml site.yml -K --limit registry --tags scan-runner
 ```
 1. **ตรวจ input:** image ทุกตัว pin ด้วย digest, เวอร์ชัน Trivy ตรงกับ tag ใน digest และไม่อยู่ใน `scan_runner_blocked_trivy_versions` (0.69.4-0.69.6), runner เป็น semver
 2. **cosign verify** image ของ Trivy (container `--read-only --cap-drop=ALL`) ต้องเซ็นแบบ keyless โดย `aquasecurity/trivy/.github/workflows/reusable-release.yaml@refs/tags/v<version>` ผ่าน OIDC ของ GitHub Actions ไม่ผ่าน = หยุดทั้ง play
@@ -766,7 +804,7 @@ ansible-playbook -i inventory.yml build-images.yml -K -e lab_image_filter=music-
 
 ### 9.3 `k3s-server`: namespace + Secret ของ push (tag `scan`)
 ```bash
-ansible-playbook -i inventory.yml site.yml -K --limit mn --tags scan
+ansible-playbook -i inventory.yml site.yml -K --limit master --tags scan
 ```
 `--tags scan` รันเฉพาะ 4 task นี้ ไม่ restart k3s:
 1. `Get registry-host IP from inventory`
@@ -788,7 +826,7 @@ ansible-playbook -i inventory.yml site.yml -K --limit mn --tags scan
 
 ### 9.4 `ecr-sync`: sync camp registry ขึ้น ECR
 ```bash
-ansible-playbook -i inventory.yml site.yml -K --limit rn --tags ecr-sync
+ansible-playbook -i inventory.yml site.yml -K --limit registry --tags ecr-sync
 ```
 **ไม่ต้องแก้อะไรเลยตอนแยก pull/push** เพราะอ่านจาก `localhost:5001` อยู่แล้ว (read-only พอ)
 
@@ -873,7 +911,7 @@ curl http://localhost:5001/v2/_catalog             # ของใน camp regist
 
 | จาก → ไป | พอร์ต | เหตุผล |
 |---|---|---|
-| คนในทีม (`autogroup:member`) → ทุกเครื่อง | ทั้งหมด | Ansible ssh, backend บน WSL → K3s API (6443) |
+| คนในทีม (`autogroup:member`) → ทุกเครื่อง | ทั้งหมด | Ansible ssh, backend (webservice-1 หรือ WSL ตอนทดสอบ) → K3s API (6443) |
 | server → ทุกเครื่อง | ทั้งหมด | kubelet (10250), metrics, ssh, **push :5002** |
 | worker → server | tcp 6443 | K3s API / supervisor (ตาม `K3S_URL` ของ agent) |
 | worker → worker, server | udp 8472 | flannel VXLAN (pod ↔ pod ข้ามเครื่อง, coredns บน master) |
@@ -906,16 +944,17 @@ Pod ที่ออกนอก cluster ถูก flannel masquerade เป็�
 ```
 - **token:** admin console → Settings → Keys → API access tokens → Generate access token **ตั้งอายุ 1 วัน** ให้หมดอายุเอง script ถามทุกครั้ง (พิมพ์แล้วไม่ขึ้นจอ) ส่งเข้า curl ทาง stdin ไม่อยู่ใน argv
 - **เขียนแบบมี ETag:** ถ้ามีคนแก้ policy ใน console ระหว่างนั้น Tailscale ตอบ 412 แทนการเขียนทับ
-- **`check`** หาชื่อ node จาก InternalIP (K3s ตั้ง `--node-ip` เป็น Tailscale IP) ใช้ image `<rn>:5001/vlab/scan-runner:1.1.0` (มี python3 ใช้ต่อ TCP / DNS แทน `nc`) `imagePullPolicy: Always` จึงพิสูจน์ไปด้วยว่า node นั้น pull ผ่าน ACL ได้
+- ⚠️ ค่าเริ่มต้นของ `check` ยังเป็น `scan-runner:1.1.0` ซึ่ง**ไม่มีบน rn เครื่องใหม่** ให้ส่ง `VLAB_PROBE_IMAGE=<rn>:5001/vlab/scan-runner:1.2.0` ไปด้วยจนกว่าจะแก้ค่าเริ่มต้นใน `script/tailscale-acl.sh`
+- **`check`** หาชื่อ node จาก InternalIP (K3s ตั้ง `--node-ip` เป็น Tailscale IP) ใช้ image `<rn>:5001/vlab/scan-runner:<version>` (มี python3 ใช้ต่อ TCP / DNS แทน `nc`) `imagePullPolicy: Always` จึงพิสูจน์ไปด้วยว่า node นั้น pull ผ่าน ACL ได้
 
 **ไม่มี kubectl ในเครื่องที่สั่ง?** ทดสอบด้วย curl บนเครื่องจริงได้ผลเท่ากัน:
 ```bash
 # บน worker
-curl -s -m 5 -o /dev/null -w '5001: %{http_code}\n' http://100.119.124.73:5001/v2/   # 200
-curl -s -m 5 -o /dev/null -w '5002: %{http_code}\n' http://100.119.124.73:5002/v2/   # 000 (ACL ปิด)
-curl -sk -m 5 -o /dev/null -w '6443: %{http_code}\n' https://100.99.154.106:6443/    # 401 (ต่อได้)
+curl -s -m 5 -o /dev/null -w '5001: %{http_code}\n' http://100.105.120.38:5001/v2/   # 200
+curl -s -m 5 -o /dev/null -w '5002: %{http_code}\n' http://100.105.120.38:5002/v2/   # 000 (ACL ปิด)
+curl -sk -m 5 -o /dev/null -w '6443: %{http_code}\n' https://100.77.79.61:6443/    # 401 (ต่อได้)
 # บน master
-curl -s -m 5 -o /dev/null -w '5002: %{http_code}\n' http://100.119.124.73:5002/v2/   # 401 (ต่อได้ ต้อง login)
+curl -s -m 5 -o /dev/null -w '5002: %{http_code}\n' http://100.105.120.38:5002/v2/   # 401 (ต่อได้ ต้อง login)
 ```
 
 > **💡 Mentor:** อ่านรหัส HTTP ให้เป็น `000` = ต่อไม่ติดเลย (firewall / ไม่มีใครฟัง) / `401` = ต่อติดแต่ไม่มีสิทธิ์
@@ -930,20 +969,31 @@ curl -s -m 5 -o /dev/null -w '5002: %{http_code}\n' http://100.119.124.73:5002/v
 | # | ทำอะไร | คำสั่ง (จาก `ansible/` ใน WSL) | ตรวจ |
 |---|---|---|---|
 | 1 | ใส่ `registry_users` ใน `group_vars/all.yml` | — | รหัส ≥ 12 ตัว, มี `scanner` และ `ansible` |
-| 2 | registry + scanner + ecr-sync บน rn | `ansible-playbook -i inventory.yml site.yml -K --limit rn` | `curl rn:5001/v2/_catalog` มี `vlab/scan-runner` |
-| 3 | namespace + Secret บน master | `ansible-playbook -i inventory.yml site.yml -K --limit mn --tags scan` | annotation ของ Secret ว่าง, egress มี 5002 |
+| 2 | registry + scanner + ecr-sync บน rn | `ansible-playbook -i inventory.yml site.yml -K --limit registry` | `curl rn:5001/v2/_catalog` มี `vlab/scan-runner` |
+| 3 | namespace + Secret บน master | `ansible-playbook -i inventory.yml site.yml -K --limit master --tags scan` | annotation ของ Secret ว่าง, egress มี 5002 |
 | 4 | ACL | `./script/tailscale-acl.sh plan` → `apply` (จาก root ของ repo) | curl ตามข้อ 10.4 |
-| 5 | backend | `.env`: `DOCKER_REGISTRY_HOST=<rn>:5001`, `REGISTRY_PUSH_PORT=5002`, `LAB_IMAGE_SCAN_ENABLED=True`, `K8S_ENABLED=True` แล้ว restart | log ของ backend มี reconciler เริ่มทำงาน |
+| 5 | backend | **บน webserver:** `ansible-playbook -i inventory.yml site.yml -K --limit webservice` (role `web-service` เขียน `.env` ให้ `DOCKER_REGISTRY_HOST` มาจาก inventory) **ทดสอบใน WSL:** `.env`: `DOCKER_REGISTRY_HOST=<rn>:5001`, `LAB_IMAGE_SCAN_ENABLED=True`, `K8S_ENABLED=True`, `R2_WEBHOOK_SECRET` + `kubeconfig.yaml` ของ master | log ของ backend มี reconciler เริ่มทำงาน |
 | 6 | ทดสอบครบวงจร | อัป tar ผ่าน UI (repository `vlab/...`) | ข้อ 11.1 |
 
 ถ้าเครื่องใหม่ทั้งหมด (ยังไม่มี K3s) ให้รัน `site.yml` เต็มสำหรับ mn และ wn1 ก่อนข้อ 3
 
+**ลง rn ใหม่ (ทำจริง 2026-12-08):**
+1. `ssh-copy-id -i ~/.ssh/id_ed25519.pub panupong@<IP ใหม่>` (Ansible ใช้ key)
+2. แก้ `ansible_host` ของ `registry-host` ใน `inventory.yml` ที่เดียว ทุก role (registry mirror ของ K3s, NetworkPolicy ของ `vlab-scan`, `DOCKER_REGISTRY_HOST` ของ backend) ดึง IP จากตรงนี้
+3. ติด tag `tag:vlab-registry` ให้เครื่องใหม่ใน Tailscale ไม่งั้น ACL จะไม่ให้ master เข้า 5002
+4. `--limit registry` → รอบแรกมักชน **unattended-upgrades** ที่ล็อก apt (`Could not get lock /var/lib/dpkg/lock-frontend`) ให้รอจนจบแล้วรันซ้ำ ห้าม kill
+5. `--limit master --tags k3s-server` (ไม่ใช่แค่ `--tags scan` เพราะ registry mirror ใน `registries.yaml` ต้องเปลี่ยนด้วย K3s จะ restart สั้น ๆ)
+6. `--limit webservice` เพื่อให้ `.env` ของ backend ชี้เครื่องใหม่
+7. image ใน registry เก่าไม่ตามมา lab ที่ผูก image เก่าต้องอัปใหม่
+
+**ทดสอบด้วย backend ใน WSL:** webserver ฟังเฉพาะ Tailscale IP แต่ webhook มาจาก Cloudflare Worker บนอินเทอร์เน็ต ให้ใช้ `ngrok http 8000` แล้วตั้ง `WEBHOOK_URL` ของ Worker เป็น `https://<ngrok>/api/webhook/upload-trigger` (เปลี่ยนกลับหลังเทส) และ**หยุด backend บน webserver ระหว่างเทส** (ข้อ 13)
+
 ### 11.1 ทดสอบครบวงจร
 ```bash
-# บน masterpc
+# บน masterlab2
 kubectl -n vlab-scan get pods -o wide -w
 ```
-ผลที่ต้องเห็น: Pod `scan-...` ขึ้นภายใน ~15 วินาที, `NODE` = masterpc, `Init:0/3` → `Init:1/3` → `Init:2/3` → `Running` → `Completed`, หน้าเว็บเป็น PASSED, `curl http://100.119.124.73:5001/v2/_catalog` มี repo นั้น, ภายใน ~2 นาที `journalctl -u vlab-ecr-sync` บน rn บอกว่า copy ขึ้น ECR
+ผลที่ต้องเห็น: Pod `scan-...` ขึ้นภายใน ~15 วินาที, `NODE` = masterlab2, `Init:0/3` → `Init:1/3` → `Init:2/3` → `Running` → `Completed`, หน้าเว็บเป็น PASSED, `curl http://100.105.120.38:5001/v2/_catalog` มี repo นั้น, ภายใน ~2 นาที `journalctl -u vlab-ecr-sync` บน rn บอกว่า copy ขึ้น ECR
 
 > **💡 Mentor:** สังเกตว่า runbook ทุกข้อมีคอลัมน์ "ตรวจ" ทำข้อต่อไปก่อนตรวจข้อนี้คือสาเหตุอันดับหนึ่ง
 > ที่ทำให้ debug ยาก เพราะพอพังตอนท้าย จะไม่รู้ว่าพังมาตั้งแต่ข้อไหน
@@ -956,6 +1006,8 @@ kubectl -n vlab-scan get pods -o wide -w
 ```bash
 python3 -m pytest scan-runner/tests        # ไม่ต้องมี docker / skopeo จริง
 ```
+รวม 22 ข้อ: `test_push.py` (9) + `test_image_info.py` (13, ตั้งแต่ 1.2.0: `image_info` กับ config ตัวอย่าง, port เก็บ proto / ตัดของแปลก / จำกัด 20 ตัว, คำสั่งถูกตัด, ค่าที่ไม่ใช่ list, `encode_result` ตัดคำสั่งก่อน `exposedPorts`)
+
 `test_push.py` (9 ข้อ) แทน `run_tool` ด้วยของปลอมที่จดว่าถูกเรียกด้วย argv อะไรและ authfile มีเนื้อหาอะไร:
 - push ใช้ authfile 0600 ที่มี `scanner:<รหัส>` เป็น base64, รหัสไม่อยู่ใน argv, authfile ถูกลบหลัง push
 - push ล้ม = `ERROR retryable` และ authfile ถูกลบ, reason ไม่มีรหัส
@@ -971,6 +1023,7 @@ cd web-portal/backend
 ```
 - conftest **ไม่สร้าง DB ให้** สร้างครั้งแรกใน Postgres เดียวกับ `DATABASE_URL` (`CREATE DATABASE virtual_lab_test`) ชื่อต้องลงท้าย `_test` (conftest กันไว้ไม่ให้ลบ DB จริง)
 - ต่อ DB ไม่ได้ test ที่ใช้ DB จะถูก **skip** ไม่ใช่ fail ดูตัวเลข skipped ทุกครั้ง อย่าเห็นแค่ "passed" แล้วเชื่อ
+- `tests/lab_image/test_scan_collect.py` (ตั้งแต่ 1.2.0) ตรวจขั้นเก็บผล: เติม port จาก EXPOSE / port ที่อาจารย์กรอกไม่ถูกทับ / ไม่มี port = warning / ข้าม udp / "No command" เฉพาะตอนรู้แน่ / FAIL ไม่แตะอะไร
 - `tests/lab_image/test_scan_launch.py` ตรวจ manifest: secret ของ fetch อยู่แค่ใน `fetch`, secret ของ push อยู่แค่ใน `publish`, `REGISTRY` = `:5002`, ไม่มี env ชื่อ `*PASSWORD*`, `nodeSelector` ปิดได้ด้วย `{}`, การคำนวณ `registry_push_host`
 
 > **💡 Mentor:** test ที่ดีของโค้ดความปลอดภัยไม่ได้ทดสอบแค่ "ทำงานได้" แต่ทดสอบ **"ไม่รั่ว"** ด้วย เช่น
@@ -1006,7 +1059,7 @@ log ของแต่ละ container อยู่ในรูป `[vlab-scan] 
 |---|---|---|
 | อัปแล้วไม่มี Pod ขึ้นเลย | backend ไม่ได้ restart / `LAB_IMAGE_SCAN_ENABLED` ปิด / ไม่มี registry | log ของ backend, `.env` |
 | Pod `Pending` | ไม่มี node ตรง `nodeSelector` / quota เต็ม | `describe pod` → Events, `kubectl get node --show-labels` |
-| ค้าง `ContainerCreating` นาน | Secret `registry-push` หรือ Secret ของ URL ไม่มี | Events มี `secret "..." not found` → รัน `--limit mn --tags scan` |
+| ค้าง `ContainerCreating` นาน | Secret `registry-push` หรือ Secret ของ URL ไม่มี | Events มี `secret "..." not found` → รัน `--limit master --tags scan` |
 | `ErrImagePull` | node ต่อ :5001 ไม่ได้ (ACL) / ไม่มี image เวอร์ชันนั้น | curl :5001 จาก node นั้น, `_catalog` / `tags/list` |
 | publish: `push to registry failed: ... unauthorized` | รหัสใน Secret ไม่ตรงกับ htpasswd | รัน role `registry` และ `k3s-server --tags scan` ด้วย `all.yml` เดียวกัน |
 | publish: `... i/o timeout` / `connection refused` | ACL หรือ NetworkPolicy ปิด 5002 / Pod ไม่ได้อยู่บน master | `get pods -o wide`, egress ports, curl :5002 จาก master |
@@ -1014,7 +1067,10 @@ log ของแต่ละ container อยู่ในรูป `[vlab-scan] 
 | publish: `registry push credentials are not mounted` | ตั้ง `SCAN_RUNNER_IMAGE` เป็น 1.1.0 เองแต่ backend ไม่ได้ mount `/secrets/push` | ใช้ backend เวอร์ชันเดียวกับ runner |
 | ERROR `download failed: HTTP 404` | ไฟล์หายจาก R2 | อาจารย์อัปใหม่ |
 | scan ERROR บ่อยๆ | โหลด Trivy DB ไม่ได้ (rate limit / เน็ต) | log ของ `scan` |
-| image ผ่านแต่ไม่ขึ้น ECR | ecr-sync ล้ม / conflict (tag เดิม digest ต่าง) | `journalctl -u vlab-ecr-sync` บน rn |
+| image ผ่านแต่ไม่ขึ้น ECR | ecr-sync ล้ม / conflict (tag เดิม digest ต่าง) / `ecr_sync_enabled` ยังเป็น false | `journalctl -u vlab-ecr-sync` บน rn |
+| `ErrImagePull` ของ `vlab/scan-runner:<ใหม่>` | deploy backend ก่อน build scanner เวอร์ชันนั้นบน rn | รัน `--limit registry` ก่อน แล้วเช็ก `tags/list` |
+| อัปเสร็จแต่แถวค้าง "No file received" ไม่มี Pod | webhook จาก Cloudflare Worker มาไม่ถึง backend (backend ฟังเฉพาะ Tailscale) | เช็ก `WEBHOOK_URL` ของ Worker, ทดสอบในเครื่องใช้ ngrok |
+| Job สแกนหายกลางทาง (`scan job not found` แล้ว retry) | มี backend 2 ตัวเปิด `LAB_IMAGE_SCAN_ENABLED` คนละ DB ต่างตัวลบ Job ของอีกตัวเป็น orphan | ปิดการสแกนที่ backend ตัวหนึ่ง |
 
 > **💡 Mentor:** วิธี debug ที่ใช้ได้กับทุกระบบ: **ไล่ตามเส้นทางของข้อมูลจากต้นไปปลาย** แล้วหาจุดแรกที่ผิด
 > ไฟล์ขึ้น R2 ไหม → แถวเป็น QUEUED ไหม → มี Job ไหม → Pod ลง node ไหน → container ไหนล้ม → log ว่าอะไร
@@ -1028,7 +1084,7 @@ log ของแต่ละ container อยู่ในรูป `[vlab-scan] 
 
 1. **`git restore .` + `git clean -fd` ลบงานที่ยังไม่ commit หายถาวร** ระบบนี้เคยหายไปรอบหนึ่งเพราะแบบนี้ และโค้ดยังอ้างถึง `LAB_IMAGE_SCAN_ARCHITECTURE.md` กับ `SCAN_RUNNER_IMAGE.md` ที่ไม่มีอยู่ใน repo แล้ว (ตอนนี้รวมเนื้อหาไว้ในเอกสารนี้แทน)
    → commit บ่อยๆ ทีละเรื่องที่ทดสอบผ่าน และใช้ `git stash` แทน `restore` ถ้าไม่แน่ใจ
-2. **typo ใน role ที่ไม่ได้ใช้ ทำให้ทั้ง playbook ล้ม:** `ansible.builtin.Environment:` (ควรเป็น keyword `environment:`) ใน role SIEM ทำให้ `site.yml` parse ไม่ผ่าน แม้จะรันแค่ `--limit rn --tags registry`
+2. **typo ใน role ที่ไม่ได้ใช้ ทำให้ทั้ง playbook ล้ม:** `ansible.builtin.Environment:` (ควรเป็น keyword `environment:`) ใน role SIEM ทำให้ `site.yml` parse ไม่ผ่าน แม้จะรันแค่ `--limit registry --tags registry`
    → Ansible parse ทุก play ก่อนรัน ให้รัน `ansible-playbook --syntax-check` ใน CI
 3. **`docker rm -f` ตอบ exit 0 แม้ไม่มี container** ทำให้ `changed_when: rc == 0` ผิด
    → อย่าเชื่อ exit code ของคำสั่งที่ "force" ให้เช็กสถานะก่อน (`docker inspect`)
@@ -1039,6 +1095,12 @@ log ของแต่ละ container อยู่ในรูป `[vlab-scan] 
 6. **`kubectl get pods -o -w` ผิด** `-o` ต้องตามด้วย format (`wide`) แล้ว `-w` เป็นอีก flag หนึ่ง: `-o wide -w`
 7. **test ที่ "ผ่าน" อาจแค่ถูก skip** ครั้งแรกที่รัน backend test ได้ `21 passed, 115 skipped` เพราะไม่มี Postgres
    → ดูตัวเลข skipped ทุกครั้ง
+8. **ลง registry เครื่องใหม่แล้ว apt ถูกล็อก** (2026-12-08) Ubuntu ที่เพิ่งติดตั้งรัน unattended-upgrades รอบแรกอยู่ role `common` ล้มด้วย `Could not get lock`
+   → รอให้จบแล้วรันซ้ำ อย่า kill (dpkg ค้างครึ่งทาง ต้องซ่อมด้วย `dpkg --configure -a`)
+9. **webhook มาไม่ถึงเพราะ backend อยู่หลัง Tailscale** (2026-12-08) ระบบภายนอก (Cloudflare Worker) เข้า tailnet ไม่ได้
+   → ก่อนย้าย backend ให้ไล่ดูว่ามีใคร "จากข้างนอก" เรียกเข้ามาบ้าง
+10. **อ่านค่า IP จาก `.env` / inventory จริงก่อนเชื่อเอกสาร** `.env` ในเครื่องยังชี้ registry ที่เก่ากว่าเอกสารอีกรุ่น (`100.127.74.48`)
+   → ค่าที่ hardcode ไว้หลายที่จะเพี้ยนไม่พร้อมกัน ให้มีแหล่งเดียว (inventory) แล้วให้ทุกอย่างดึงจากตรงนั้น
 
 ---
 
@@ -1052,7 +1114,7 @@ log ของแต่ละ container อยู่ในรูป `[vlab-scan] 
 - **registry ไม่เป็นทางอ้อมแล้ว** (เดิมเป็นช่องโหว่สำคัญที่สุด): pull read-only / push ต้อง login / ACL ให้ worker แค่ pull / Job สแกนเป็นทางเดียวที่ image ของผู้ใช้เข้า registry ได้
 
 ### งานค้าง (เรียงตามความสำคัญ)
-1. **test ของ `evaluate_report` และ `detect_archive_format`** policy คือหัวใจของ gate แต่ยังไม่มี test (มีแค่ test ของ push) ผลการทดสอบ policy ที่ผ่านมาเป็นการทดสอบด้วยมือครั้งเดียว ทั้งที่ `evaluate_report` ถูกแยกเป็นฟังก์ชันล้วนไว้ให้ test อยู่แล้ว ควรเพิ่ม pytest ด้วย report JSON ตัวอย่าง (fixable/unfixed CRITICAL, secret HIGH/LOW, report ว่าง) และ tar ประหลาด
+1. **test ของ `evaluate_report` และ `detect_archive_format`** policy คือหัวใจของ gate แต่ยังไม่มี test (มี test ของ push และ `image_info` / `encode_result` แล้ว) ผลการทดสอบ policy ที่ผ่านมาเป็นการทดสอบด้วยมือครั้งเดียว ทั้งที่ `evaluate_report` ถูกแยกเป็นฟังก์ชันล้วนไว้ให้ test อยู่แล้ว ควรเพิ่ม pytest ด้วย report JSON ตัวอย่าง (fixable/unfixed CRITICAL, secret HIGH/LOW, report ว่าง) และ tar ประหลาด
 2. **ยังไม่ได้ตรวจว่า Pod ของนักศึกษาออกไป registry ได้ไหม** (คำถามที่ค้างมาจากรีวิวรอบแรก) ต้องอ่าน `k8s/lab-isolation-networkpolicy.yaml` เรื่องที่น่าห่วงคือ lab pod ที่รันบน **master** จะออกไปด้วย IP ของ master ซึ่ง ACL ยอมให้เข้า :5002 ได้ ตอนนี้ยังต้องมีรหัสอยู่ (push ไม่ได้) แต่ควรปิด egress ของ lab pod ไป rn ทั้ง 5001/5002 ใน NetworkPolicy หรือ taint master ไม่ให้รับ lab pod
 3. **404 ยังถูก retry:** `fetch` หยุดลองเมื่อเจอ 401/403/404 แต่ส่ง `retryable=True` reconciler จึงเปิด Job ใหม่ (เห็นได้จากแถว seed ที่โดนสองรอบ) 404 แปลว่าไฟล์หายแล้ว ควรเป็น `retryable=False` (401/403 retry ต่อได้ เพราะรอบใหม่ได้ URL ใหม่) แก้บรรทัดเดียว
 4. **Secret ของ URL หายถ้า backend ล้มกลางทาง:** ถ้า backend ถูกหยุดระหว่าง "สร้าง Job แล้ว" กับ "สร้าง Secret" จะไม่มีใครสร้าง Secret ซ้ำ Pod ค้างที่ `Init:0/3` จนถึง deadline แล้วเสีย attempt ไปหนึ่งครั้ง ควรให้ reconciler ตรวจว่า Job ที่ ACTIVE มี Secret หรือยัง ถ้าไม่มีก็เรียก `launch_scan_job` ซ้ำ (ทำซ้ำได้อยู่แล้ว)
@@ -1063,6 +1125,8 @@ log ของแต่ละ container อยู่ในรูป `[vlab-scan] 
 9. **symlink / hardlink ใน tar ชั้นนอกไม่ถูกตรวจ:** `detect_archive_format` ตรวจ path ของชื่อไฟล์ แต่ไม่ได้ตรวจปลายทางของ symlink หรือ hardlink ความเสี่ยงต่ำ เพราะ skopeo ไม่ได้แตกไฟล์ลงดิสก์และ rootfs เป็น read-only แต่ปิดได้ด้วยโค้ดไม่กี่บรรทัด (ปฏิเสธ `issym()`/`islnk()` ที่ปลายทางเป็น absolute หรือมี `..`)
 10. **secret ใน `group_vars/all.yml` เป็นข้อความธรรมดา** (gitignore แล้ว) ควรย้ายไป `ansible-vault` และลบค่าที่ไม่ใช้ (`registry_users.ecr_sync`, `scan_runner_registry_port`)
 11. **VM พักเครื่อง:** Job ค้าง, timer ของ ECR sync ไม่รันหลังตื่น และนาฬิกาเพี้ยน มาจากสาเหตุเดียวกัน ควรตั้งไม่ให้ mn / wn1 / rn พัก
+13. **ค่าเริ่มต้นของ `script/tailscale-acl.sh check` ยังเป็น scanner 1.1.0** ซึ่งไม่มีบน rn เครื่องใหม่ (ข้อ 10.4)
+14. **ทางเข้าของ webhook:** backend บน webserver ฟังเฉพาะ Tailscale ต้องมี route จากอินเทอร์เน็ต (เช่น Cloudflare Tunnel) มาที่ `/api/webhook/upload-trigger` ไม่งั้นการอัปโหลดบน production จะไม่เริ่มสแกน
 12. **รีเซ็ต DB ขณะมี Job:** Job ของแถวเดิมอาจไปถึง `publish` แล้ว push image ที่ไม่มีแถวใน DB และถูก sync ขึ้น ECR (ซึ่งเป็น IMMUTABLE) ให้ลบ Job ก่อนรีเซ็ตทุกครั้ง (คำสั่งในข้อ 13)
 
 ### เรื่อง policy (เป็นการตัดสินใจ ไม่ใช่บั๊ก)
@@ -1070,7 +1134,7 @@ log ของแต่ละ container อยู่ในรูป `[vlab-scan] 
 - Trivy ไม่ได้หา malware ผล PASS แปลว่า "ไม่พบปัญหาที่รู้จัก" ไม่ใช่ "ปลอดภัย" ถ้าต้องการชั้นนี้ต้องเพิ่ม ClamAV/YARA
 
 ### การตัดสินใจที่ทำไว้ (2026-10-29)
-1. **worker → backend :8000 ปิด** backend อยู่บน WSL ที่ไม่ติด tag ถ้าวันหนึ่ง Pod ต้องเรียก backend ค่อยติด tag ให้เครื่องนั้น
+1. **worker → backend :8000 ปิด** backend อยู่บน WSL ที่ไม่ติด tag (ตอนตัดสินใจ ตอนนี้ backend อยู่บน webservice-1) ถ้าวันหนึ่ง Pod ต้องเรียก backend ค่อยติด tag ให้เครื่องนั้น
 2. **คนในทีมยังเข้า :5002 ได้ (ต้องมีรหัส)** เพราะ ACL ไม่มี deny การตัดพอร์ตเดียวต้องเขียน dst ของ member ใหม่ทั้งหมด เสี่ยงทำให้ทีมเข้าเครื่องไม่ได้
 3. **basic auth บน HTTP ธรรมดา** รับได้ เพราะวิ่งใน Tailscale ที่เข้ารหัสด้วย WireGuard อยู่แล้ว
 4. **รหัสของ Job อยู่ใน Secret ที่ Ansible สร้าง** ไม่ผ่าน backend
@@ -1108,7 +1172,7 @@ credential หายคือปัญหาการตั้งค่า retry
 
 <details><summary>6. ถ้าแก้ runner.py แล้วรัน role scan-runner-image โดยไม่ขึ้นเวอร์ชัน จะเกิดอะไร</summary>
 
-role จะ build ได้ build hash ใหม่ เทียบกับ hash ของ `1.1.0` ใน registry ไม่ตรง → fail พร้อมบอกให้ขึ้นเวอร์ชัน (กัน tag เดิมเปลี่ยนเนื้อหาใต้ Job ที่กำลังรัน) ต้องแก้เวอร์ชันให้ตรงกัน 4 ที่ (ข้อ 6.1)
+role จะ build ได้ build hash ใหม่ เทียบกับ hash ของเวอร์ชันเดิม (เช่น `1.2.0`) ใน registry ไม่ตรง → fail พร้อมบอกให้ขึ้นเวอร์ชัน (กัน tag เดิมเปลี่ยนเนื้อหาใต้ Job ที่กำลังรัน) ต้องแก้เวอร์ชันให้ตรงกัน 4 ที่ (ข้อ 6.1)
 </details>
 
 <details><summary>7. pull container ไม่มีรหัส ทำไมไม่เป็นปัญหาความปลอดภัย</summary>

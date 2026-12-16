@@ -86,3 +86,27 @@ class SessionResponse(BaseModel):
 class SessionDetailResponse(SessionResponse):
     """Response schema สำหรับข้อมูล session แบบละเอียด (อาจมี relationship อื่นๆ)"""
     pass
+
+
+# ---------------------------------------------------------------- Preview (docs/LAB_IMAGE_UPLOAD.md Phase 5)
+# ใช้ CamelModel (ต่างจาก schema session เดิมที่เป็น snake_case) ตามแบบของ endpoint ใต้ /labs
+
+
+class PreviewSessionResponse(CamelModel):
+    """preview ที่ยังไม่จบของคนที่ถาม"""
+    session_id: UUID
+    status: str = Field(..., description="pending = กำลังเปิดเครื่อง / running = พร้อมแล้ว")
+    endpoints: Optional[dict[str, str]] = Field(None, description="port -> ลิงก์ (มีเฉพาะตอน running)")
+    started_at: Optional[datetime] = None
+    expires_at: Optional[datetime] = Field(None, description="เวลาที่เครื่องถูกลบเอง (มีเฉพาะตอน running)")
+
+
+class LabPreviewResponse(CamelModel):
+    """GET / POST / DELETE /labs/{lab_id}/preview"""
+    lab_id: UUID
+    image_id: Optional[UUID] = Field(None, description="image ปัจจุบันของ lab")
+    active: Optional[PreviewSessionResponse] = Field(None, description="preview ที่ยังไม่จบของคนที่ถาม (null = ไม่มี)")
+    last_success_at: Optional[datetime] = Field(
+        None, description="ครั้งล่าสุดที่ image ปัจจุบัน preview สำเร็จ (null = ยังไม่เคย หน้าเว็บเตือนตอน publish)"
+    )
+    minutes: int = Field(..., description="อายุของ preview (LAB_PREVIEW_MINUTES)")

@@ -184,7 +184,7 @@ class Settings(BaseSettings):
     # image ของ runner (docs/SCAN_RUNNER_IMAGE.md) ปกติไม่ต้องตั้ง: ใช้ <DOCKER_REGISTRY_HOST>/vlab/scan-runner:<VERSION>
     # ที่ role Ansible scan-runner-image push ไว้ (tag นั้น immutable) ตั้งเองได้ถ้าอยากอ้างด้วย digest
     SCAN_RUNNER_IMAGE: Optional[str] = None
-    SCAN_RUNNER_VERSION: str = "1.1.0"  # ต้องตรงกับ scan_runner_version ใน ansible/roles/scan-runner-image/defaults
+    SCAN_RUNNER_VERSION: str = "1.2.0"  # ต้องตรงกับ scan_runner_version ใน ansible/roles/scan-runner-image/defaults
     # camp registry แยก pull (DOCKER_REGISTRY_HOST, ไม่มี auth) กับ push (ต้อง login)
     # ไม่ตั้ง REGISTRY_PUSH_HOST = host ของ DOCKER_REGISTRY_HOST + REGISTRY_PUSH_PORT
     REGISTRY_PUSH_HOST: Optional[str] = None
@@ -237,6 +237,12 @@ class Settings(BaseSettings):
     LAB_MACHINE_LAUNCH: Literal["pod", "skypilot"] = "pod"
     # รอ pod ตรง Ready สูงสุดกี่วินาที (รวม pull image ตอนไม่มีคาบ ~700 MB จาก registry ในบ้าน)
     DIRECT_POD_READY_TIMEOUT: int = 180
+    # AWS: หลัง docker run รอให้ทุก port ของ lab ตอบได้นานสุดกี่วินาที ไม่ทัน = setup ล้ม, session FAILED, เครื่องถูกลบ
+    # (docs/LAB_IMAGE_UPLOAD.md P2-5) ต้องรวมกับเวลา pull แล้วไม่เกิน JOB_START_TIMEOUT (10 นาที)
+    AWS_LAB_READY_TIMEOUT: int = 180
+    # Preview: อาจารย์ / admin ทดลองเปิด lab (แม้ยังเป็น draft) บน AWS เครื่องอยู่ได้กี่นาทีแล้วถูกลบเอง
+    # (docs/LAB_IMAGE_UPLOAD.md Phase 5) เปิดเครื่อง + pull ~3 นาที เหลือให้ลองใช้ ~7 นาที
+    LAB_PREVIEW_MINUTES: int = 10
 
     # คาบ online (docs/AWS_PRELAUNCH.md): เปิด EC2 รอไว้ให้นักศึกษาทุกคนที่ลงทะเบียนก่อนคาบ
     # ปิดไว้เป็นค่าเริ่มต้น เพราะเปิดแล้วเสียเงิน AWS จริงทุกคาบ online ทำงานใน scheduler รอบเดียวกับ prewarm
