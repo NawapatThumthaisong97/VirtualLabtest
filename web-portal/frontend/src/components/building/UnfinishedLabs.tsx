@@ -10,15 +10,15 @@ import { Badge, Chevron, focusRing } from '../student/ui';
 
 const RECENT_MS = 7 * 24 * 3_600_000;
 
-/** draft ที่มี image แล้ว และ image ยังไม่ผ่าน หรือเพิ่งสร้างไม่เกิน 7 วัน */
+/** draft ที่มี image แล้ว และ image ยังไม่ผ่าน หรือเพิ่งอัปไม่เกิน 7 วัน (GET /labs ไม่ส่งวันที่สร้าง lab) */
 async function findUnfinished(course: Courses) {
   const [labs, images] = await Promise.all([labService.getByCourse(course.id, 'draft'), labImageService.listByCourse(course.id)]);
   return labs.flatMap((lab) => {
     const image = images.find((i) => i.id === lab.imageId);
     if (!image) return [];
     const ok = image.status === 'approved';
-    if (ok && Date.now() - new Date(lab.createdAt).getTime() > RECENT_MS) return [];
-    return [{ lab, course, state: ok ? 'Scan passed' : describeImageState(image).label, ok }];
+    if (ok && Date.now() - new Date(image.createdAt).getTime() > RECENT_MS) return [];
+    return [{ lab, course, uploadedAt: image.createdAt, state: ok ? 'Scan passed' : describeImageState(image).label, ok }];
   });
 }
 
@@ -27,7 +27,7 @@ export default function UnfinishedLabs() {
   const results = useQueries({
     queries: courses.map((course) => ({ queryKey: ['unfinished-labs', course.id], queryFn: () => findUnfinished(course), staleTime: 0, refetchOnMount: 'always' as const })),
   });
-  const rows = results.flatMap((r) => r.data ?? []).sort((a, b) => b.lab.createdAt.localeCompare(a.lab.createdAt));
+  const rows = results.flatMap((r) => r.data ?? []).sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
   if (rows.length === 0) return null;
   return (
     <section className="mt-6 flex flex-col gap-3">
