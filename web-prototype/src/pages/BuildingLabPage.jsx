@@ -1,5 +1,6 @@
 // Generated from design-reference/BuildingLabPage.dc.html by dc2react.py — edit freely.
 import React from 'react';
+import { copyText } from '../copyText.js';
 import AdvancedSettings, { LAB_DEFAULTS } from '../components/AdvancedSettings.jsx';
 import LabSheetStep from '../components/LabSheetStep.jsx';
 import '../styles/BuildingLabPage.css';
@@ -255,7 +256,7 @@ class BuildingLabPage extends React.Component {
       copyLabel: this.state.copied ? 'Copied' : 'Copy',
       copyIcon: this.state.copied ? 'none' : 'block', copiedIcon: this.state.copied ? 'block' : 'none',
       copyPlan: () => {
-        try { if (navigator.clipboard) navigator.clipboard.writeText(s.plan).catch(() => {}); } catch (e) {}
+        if (!copyText(s.plan)) return;
         this.setState({ copied: true });
         clearTimeout(this.copyTimer);
         this.copyTimer = setTimeout(() => this.setState({ copied: false }), 1600);
