@@ -130,12 +130,35 @@ class TestAwsTask:
 
         assert task["resources"] == {
             "infra": "aws/ap-southeast-1",
-            "instance_type": "m7i-flex.large",
+            "instance_type": "t3a.large",
             "disk_size": 30,
             "image_id": AMI,
             "ports": [8080, 5173, 8443],
             "autostop": {"idle_minutes": 60, "down": True, "wait_for": "none"},
         }
+
+    @pytest.mark.parametrize("cpu, memory, expected", [
+        ("1", "1+", "t3a.small"),
+        ("2+", "2+", "t3a.medium"),    # music lab
+        ("2+", "4+", "t3a.large"),
+        ("4", "4", "t3a.xlarge"),
+        ("8+", "16+", "t3a.2xlarge"),
+    ])
+    def test_machine_follows_image_size(self, service, make_image, cpu, memory, expected):
+        """EC2 size follows the image's CPU / RAM, with 1 GB left for the system"""
+        image = make_image(cpu_requirement=cpu, memory_requirement=memory)
+        assert build(service, image, RunTarget.AWS)["resources"]["instance_type"] == expected
+
+    def test_image_too_big(self, service, make_image):
+        """No machine is big enough -> clear error instead of a lab that runs out of memory"""
+        with pytest.raises(ClusterOperationError, match="big enough"):
+            build(service, make_image(memory_requirement="64+"), RunTarget.AWS)
+
+    def test_pinned_instance_type(self, service, make_image, monkeypatch):
+        """AWS_INSTANCE_TYPE set -> every lab uses that type"""
+        monkeypatch.setattr(settings, "AWS_INSTANCE_TYPE", "m7i-flex.large")
+        task = build(service, make_image(memory_requirement="2+"), RunTarget.AWS)
+        assert task["resources"]["instance_type"] == "m7i-flex.large"
 
     def test_autostop_override(self, service, make_image):
         """Pre-launched machine: autostop_minutes replaces lifespan (short safety net until claimed)"""
