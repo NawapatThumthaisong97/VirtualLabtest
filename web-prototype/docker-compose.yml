@@ -1,0 +1,14 @@
+# UI prototype — แยกจากเว็บจริง (web-portal/docker-compose.prod.yml) ทั้ง project, container และพอร์ต
+# ไม่มี backend / db / secret ขึ้นลงได้โดยเว็บจริงไม่กระทบ
+#
+# บน VM ตั้ง BIND_IP เป็น Tailscale IP ของเครื่อง ไม่ตั้ง = เปิดได้เฉพาะในเครื่องตัวเอง
+
+name: virtual-lab-prototype
+
+services:
+  prototype:
+    build: .
+    container_name: virtual_lab_prototype
+    restart: unless-stopped
+    ports:
+      - "${BIND_IP:-127.0.0.1}:${PROTOTYPE_PORT:-8091}:80"
