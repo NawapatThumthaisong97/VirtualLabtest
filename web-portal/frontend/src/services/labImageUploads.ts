@@ -107,6 +107,11 @@ async function runPut(id: string, upload: LabImageUpload): Promise<void> {
     return;
   }
 
+  // บอก backend ให้เริ่มสแกนเลย ไม่ต้องรอ webhook ของ R2 (อาจเข้าไม่ถึง backend)
+  // ต้องจบก่อนตั้ง done: หน้าที่รอ done จะได้โหลดสถานะที่เข้าคิวแล้ว ไม่ค้างที่ "Waiting for upload"
+  // ไม่สำเร็จก็ไม่ถือว่าอัปล้ม ไฟล์อยู่ใน R2 แล้ว webhook หรือหน้า Building Lab แจ้งซ้ำให้ได้
+  await labImageService.confirmUpload(id).catch(() => undefined);
+
   if (jobs.get(id)?.controller !== controller) return;
   // เสร็จแล้วไม่ต้องเก็บไฟล์ไว้ในหน่วยความจำอีก
   jobs.delete(id);

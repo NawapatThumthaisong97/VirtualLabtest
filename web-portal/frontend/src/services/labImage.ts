@@ -119,6 +119,14 @@ export const labImageService = {
     return unwrap<LabImage[]>(response) ?? [];
   },
 
+  /** แจ้ง backend ว่า PUT จบแล้ว ให้เช็กไฟล์ใน R2 แล้วเข้าคิวสแกน — เรียกซ้ำได้, 409 = ไฟล์ยังไม่ถึง R2 */
+  confirmUpload: async (imageId: string): Promise<LabImage> =>
+    unwrap<LabImage>(await apiClient.post(`/lab-image/${imageId}/uploaded`)),
+
+  /** สแกนไฟล์เดิมใหม่ ใช้ได้เฉพาะ scanStatus = error */
+  rescan: async (imageId: string): Promise<LabImage> =>
+    unwrap<LabImage>(await apiClient.post(`/lab-image/${imageId}/rescan`)),
+
   /** ลบ image (DB + R2 + ECR) และปลดออกจาก lab ที่ใช้อยู่ */
   remove: async (imageId: string): Promise<{ detachedLabs: number }> => {
     const response = await apiClient.delete(`/lab-image/${imageId}`)
