@@ -1,0 +1,85 @@
+/* ฟอนต์พิกเซลของหน้าต่างนักสืบเท่านั้น */
+.window {
+  font-family: 'VT323', ui-monospace, monospace;
+}
+
+.detective {
+  width: 152.5px;
+  height: 130px;
+  background: url('../../assets/instructor/sprite-detective-walk.webp') 0 0 / 1525px 130px no-repeat;
+}
+
+.walking {
+  animation: walk 900ms steps(10) infinite;
+}
+
+.server {
+  width: 168px;
+  height: 130px;
+  background: url('../../assets/instructor/sprite-server-blink.webp') 0 0 / 672px 130px no-repeat;
+  image-rendering: pixelated;
+  animation: blink 1400ms steps(4) infinite;
+}
+
+.bump {
+  animation: bump 320ms ease-out 1;
+}
+
+.run {
+  animation: run 1.6s linear infinite;
+}
+
+@keyframes walk {
+  to {
+    background-position: -1525px 0;
+  }
+}
+
+@keyframes blink {
+  to {
+    background-position: -672px 0;
+  }
+}
+
+@keyframes bump {
+  0%,
+  100% {
+    transform: none;
+  }
+
+  30% {
+    transform: translateX(7px);
+  }
+
+  65% {
+    transform: translateX(-4px);
+  }
+}
+
+@keyframes run {
+  0%,
+  25%,
+  100% {
+    background: transparent;
+    border-color: #c9c6c0;
+  }
+
+  8% {
+    background: #38bdf8;
+    border-color: #0369a1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .walking,
+  .server,
+  .bump,
+  .run {
+    animation: none;
+  }
+
+  .run {
+    background: #bae6fd;
+    border-color: #0369a1;
+  }
+}
