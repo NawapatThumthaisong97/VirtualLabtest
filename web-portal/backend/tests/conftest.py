@@ -108,7 +108,7 @@ def fixed_settings(monkeypatch):
     monkeypatch.setenv("DOCKER_REGISTRY_HOST", REGISTRY)
     monkeypatch.setattr(settings, "AWS_REGION", "ap-southeast-1")
     monkeypatch.setattr(settings, "AWS_LAB_AMI", AMI)
-    monkeypatch.setattr(settings, "AWS_INSTANCE_TYPE", "m7i-flex.large")
+    monkeypatch.setattr(settings, "AWS_INSTANCE_TYPE", None)
     monkeypatch.setattr(settings, "AWS_DISK_SIZE", 30)
     monkeypatch.setattr(settings, "ECR_REGISTRY_HOST", ECR_HOST)
 

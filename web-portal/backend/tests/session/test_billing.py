@@ -16,6 +16,7 @@ from tests.session.test_warm_pod import OUTSIDE_IP, PETE_IP, k8s  # noqa: F401 (
 
 @pytest.fixture(autouse=True)
 def price(monkeypatch):
+    monkeypatch.setattr(settings, "AWS_INSTANCE_TYPE", "m7i-flex.large")
     monkeypatch.setattr(settings, "AWS_HOURLY_PRICE_USD", 0.12)
     monkeypatch.setattr(settings, "AWS_MONTHLY_BUDGET_USD", 200.0)
     monkeypatch.setattr(settings, "AWS_BUDGET_ALERT_PCT", 80)
@@ -44,6 +45,16 @@ class TestRecordUsage:
         svc._end_session(s, SessionStatus.STOPPED, SessionEndReason.EXPIRED)
         [r] = records(db, s)
         assert r.is_cloud_burst and float(r.est_cost_usd) == pytest.approx(0.06, abs=0.001)
+
+    def test_aws_cost_follows_image_size(self, svc, db, world, add_session, monkeypatch):
+        """Machine picked per image -> a 2 GB lab is billed as t3a.medium + disk"""
+        monkeypatch.setattr(settings, "AWS_INSTANCE_TYPE", None)
+        s = add_session(SessionStatus.RUNNING, lab=world.aws_lab, started_ago=timedelta(hours=1))
+        s.is_cloud = True
+        s.lab_image.memory_requirement = "2+"
+        svc._end_session(s, SessionStatus.STOPPED, SessionEndReason.EXPIRED)
+        [r] = records(db, s)
+        assert float(r.est_cost_usd) == pytest.approx(0.0511, abs=0.001)
 
     def test_once(self, svc, db, add_session):
         """Ending twice (e.g. reconciler after delete) -> still one record"""

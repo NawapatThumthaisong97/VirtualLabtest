@@ -2,12 +2,13 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import BaseModel, Field, StringConstraints, computed_field, field_validator
 from pydantic_core import PydanticCustomError
 
 from app.configs.settings import settings
 from app.models.lab_image import ImageStatus, ScanStatus
 from app.schemas.base import CamelModel
+from app.utils.aws_instance import hourly_price_usd, pick_instance
 
 # ชื่อตาม docker reference: path component ตัวพิมพ์เล็ก คั่นด้วย . _ - และ / ได้
 RepositoryName = Annotated[
@@ -128,6 +129,16 @@ class LabImageUploadResponse(CamelModel):
     expires_at: datetime
 
 
+class LabMachine(CamelModel):
+    """เครื่อง AWS ที่ lab นี้ใช้ในคาบ online ไว้ประมาณค่าใช้จ่าย — อาจารย์แก้เองไม่ได้ (docs/UI_REDESIGN.md D4)"""
+
+    instance_type: str
+    region: str
+    disk_gb: int
+    usd_per_hour: float = Field(description="ค่าเครื่อง on-demand + ดิสก์")
+    prelaunch_minutes: int = Field(description="เปิดเครื่องรอก่อนเริ่มคาบกี่นาที")
+
+
 class LabImageResponse(CamelModel):
     """แถว lab image สำหรับหน้าอาจารย์ (รายการในแท็บ Lab Image และ dropdown ตอนสร้าง lab)
 
@@ -158,6 +169,24 @@ class LabImageResponse(CamelModel):
     scan_started_at: datetime | None
     scan_finished_at: datetime | None
     created_at: datetime
+
+    @computed_field
+    @property
+    def machine(self) -> LabMachine | None:
+        """None = ไม่มีเครื่องไหนใหญ่พอกับ CPU / RAM ที่ตั้งไว้"""
+        instance_type = settings.AWS_INSTANCE_TYPE
+        if not instance_type:
+            picked = pick_instance(self)
+            if picked is None:
+                return None
+            instance_type = picked.name
+        return LabMachine(
+            instance_type=instance_type,
+            region=settings.AWS_REGION,
+            disk_gb=settings.AWS_DISK_SIZE,
+            usd_per_hour=round(hourly_price_usd(self), 4),
+            prelaunch_minutes=settings.PRELAUNCH_LEAD_MINUTES,
+        )
 
 
 class R2UploadWebhookPayload(BaseModel):

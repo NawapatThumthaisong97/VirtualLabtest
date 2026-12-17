@@ -1,14 +1,13 @@
 """
 Admin Billing Service — การ์ด Billing หน้า admin (docs/ADMIN_MONITOR.md PR 3)
 
-- record_usage: เขียน usage_records ตอน session จบ (ชั่วโมงที่รัน + ค่า AWS ประมาณ = ชั่วโมง × AWS_HOURLY_PRICE_USD)
+- record_usage: เขียน usage_records ตอน session จบ (ชั่วโมงที่รัน + ค่า AWS ประมาณ = ชั่วโมง × ราคาเครื่องของ lab)
 - on-prem แสดงเป็นชั่วโมงอย่างเดียว ไม่คิดค่าไฟ (Pete 2026-10-23)
 - session ที่ยังรันอยู่นับสด ๆ ถึงตอนนี้ ไม่ต้องรอจบ
 - สวิตช์ burst (cloud_controls): ปิด = กด Start จากนอกห้องแลปได้ 409 ไม่สร้าง EC2
 ยอดจริงจาก Cost Explorer มาใน PR 4 — ตอนนี้ source = "estimate"
 """
 import calendar
-import re
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 from uuid import UUID
@@ -23,6 +22,7 @@ from app.models.lab_image import LabImage
 from app.models.session import Session as SessionModel, SessionStatus
 from app.models.usage_record import UsageRecord
 from app.services.admin_log_service import log_burst_toggled
+from app.utils.aws_instance import amount, hourly_price_usd
 from app.utils.logger import logger
 from app.schemas.admin_monitor_schema import (
     AwsBilling,
@@ -36,12 +36,6 @@ from app.schemas.admin_monitor_schema import (
 
 # เดือนของ billing นับตามเวลาไทย
 BILLING_TZ = ZoneInfo("Asia/Bangkok")
-
-
-def _amount(requirement: Optional[str], default: float) -> float:
-    """"2+" / "4" / "0.5" → ตัวเลข"""
-    match = re.search(r"\d+(?:\.\d+)?", requirement or "")
-    return float(match.group()) if match else default
 
 
 def _utc(dt: Optional[datetime]) -> Optional[datetime]:
@@ -61,8 +55,8 @@ def record_usage(db: DbSession, session: SessionModel) -> Optional[UsageRecord]:
     started, ended = _utc(session.started_at), _utc(session.ended_at)
     seconds = max(int((ended - started).total_seconds()), 0) if started and ended else 0
     image = db.get(LabImage, session.lab_image_id) if session.lab_image_id else None
-    cpus = _amount(image.cpu_requirement if image else None, 2)
-    memory_gb = _amount(image.memory_requirement if image else None, 4)
+    cpus = amount(image.cpu_requirement if image else None, 2)
+    memory_gb = amount(image.memory_requirement if image else None, 4)
     hours = seconds / 3600
     record = UsageRecord(
         session_id=session.id,
@@ -72,7 +66,7 @@ def record_usage(db: DbSession, session: SessionModel) -> Optional[UsageRecord]:
         is_cloud_burst=bool(session.is_cloud),
         est_cost_thb=0,
         duration_seconds=seconds,
-        est_cost_usd=round(hours * settings.AWS_HOURLY_PRICE_USD, 4) if session.is_cloud else 0,
+        est_cost_usd=round(hours * hourly_price_usd(image), 4) if session.is_cloud else 0,
     )
     db.add(record)
     return record
@@ -146,7 +140,7 @@ def _usage(db: DbSession, start: datetime, end: datetime, now: datetime) -> dict
             hours = max((now - max(started, start)).total_seconds(), 0) / 3600
             if s.is_cloud:
                 totals["aws_hours"] += hours
-                totals["aws_usd"] += hours * settings.AWS_HOURLY_PRICE_USD
+                totals["aws_usd"] += hours * hourly_price_usd(s.lab_image)
             else:
                 totals["on_prem_hours"] += hours
     return totals
@@ -268,7 +262,7 @@ def get_billing_summary(db: DbSession, month: Optional[date] = None,
             alert=alert,
             source=source,
             reconciled_at=reconciled_at,
-            hourly_price_usd=settings.AWS_HOURLY_PRICE_USD,
+            hourly_price_usd=round(hourly_price_usd(None), 4),
             instances_running=instances if current else 0,
             session_hours=round(totals["aws_hours"], 2),
         ),
