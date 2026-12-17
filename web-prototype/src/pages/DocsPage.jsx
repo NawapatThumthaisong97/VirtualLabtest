@@ -128,7 +128,7 @@ class DocsPage extends React.Component {
                   <a href="#" onClick={v.goBuild} className="vl-doclink">
                     Building Lab
                   </a>
-                  , pick a subject and follow the five steps.
+                  , pick a subject and follow the steps.
                 </p>
                 <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                   <div style={{ display: "flex", gap: "16px", alignItems: "center" }}>

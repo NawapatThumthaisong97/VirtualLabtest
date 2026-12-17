@@ -417,16 +417,6 @@ class BuildingLabPage extends React.Component {
                       Test your environment
                     </span>
                   </div>
-                  <svg width="48" height="20" viewBox="0 0 48 20" fill="none" stroke="#111111" strokeWidth="2.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: "0 1 48px", marginTop: "54px" }}>
-                    <path d="M3 10h40"></path>
-                    <path d="M35 3l8 7-8 7"></path>
-                  </svg>
-                  <div style={{ flex: "1 1 120px", display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", textAlign: "center" }}>
-                    <img src="/images/icon-scroll.jpg" alt="" style={{ width: "128px", height: "128px", boxSizing: "border-box", padding: "14px", borderRadius: "10px", background: "#FFFFFF", objectFit: "contain", display: "block" }} />
-                    <span style={{ fontSize: "15px", fontWeight: "700", color: "#000000" }}>
-                      Add a lab sheet
-                    </span>
-                  </div>
                 </div>
               </div>
               <div aria-hidden={v.subjectHidden} style={{ gridArea: "1 / 1", position: `${v.subjectPos}`, inset: `${v.subjectInset}`, display: "flex", flexDirection: "column", gap: "20px", opacity: `${v.subjectOpacity}`, transform: `${v.subjectShift}`, pointerEvents: `${v.subjectPointer}`, visibility: `${v.subjectVis}`, transition: `opacity 450ms ease ${v.subjectDelay}, transform 600ms cubic-bezier(0.65, 0, 0.35, 1) ${v.subjectDelay}, visibility 0s linear ${v.subjectVisDelay}` }}>
