@@ -3,3 +3,5 @@
 __pycache__/
 *.pt
 data/
+# root .gitignore กัน *.json ไว้ทั้งหมด
+!workflows/*.json

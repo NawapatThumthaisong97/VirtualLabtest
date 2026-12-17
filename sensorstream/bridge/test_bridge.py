@@ -1,10 +1,12 @@
 import csv
 import json
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 
-from bridge import append, parse
+from bridge import append, parse, trigger_loop
 
 TOPIC = "sensors/home-cam/bear"
 GOOD = {"ts": "2026-12-18T06:00:05+07:00", "bear": True, "conf": 0.82, "x": 312, "y": 188, "moved": False}
@@ -55,6 +57,23 @@ class Append(unittest.TestCase):
             f.write("2026-12-18T06:0")
         append(self.dir, row(conf=0.5))
         self.assertEqual(list(csv.DictReader(path.read_text().splitlines()))[-1]["conf"], "0.5")
+
+
+class Trigger(unittest.TestCase):
+    def test_keeps_going_after_failure_and_never_overlaps(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "runs"
+            stop = threading.Event()
+            command = ["sh", "-c", f"echo start >> {out}; sleep 0.3; echo end >> {out}; exit 1"]
+            thread = threading.Thread(target=trigger_loop, args=(command, 1, stop))
+            with self.assertLogs("bridge", "ERROR"):
+                thread.start()
+                time.sleep(2.6)
+                stop.set()
+                thread.join()
+            lines = out.read_text().split()
+        self.assertGreaterEqual(len(lines), 4)
+        self.assertEqual(lines, ["start", "end"] * (len(lines) // 2))
 
 
 if __name__ == "__main__":
