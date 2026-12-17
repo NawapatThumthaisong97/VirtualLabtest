@@ -22,7 +22,7 @@
 | S3 | Home: Activity Logging | ไม่มี | ตัดจากหน้านักศึกษา (backend ยังเก็บ log ตามเดิม) |
 | S4 | Home: Help Desk (วิธีแก้เบื้องต้น + อีเมลติดต่อ) | ไม่มี | **เก็บ** ย้ายไปอยู่ท้ายหน้า Student guide |
 | S5 | `/courses` การ์ดวิชา | Lab list: การ์ดวิชา + ป้าย "lab open now" | แทนที่ |
-| S6 | `/courses/:id` ตาราง lab + แท็บ Incomplete / Complete | Pick a lab: แถว lab + วันเวลา + Online / On-site | แทนที่ แต่สถานะความคืบหน้าจะหายไป ถ้ายังใช้ต้องเพิ่มในแถว |
+| S6 | `/courses/:id` ตาราง lab + แท็บ Incomplete / Complete | Pick a lab: แถว lab + วันเวลา + Online / On-site | แทนที่ ตัดสถานะความคืบหน้า เพราะไม่มีโค้ดไหนบันทึก `lab_progress` (มีแค่ข้อมูล seed) ทุก lab จึงขึ้น not started ตลอด |
 | S7 | `/courses/:id` ประกาศ + เอกสารของวิชา | ไม่มี | เอกสารของ lab ดู D1 ส่วนประกาศและเอกสารรวมของวิชา **ตัด** (D6) |
 | S8 | `/labs/:id` PDF + Start + Container port | Instruction + Start lab + Container ports + เวลาที่เหลือ | แทนที่ ใช้ตัวอ่าน PDF เดิมในกรอบใหม่ |
 
@@ -61,6 +61,7 @@
 | D4 | ราคามาจาก backend อาจารย์แก้เองไม่ได้ | เพิ่ม API ที่ส่ง `AWS_INSTANCE_TYPE` กับ `AWS_HOURLY_PRICE_USD` ให้อาจารย์อ่านได้ |
 | D5 | Start ได้ตลอด ไม่ล็อกตามเวลาคาบ | ไม่ต้องแก้ ระบบเดิมเป็นแบบนี้อยู่แล้ว |
 | D6 | ตัดประกาศและเอกสารรวมของวิชาออกจากหน้าเว็บ | เอาออกเฉพาะ UI ตารางและ API ใน backend ยังอยู่ ข้อมูลเดิมไม่หาย |
+| D7 | ลบหน้า Home เดิม ให้ Get start เป็นหน้าแรก (`/`) | อาจารย์ / admin เปิด `/` แล้วไป Courses management ก่อน พอมี Building Lab (PR 7) ค่อยเปลี่ยนเป็นหน้าแรกของอาจารย์ |
 
 **อายุเครื่อง:** lab หยุดตาม `lifespan_minutes` นับจากกด Start ไม่ใช่ตามเวลาจบคาบ ค่าเริ่มต้นในฟอร์มปัจจุบันคือ 60 นาที
 ซึ่งสั้นกว่าคาบ 2 ชั่วโมง ดีไซน์ใหม่จึงตั้งต้นที่ 120
@@ -98,7 +99,7 @@
 |---|---|---|---|
 | 1 | หน้าจำลอง + doc นี้ | ไม่มี | |
 | 2 | Header + sidebar ใหม่ ครอบหน้าเดิมของนักศึกษาและอาจารย์ | ไม่มี | A5 |
-| 3 | หน้านักศึกษา: Get start, เลือกวิชา, เลือก lab, Instruction, Start, Student guide + Help Desk | ต้องมีเวลาคาบของแต่ละ lab ให้นักศึกษา | S1–S8, D5, D6 |
+| 3 | หน้านักศึกษา: Get start, เลือกวิชา, เลือก lab, Instruction, Start, Student guide + Help Desk | `GET /labs` ส่ง `nextClass` (คาบปัจจุบัน / ถัดไป) | S1–S8, D5, D6, D7 |
 | 4 | Lab list + รายละเอียด lab: Publish, แก้, ลบ, Preview, ค่าใช้จ่าย | API ราคาเครื่อง | T3, T7, D4 |
 | 5 | Courses management: สร้าง/แก้วิชา, รายชื่อนักศึกษา, PDF ของ lab | ไม่มี | T1, T2 |
 | 6 | Schedule Lab: ปฏิทินรวมทุกวิชา + ส่งคำขอ 3 ขั้น | ไม่มี ใช้ API จองเดิม | T5, D3 |
