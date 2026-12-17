@@ -1,6 +1,6 @@
 /** ค่าที่ใช้เปิด lab — เติมให้หมดแล้ว อาจารย์แก้ในหัวข้อ Advanced เฉพาะตอนที่ไม่พอ */
 import { ENV_KEY_PATTERN, parsePorts } from '../instructor/LabImageForm';
-import type { CreateLabImagePayload } from '../../services/labImage';
+import type { CreateLabImagePayload, LabImage } from '../../services/labImage';
 
 export interface LabSettings {
   cpu: string;
@@ -50,5 +50,19 @@ export function toImageConfig(values: LabSettings): ImageConfig | string {
     entrypointScript: values.entrypoint.trim() || null,
     workdir: values.workdir.trim() || null,
     envVars: Object.keys(envVars).length ? envVars : null,
+  };
+}
+
+/** ค่าที่ image ตัวนี้ใช้อยู่ — แสดงตอนกลับมาทำต่อ และเป็นค่าตั้งต้นตอนอัปตัวใหม่แทน */
+export function settingsOf(image: LabImage): LabSettings {
+  return {
+    cpu: image.cpuRequirement.replace('+', ''),
+    memory: image.memoryRequirement.replace('+', ''),
+    disk: String(image.diskSize),
+    lifespan: String(image.lifespanMinutes),
+    ports: image.exposedPorts.join(', '),
+    workdir: image.workdir ?? '',
+    entrypoint: image.entrypointScript ?? '',
+    env: Object.entries(image.envVars ?? {}).map(([k, v]) => `${k}=${v}`).join('\n'),
   };
 }

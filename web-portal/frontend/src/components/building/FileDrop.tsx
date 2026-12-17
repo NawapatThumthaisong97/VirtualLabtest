@@ -1,22 +1,6 @@
-/** กล่องสองฝั่งของขั้นอัปโหลด: ซ้าย = ฟอร์ม, ขวา = ที่วางไฟล์ / หน้าต่างนักสืบ */
-import { useId, useState, type ReactNode } from 'react';
+/** ที่วางไฟล์ ใช้ทั้ง image และ PDF */
+import { useId, useState } from 'react';
 import { cn } from '../../lib/utils';
-
-export function Panel({ title, side, children }: { title: string; side: ReactNode; children: ReactNode }) {
-  return (
-    <div className="flex flex-col overflow-hidden rounded-md bg-[#D4D4D4] shadow-[0_1px_2px_rgba(0,0,0,0.08)] md:min-h-[400px] md:flex-row">
-      <div className="flex flex-none flex-col md:w-[290px]">
-        <h3 className="m-0 truncate bg-black px-3.5 py-3 text-center text-[17px] leading-6 font-bold text-white">{title}</h3>
-        <div className="flex flex-1 p-3.5">
-          <div className="flex flex-1 flex-col gap-3 rounded bg-white p-4">{side}</div>
-        </div>
-      </div>
-      <div className="flex min-w-0 flex-1 p-3.5 pt-0 md:pt-3.5">
-        <div className="flex min-w-0 flex-1 rounded bg-white p-4">{children}</div>
-      </div>
-    </div>
-  );
-}
 
 interface FileDropProps {
   accept: string;
@@ -29,7 +13,7 @@ interface FileDropProps {
   onFile: (file: File) => void;
 }
 
-export function FileDrop({ accept, what, hint, file, error, disabled, onFile }: FileDropProps) {
+export default function FileDrop({ accept, what, hint, file, error, disabled, onFile }: FileDropProps) {
   const [dragging, setDragging] = useState(false);
   const errorId = useId();
   return (
@@ -45,7 +29,7 @@ export function FileDrop({ accept, what, hint, file, error, disabled, onFile }: 
         if (!disabled && e.dataTransfer.files[0]) onFile(e.dataTransfer.files[0]);
       }}
       className={cn(
-        'relative flex min-h-[220px] min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-2.5 rounded-lg border-2 border-dashed p-6 text-center focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#0A6CC2]',
+        'relative m-4 flex min-h-[220px] min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-2.5 rounded-lg border-2 border-dashed p-4 transition-colors text-center focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#0A6CC2]',
         dragging ? 'border-[#111] bg-[#F4F4F5]' : error ? 'border-[#B42318]' : file ? 'border-[#15803D]' : 'border-[#A3A3A3]',
       )}
     >

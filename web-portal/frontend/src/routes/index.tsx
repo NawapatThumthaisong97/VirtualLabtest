@@ -16,7 +16,6 @@ import GuidePage from '../pages/student/Guide.tsx';
 import LoginPage from '../pages/Login.tsx';
 import SSOCallbackPage from '../pages/SSOCallback.tsx';
 import BuildingLabPage from '../pages/instructor/BuildingLab.tsx';
-import BuildLabPage from '../pages/instructor/BuildLab.tsx';
 import BuildingDocsPage from '../pages/instructor/BuildingDocs.tsx';
 import InstructorPage from '../pages/Instructor.tsx';
 import InstructorCoursePage from '../pages/InstructorCourse.tsx';
@@ -100,12 +99,9 @@ export const router = createBrowserRouter([
             element: <RootLayout />,
             children: [
               {
-                path: '/instructor/build',
+                // route เดียว: ได้ labId ตอนเริ่มอัปแล้วหน้าไม่ถูกสร้างใหม่ animation จึงไม่ขาด
+                path: '/instructor/build/:labId?',
                 element: <BuildingLabPage />,
-              },
-              {
-                path: '/instructor/build/:labId',
-                element: <BuildLabPage />,
               },
               {
                 path: '/instructor/docs',

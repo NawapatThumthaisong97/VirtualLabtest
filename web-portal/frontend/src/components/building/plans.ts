@@ -5,6 +5,7 @@ import software from '../../assets/student/course-software-engineering.jpg';
 
 export interface LabPlan {
   name: string;
+  detail: string;
   image: string;
   plan: string;
 }
@@ -12,6 +13,7 @@ export interface LabPlan {
 export const LAB_PLANS: LabPlan[] = [
   {
     name: 'Software Engineer',
+    detail: 'Web, backend and team projects',
     image: software,
     plan: `Lab Plan: Software Engineering Fundamentals
 
@@ -23,6 +25,7 @@ export const LAB_PLANS: LabPlan[] = [
   },
   {
     name: 'Database',
+    detail: 'SQL, schema design and queries',
     image: database,
     plan: `Lab Plan: Database Systems
 
@@ -34,6 +37,7 @@ export const LAB_PLANS: LabPlan[] = [
   },
   {
     name: 'Programming',
+    detail: 'Python, data and scripting',
     image: programming,
     plan: `Lab Plan: Intro to Data Science with Python
 

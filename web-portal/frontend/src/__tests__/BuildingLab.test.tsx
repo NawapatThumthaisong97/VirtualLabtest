@@ -4,7 +4,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 import BuildingLabPage from '../pages/instructor/BuildingLab';
-import BuildLabPage from '../pages/instructor/BuildLab';
 import { LAB_DEFAULTS, toImageConfig } from '../components/building/settings';
 import { clock, scanPhase } from '../components/building/scanView';
 import { coursesService, type Courses } from '../services/courses';
@@ -30,8 +29,7 @@ function open(path: string) {
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route path="/instructor/build" element={<BuildingLabPage />} />
-          <Route path="/instructor/build/:labId" element={<BuildLabPage />} />
+          <Route path="/instructor/build/:labId?" element={<BuildingLabPage />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -41,6 +39,7 @@ const button = (name: string) => screen.getByRole('button', { name }) as HTMLBut
 
 beforeEach(() => {
   resetUploads();
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   vi.spyOn(coursesService, 'getAll').mockResolvedValue([COURSE]);
   vi.spyOn(labService, 'getByCourse').mockResolvedValue([]);
   vi.spyOn(labService, 'getDetail').mockResolvedValue(LAB);
@@ -85,7 +84,8 @@ describe('start a lab', () => {
     open('/instructor/build');
     fireEvent.click(button('Let’s start!'));
     fireEvent.click(button('Database'));
-    fireEvent.click(button('Next step'));
+    // ปุ่มขึ้นหลังการ์ดเริ่มขยาย
+    fireEvent.click(await screen.findByRole('button', { name: 'Next Step' }));
     await screen.findByRole('option', { name: 'SE301 Software Engineer' });
     fireEvent.change(screen.getByLabelText('Course'), { target: { value: 'c1' } });
     fireEvent.change(screen.getByLabelText('Lab name'), { target: { value: 'SQL basics' } });
@@ -124,6 +124,21 @@ describe('start a lab', () => {
     expect(create).toHaveBeenCalledTimes(1);
   });
 
+  it('stays the same page when the upload gives it a lab, so the animation is not cut', async () => {
+    vi.spyOn(labService, 'create').mockResolvedValue({ ...LAB } as unknown as Lab);
+    vi.spyOn(labService, 'update').mockResolvedValue({} as Lab);
+    vi.spyOn(labImageService, 'createUpload').mockResolvedValue(link);
+    vi.spyOn(labImageService, 'uploadArchive').mockReturnValue(new Promise(() => {}));
+    vi.spyOn(labImageService, 'listByCourse').mockResolvedValue([image({ scanStatus: 'not_started' })]);
+    await toUpload();
+    const card = screen.getByLabelText('Choose your image file').closest('form');
+    fireEvent.change(screen.getByLabelText('Choose your image file'), { target: { files: [tar()] } });
+    fireEvent.click(button('Upload image'));
+    await screen.findByText('UPLOADING 0%');
+    await waitFor(() => expect(button('← Back to Building Lab')).toBeTruthy());
+    expect(screen.getByLabelText('Choose your image file').closest('form')).toBe(card);
+  });
+
   it('only takes .tar files', async () => {
     await toUpload();
     fireEvent.change(screen.getByLabelText('Choose your image file'), { target: { files: [new File(['x'], 'Dockerfile')] } });
@@ -149,7 +164,7 @@ describe('continue a lab', () => {
   it('cannot go on until the scan passes, even from a direct link', async () => {
     show({ scanStatus: 'running', scanStartedAt: new Date().toISOString() }, '/instructor/build/l1?step=done');
     expect(await screen.findByText(/^SCANNING 00:0/)).toBeTruthy();
-    expect(button('Next step').disabled).toBe(true);
+    expect(button('Next Step').disabled).toBe(true);
   });
 
   it('system error: scan the same file again', async () => {
@@ -164,7 +179,7 @@ describe('continue a lab', () => {
     show({ scanStatus: 'failed', scanSummary: { reasons: ['3 CRITICAL'] } });
     expect(await screen.findByText('3 CRITICAL')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Scan again' })).toBeNull();
-    fireEvent.click(button('Upload a new image'));
+    fireEvent.click(button('Upload again'));
     expect(screen.getByLabelText('Choose your image file')).toBeTruthy();
     expect(screen.queryByLabelText('Lab name')).toBeNull();
   });
@@ -180,23 +195,27 @@ describe('continue a lab', () => {
   it('passed → example test step → skip the sheet → done as a draft', async () => {
     show({ status: 'approved', scanStatus: 'passed' });
     await screen.findByText('SCAN PASSED');
-    fireEvent.click(button('Next step'));
+    fireEvent.click(button('Next Step'));
     expect(screen.getAllByText('xxx.xxx.xxx.xxx:5555')).toHaveLength(3);
     expect(screen.getByText(/nothing has been tested/)).toBeTruthy();
-    fireEvent.click(button('Next step'));
+    fireEvent.click(button('Finish Testing'));
+    expect(button('Finish').disabled).toBe(true);
     fireEvent.click(button('Skip for now'));
-    expect(screen.getByText('Lab is created!')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Lab is created!' })).toBeTruthy();
     expect(screen.getByText(/no lab sheet yet/)).toBeTruthy();
   });
 
   it('uploads the PDF, then finishes', async () => {
-    const send = vi.spyOn(labService, 'uploadDoc').mockResolvedValue({} as Lab);
+    const send = vi.spyOn(labService, 'uploadDoc').mockImplementation(() => {
+      vi.spyOn(labService, 'getDetail').mockResolvedValue({ ...LAB, docUrl: '/doc.pdf' });
+      return Promise.resolve({} as Lab);
+    });
     show({ status: 'approved', scanStatus: 'passed' }, '/instructor/build/l1?step=sheet');
     fireEvent.change(await screen.findByLabelText('Choose your PDF file'), { target: { files: [new File(['x'], 'sheet.pdf')] } });
     fireEvent.click(button('Upload PDF'));
     expect(await screen.findByText('UPLOAD FINISHED')).toBeTruthy();
     expect(send.mock.calls[0][0]).toBe('l1');
     fireEvent.click(button('Finish'));
-    expect(screen.getByText('Lab is created!')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Lab is created!' })).toBeTruthy();
   });
 });

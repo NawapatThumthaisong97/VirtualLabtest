@@ -31,7 +31,7 @@ export default function AdvancedSettings({ values, disabled, onChange }: { value
         <span className="font-semibold">Advanced</span>
         <span className="min-w-0 flex-1 text-sm text-[#555]">
           {values.cpu} CPU, {values.memory} GB memory, {values.disk} GB disk, stops after {values.lifespan} min
-          {changed ? ' (edited)' : ' (defaults)'}
+          {!disabled && (changed ? ' (edited)' : ' (defaults)')}
         </span>
         <Chevron className={cn('transition-transform', open && 'rotate-90')} />
       </button>

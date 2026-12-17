@@ -86,7 +86,7 @@ export default function DetectiveWindow({ mode, progress = 0, title, text }: Pro
           ))}
         </span>
       </div>
-      <div aria-hidden="true" className="relative min-h-[180px] flex-1 overflow-hidden">
+      <div aria-hidden="true" className="relative min-h-[170px] flex-1 overflow-hidden">
         <div className={cn('absolute right-6 bottom-4', arrived && styles.bump)}>
           <div className={styles.server} />
         </div>
