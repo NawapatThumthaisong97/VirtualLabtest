@@ -104,9 +104,23 @@ describe('pages', () => {
 
   it('labs: only a passed scan gets the Trivy badge', async () => {
     open('/instructor/courses/c1?tab=labs');
-    expect(await screen.findAllByText('Trivy passed')).toHaveLength(1);
+    // lab 1 แถว + image 1 แถว
+    expect(await screen.findAllByText('Trivy passed')).toHaveLength(2);
     expect(screen.getByText('No image')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Build a new lab for this course' }).getAttribute('href')).toBe('/instructor/build?course=c1');
+  });
+
+  it('images: an unused one can be deleted, a used one warns which lab loses it', async () => {
+    vi.mocked(labImageService.listByCourse).mockResolvedValue([image, { ...image, id: 'i2', tag: 'old', scanStatus: 'failed', status: 'pending', sizeMb: 2048 } as LabImage]);
+    const remove = vi.spyOn(labImageService, 'remove').mockResolvedValue({ detachedLabs: 0 });
+    open('/instructor/courses/c1?tab=labs');
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete vlab/se:v1' }));
+    expect(screen.getByText(/These labs will have no image and can't start: SQL\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByText('2.0 GB · Not used by any lab')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete vlab/se:old' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete image' }));
+    await waitFor(() => expect(remove).toHaveBeenCalledWith('i2'));
   });
 
   it('sessions: upcoming first, then past; only online costs money', async () => {
