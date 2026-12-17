@@ -1,12 +1,15 @@
 // Generated from design-reference/BuildingLabPage.dc.html by dc2react.py — edit freely.
 import React from 'react';
+import AdvancedSettings, { LAB_DEFAULTS } from '../components/AdvancedSettings.jsx';
 import LabSheetStep from '../components/LabSheetStep.jsx';
 import '../styles/BuildingLabPage.css';
+
+const PORT_NAMES = { 5050: 'pgAdmin', 5173: 'Client Server', 8080: 'VS Code Server', 8443: 'IDE Server Tools', 8888: 'JupyterLab' };
 
 class BuildingLabPage extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { started: false, picked: -1, expanded: false, bigOn: false, bigIdx: 0, uploading: false, upState: 0, prog: 0, fileName: '', dragging: false, testing: false, portsOpen: true, documenting: false, sheet: 'idle', sheetKey: 0, associating: false, course: -1, done: false };
+    this.state = { started: false, picked: -1, expanded: false, bigOn: false, bigIdx: 0, uploading: false, upState: 0, prog: 0, fileName: '', dragging: false, testing: false, portsOpen: true, settings: LAB_DEFAULTS[0], documenting: false, sheet: 'idle', sheetKey: 0, associating: false, course: -1, done: false };
     this.subjects = [
       { name: 'Software Engineer', detail: 'Web, backend and team projects', plan: 'Lab Plan: Software Engineering Fundamentals\n\n1. Base OS: Ubuntu 22.04 LTS\n2. Language & runtime: Node.js 20 LTS and Java 17 (OpenJDK)\n3. Required tools: git, Docker CLI, Maven, VS Code Server\n4. Resources per student: 2 vCPU, 4 GB RAM, 20 GB disk\n5. Access & network: VS Code Server on port 8080, outbound internet allowed for package registries only' },
       { name: 'Database', detail: 'SQL, schema design and queries', plan: 'Lab Plan: Database Systems\n\n1. Base OS: Ubuntu 22.04 LTS\n2. Database engines: PostgreSQL 16 and MySQL 8.0\n3. Required tools: psql, mysql client, pgAdmin 4\n4. Resources per student: 2 vCPU, 4 GB RAM, 20 GB disk\n5. Access & network: pgAdmin on port 5050, database ports reachable only from the student\u2019s own lab' },
@@ -54,7 +57,7 @@ class BuildingLabPage extends React.Component {
   pick(i) {
     this.toTop();
     clearTimeout(this.t);
-    this.setState({ picked: i, bigIdx: i, bigOn: true, expanded: false });
+    this.setState({ picked: i, bigIdx: i, bigOn: true, expanded: false, settings: LAB_DEFAULTS[i] });
     this.t = setTimeout(() => this.setState({ expanded: true }), 40);
   }
   goBack() {
@@ -194,11 +197,13 @@ class BuildingLabPage extends React.Component {
       portsRows: this.state.portsOpen ? '1fr' : '0fr',
       chevron: this.state.portsOpen ? 'rotate(0deg)' : 'rotate(-90deg)',
       togglePorts: () => this.setState({ portsOpen: !this.state.portsOpen }),
-      ports: [
-        { name: 'Client Server', addr: 'http://10.10.7.2:3000' },
-        { name: 'Backend Server', addr: 'http://10.10.7.2:8080' },
-        { name: 'IDE Server Tools', addr: 'http://10.10.7.2:8443/ide' }
-      ],
+      ports: this.state.settings.ports.split(',').map((x) => x.trim()).filter(Boolean)
+        .map((port) => ({ name: PORT_NAMES[port] || 'Port ' + port, addr: 'http://10.10.7.2:' + port })),
+      showAdvanced: up && !tested,
+      settings: this.state.settings,
+      settingDefaults: LAB_DEFAULTS[b],
+      settingsLocked: us !== 0,
+      onSettings: (settings) => this.setState({ settings }),
       nextLabel: as ? 'Finish' : te ? 'Finish Testing' : 'Next Step',
       nextDisabled: (up && !tested && us !== 3) || sheetWait || (as && c < 0) ? 'true' : 'false',
       nextDim: (up && !tested && us !== 3) || sheetWait || (as && c < 0) ? 0.4 : 1,
@@ -236,7 +241,7 @@ class BuildingLabPage extends React.Component {
       cardsOpacity: has ? 0 : 1,
       cardsPointer: has ? 'none' : 'inherit',
       cardsTransition: has ? 'opacity 200ms ease 0ms' : 'opacity 320ms ease 380ms',
-      areaHeight: as ? '270px' : dc ? '400px' : te ? '370px' : ex ? '400px' : '268px',
+      areaHeight: as ? '270px' : dc ? '400px' : te ? Math.max(200, 104 + this.state.settings.ports.split(',').length * 84) + 'px' : ex ? '400px' : '268px',
       showBig: this.state.bigOn,
       bigLeft: ex ? '0px' : edge(b),
       bigRight: ex ? '0px' : edge(2 - b),
@@ -673,6 +678,9 @@ class BuildingLabPage extends React.Component {
                     </>
                   ) : null}
                 </div>
+                {v.showAdvanced ? (
+                  <AdvancedSettings subject={v.bigName} values={v.settings} defaults={v.settingDefaults} locked={v.settingsLocked} onChange={v.onSettings} />
+                ) : null}
                 <div style={{ width: "100%", maxWidth: "880px", display: "flex", justifyContent: "flex-end", gap: "12px", opacity: `${v.planOpacity}`, pointerEvents: `${v.nextPointer}`, visibility: `${v.nextVis}`, transition: `opacity 400ms ease ${v.planDelay}, visibility 0s linear ${v.nextVisDelay}` }}>
                   {v.showSkip ? (
                     <button type="button" className="vl-copy" onClick={v.skip} style={{ minHeight: "44px", padding: "0 24px", border: "1px solid #C8C8C8", borderRadius: "6px", background: "#FFFFFF", color: "#111", cursor: "pointer", font: "inherit", fontSize: "17px", fontWeight: "600" }}>
