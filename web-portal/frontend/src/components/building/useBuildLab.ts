@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { labService } from '../../services/lab';
 import { labImageService, type LabImage } from '../../services/labImage';
-import { useUploadStore } from '../../services/labImageUploads';
+import { setWatchedUpload, useUploadStore } from '../../services/labImageUploads';
 import { scanPhase, type ScanPhase } from './scanView';
 
 const POLL_MS = 5_000;
@@ -33,6 +33,12 @@ export function useBuildLab(labId: string | undefined, startedImageId: string | 
   });
   const image = images.data?.find((i) => i.id === imageId);
   const upload = useUploadStore((s) => s.uploads.find((u) => u.id === imageId));
+
+  // หน้านี้แสดงการอัปเองแล้ว ไม่ให้ถาดมุมจอเด้งซ้ำ ออกจากหน้าไปกลางทางถาดจึงกลับมา
+  useEffect(() => {
+    setWatchedUpload(imageId ?? null);
+    return () => setWatchedUpload(null);
+  }, [imageId]);
 
   const reload = async () => {
     await queryClient.invalidateQueries({ queryKey: ['build-lab', labId] });

@@ -6,7 +6,7 @@ import { useRef, useState } from 'react';
 import type { Courses } from '../../services/courses';
 import { labService } from '../../services/lab';
 import { apiErrorMessage, labImageService, type CreateLabImagePayload } from '../../services/labImage';
-import { startUpload } from '../../services/labImageUploads';
+import { setWatchedUpload, startUpload } from '../../services/labImageUploads';
 import { repositoryFor, tagNow } from '../../utils/labImageName';
 import { toImageConfig, type LabSettings } from './settings';
 
@@ -56,6 +56,7 @@ export function useLabUpload(onStarted: (labId: string, imageId: string) => void
       };
       const link = await labImageService.createUpload(payload);
       await labService.update(target.id, { imageId: link.imageId, ...(lab || target.title === name ? {} : { title: name }) });
+      setWatchedUpload(link.imageId);
       void startUpload(link, file, payload);
       created.current = undefined;
       onStarted(target.id, link.imageId);
