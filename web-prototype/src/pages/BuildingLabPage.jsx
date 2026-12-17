@@ -7,7 +7,8 @@ import LabSheetStep from '../components/LabSheetStep.jsx';
 import ScanNotice from '../components/ScanNotice.jsx';
 import '../styles/BuildingLabPage.css';
 
-const PORT_NAMES = { 5050: 'pgAdmin', 5173: 'Client Server', 8080: 'VS Code Server', 8443: 'IDE Server Tools', 8888: 'JupyterLab' };
+// mock: กล่อง port ในขั้นทดสอบ ของจริงรอ smoke test
+const TEST_PORTS = [1, 2, 3].map((n) => ({ name: 'Port ' + n, addr: 'xxx.xxx.xxx.xxx:5555' }));
 
 // หน้าต่างนักสืบในแต่ละช่วง — เวลาจำลอง ของจริงมาจาก scan_status ของ backend
 const clock = (s) => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
@@ -215,8 +216,7 @@ class BuildingLabPage extends React.Component {
       portsRows: this.state.portsOpen ? '1fr' : '0fr',
       chevron: this.state.portsOpen ? 'rotate(0deg)' : 'rotate(-90deg)',
       togglePorts: () => this.setState({ portsOpen: !this.state.portsOpen }),
-      ports: this.state.settings.ports.split(',').map((x) => x.trim()).filter(Boolean)
-        .map((port) => ({ name: PORT_NAMES[port] || 'Port ' + port, addr: 'http://10.10.7.2:' + port })),
+      ports: TEST_PORTS,
       showAdvanced: up && !tested,
       settings: this.state.settings,
       settingDefaults: LAB_DEFAULTS[b],
@@ -258,7 +258,7 @@ class BuildingLabPage extends React.Component {
       cardsOpacity: has ? 0 : 1,
       cardsPointer: has ? 'none' : 'inherit',
       cardsTransition: has ? 'opacity 200ms ease 0ms' : 'opacity 320ms ease 380ms',
-      areaHeight: as ? '270px' : dc ? '400px' : te ? Math.max(200, 104 + this.state.settings.ports.split(',').length * 84) + 'px' : ex ? '400px' : '268px',
+      areaHeight: as ? '270px' : dc ? '400px' : te ? 104 + TEST_PORTS.length * 84 + 'px' : ex ? '400px' : '268px',
       showBig: this.state.bigOn,
       bigLeft: ex ? '0px' : edge(b),
       bigRight: ex ? '0px' : edge(2 - b),
@@ -536,9 +536,9 @@ class BuildingLabPage extends React.Component {
                                   <span style={{ flex: "1", minWidth: "0", fontSize: "18px", fontWeight: "500", color: "#111" }}>
                                     {pt.name}
                                   </span>
-                                  <a href="#" style={{ flex: "none", fontSize: "15px", fontFamily: "ui-monospace, Menlo, monospace", color: "#1F4E8C", textDecoration: "underline" }}>
+                                  <span style={{ flex: "none", fontSize: "15px", fontFamily: "ui-monospace, Menlo, monospace", color: "#1F4E8C" }}>
                                     {pt.addr}
-                                  </a>
+                                  </span>
                                 </div>
                               </React.Fragment>
                             ))}
