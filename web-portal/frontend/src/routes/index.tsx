@@ -15,6 +15,7 @@ import LabPage from '../pages/student/Lab.tsx';
 import GuidePage from '../pages/student/Guide.tsx';
 import LoginPage from '../pages/Login.tsx';
 import SSOCallbackPage from '../pages/SSOCallback.tsx';
+import SchedulePage from '../pages/instructor/Schedule.tsx';
 import LabListPage from '../pages/instructor/LabList.tsx';
 import BuildingLabPage from '../pages/instructor/BuildingLab.tsx';
 import BuildingDocsPage from '../pages/instructor/BuildingDocs.tsx';
@@ -108,6 +109,10 @@ export const router = createBrowserRouter([
                 // route เดียว รายการกับรายละเอียดจึงเลื่อนสลับกันได้
                 path: '/instructor/labs/:labId?',
                 element: <LabListPage />,
+              },
+              {
+                path: '/instructor/schedule',
+                element: <SchedulePage />,
               },
               {
                 path: '/instructor/docs',

@@ -253,7 +253,7 @@ export default function LabDetail({ lab, group }: { lab: Lab; group: CourseLabs 
           </OverviewCard>
           <OverviewCard
             title="Schedules"
-            to={`/instructor/courses/${course.id}/schedule`}
+            to={`/instructor/schedule?lab=${lab.id}`}
             link="Set lab schedules"
             icon={
               <>
