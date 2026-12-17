@@ -112,6 +112,7 @@ class StudentPage extends React.Component {
         note: open ? 'Open now until ' + this.hh(cur.sh + 2) : 'Opens ' + when(cur), noteFg: open ? '#1E6B34' : '#555555',
         about: 'This lab provides a hands-on environment for you to learn and practice ' + (this.topics[cur.name] || 'the skills in this course') + '. Follow the steps below to complete the activities and generate the required results.',
         file: cur.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-lab-sheet.pdf',
+        hasSheet: cur.name !== 'Team Project Sandbox', // ตัวอย่าง lab ที่อาจารย์ข้ามขั้นอัปโหลด PDF
         tool1: cur.tools[0],
         ports: (this.portMap[cur.name] || []).map(([name, port]) => ({ name, addr: 'http://10.10.7.24:' + port })),
         runsOn: cur.online ? 'Cloud machine' : cur.room + ' PC',
@@ -405,6 +406,7 @@ class StudentPage extends React.Component {
                         Start lab
                       </button>
                     </div>
+                    {v.lab.hasSheet ? (
                     <div style={{ border: "1px solid #CFCFCF", borderRadius: "8px", overflow: "hidden", display: "flex", flexDirection: "column" }}>
                       <div style={{ background: "#3A3A3A", color: "#FFFFFF", display: "flex", alignItems: "center", gap: "12px", padding: "8px 12px", flexWrap: "wrap" }}>
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -515,6 +517,17 @@ class StudentPage extends React.Component {
                         </article>
                       </div>
                     </div>
+                    ) : (
+                      <div style={{ border: "1px dashed #BDBDBD", borderRadius: "8px", padding: "48px 24px", display: "flex", flexDirection: "column", alignItems: "center", gap: "8px", textAlign: "center" }}>
+                        <img src="/images/icon-scroll.jpg" alt="" style={{ width: "72px", height: "72px", objectFit: "contain" }} />
+                        <span style={{ fontSize: "17px", fontWeight: "600" }}>
+                          No lab sheet yet
+                        </span>
+                        <span style={{ fontSize: "15px", color: "#555" }}>
+                          Your lecturer has not uploaded one for this lab. You can still start the lab.
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </>
               ) : null}

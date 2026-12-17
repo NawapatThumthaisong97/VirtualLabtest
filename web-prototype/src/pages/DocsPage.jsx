@@ -128,7 +128,7 @@ class DocsPage extends React.Component {
                   <a href="#" onClick={v.goBuild} className="vl-doclink">
                     Building Lab
                   </a>
-                  , pick a subject and follow the four steps.
+                  , pick a subject and follow the five steps.
                 </p>
                 <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                   <div style={{ display: "flex", gap: "16px", alignItems: "center" }}>
@@ -172,6 +172,17 @@ class DocsPage extends React.Component {
                       </span>
                       <span style={{ fontSize: "15px", lineHeight: "1.5", color: "#333" }}>
                         Open the container ports and try the lab yourself, as a student would.
+                      </span>
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", gap: "16px", alignItems: "center" }}>
+                    <img src="/images/icon-scroll.jpg" alt="" style={{ width: "56px", height: "56px", objectFit: "contain", flex: "none" }} />
+                    <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+                      <span style={{ fontSize: "16px", fontWeight: "600" }}>
+                        Add a lab sheet (optional)
+                      </span>
+                      <span style={{ fontSize: "15px", lineHeight: "1.5", color: "#333" }}>
+                        Upload the PDF students follow. Skip it if the sheet is not ready.
                       </span>
                     </div>
                   </div>

@@ -1,11 +1,12 @@
 // Generated from design-reference/BuildingLabPage.dc.html by dc2react.py — edit freely.
 import React from 'react';
+import LabSheetStep from '../components/LabSheetStep.jsx';
 import '../styles/BuildingLabPage.css';
 
 class BuildingLabPage extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { started: false, picked: -1, expanded: false, bigOn: false, bigIdx: 0, uploading: false, upState: 0, prog: 0, fileName: '', dragging: false, testing: false, portsOpen: true, associating: false, course: -1, done: false };
+    this.state = { started: false, picked: -1, expanded: false, bigOn: false, bigIdx: 0, uploading: false, upState: 0, prog: 0, fileName: '', dragging: false, testing: false, portsOpen: true, documenting: false, sheet: 'idle', sheetKey: 0, associating: false, course: -1, done: false };
     this.subjects = [
       { name: 'Software Engineer', detail: 'Web, backend and team projects', plan: 'Lab Plan: Software Engineering Fundamentals\n\n1. Base OS: Ubuntu 22.04 LTS\n2. Language & runtime: Node.js 20 LTS and Java 17 (OpenJDK)\n3. Required tools: git, Docker CLI, Maven, VS Code Server\n4. Resources per student: 2 vCPU, 4 GB RAM, 20 GB disk\n5. Access & network: VS Code Server on port 8080, outbound internet allowed for package registries only' },
       { name: 'Database', detail: 'SQL, schema design and queries', plan: 'Lab Plan: Database Systems\n\n1. Base OS: Ubuntu 22.04 LTS\n2. Database engines: PostgreSQL 16 and MySQL 8.0\n3. Required tools: psql, mysql client, pgAdmin 4\n4. Resources per student: 2 vCPU, 4 GB RAM, 20 GB disk\n5. Access & network: pgAdmin on port 5050, database ports reachable only from the student\u2019s own lab' },
@@ -16,9 +17,16 @@ class BuildingLabPage extends React.Component {
   next() {
     if (!this.state.uploading) { this.setState({ uploading: true, upState: 0, prog: 0 }); this.toTop(); return; }
     if (this.state.upState === 3 && !this.state.testing) { this.setState({ testing: true, portsOpen: true }); this.toTop(); return; }
-    if (this.state.testing && !this.state.associating) { this.setState({ associating: true, course: -1 }); this.toTop(); return; }
+    if (this.state.testing && !this.state.documenting) { this.setState({ documenting: true }); this.toTop(); return; }
+    if (this.state.documenting && !this.state.associating) {
+      if (this.state.sheet !== 'done') return;
+      this.associate();
+      return;
+    }
     if (this.state.associating && this.state.course >= 0) { this.setState({ done: true }); this.toTop(); }
   }
+  // ไปขั้นผูกวิชา — มาจาก Next หลังอัปโหลด PDF เสร็จ หรือกด Skip
+  associate() { this.setState({ associating: true, course: -1 }); this.toTop(); }
   upload() {
     if (this.state.upState !== 0) return;
     this.setState({ upState: 1, prog: 0 });
@@ -38,7 +46,7 @@ class BuildingLabPage extends React.Component {
     clearInterval(this.u);
     this.setState({ done: false, started: false });
     this.toTop();
-    this.t = setTimeout(() => this.setState({ picked: -1, expanded: false, bigOn: false, uploading: false, upState: 0, prog: 0, fileName: '', testing: false, associating: false, course: -1 }), 700);
+    this.t = setTimeout(() => this.setState({ picked: -1, expanded: false, bigOn: false, uploading: false, upState: 0, prog: 0, fileName: '', testing: false, documenting: false, sheet: 'idle', sheetKey: this.state.sheetKey + 1, associating: false, course: -1 }), 700);
   }
   toTop() {
     try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
@@ -54,6 +62,10 @@ class BuildingLabPage extends React.Component {
     clearInterval(this.u);
     if (this.state.associating) {
       this.setState({ associating: false, course: -1 });
+      return;
+    }
+    if (this.state.documenting) {
+      this.setState({ documenting: false });
       return;
     }
     if (this.state.testing) {
@@ -86,7 +98,10 @@ class BuildingLabPage extends React.Component {
     const up = this.state.uploading;
     const us = this.state.upState;
     const as = this.state.associating;
-    const te = this.state.testing && !as;
+    const dc = this.state.documenting && !as;
+    const te = this.state.testing && !this.state.documenting;
+    const tested = this.state.testing; // ตั้งแต่ขั้นทดสอบเป็นต้นไป
+    const sheetWait = dc && this.state.sheet !== 'done';
     const c = this.state.course;
     const ring = (k) => c === k ? '0 0 0 3px #FFFFFF, 0 0 0 6px #111111' : '0 1px 2px rgba(0,0,0,0.08)';
     const s = this.subjects[b];
@@ -126,7 +141,7 @@ class BuildingLabPage extends React.Component {
       doneDelay: dn ? '300ms' : '0ms',
       close: () => this.closeDone(),
       subjectDelay: on ? '280ms' : '0ms',
-      backLabel: as ? '\u2190 Back to testing' : te ? '\u2190 Back to upload' : up ? '\u2190 Back to lab plan' : has ? '\u2190 Back to subject types' : '\u2190 Back to Building Lab',
+      backLabel: as ? '\u2190 Back to lab sheet' : dc ? '\u2190 Back to testing' : te ? '\u2190 Back to upload' : up ? '\u2190 Back to lab plan' : has ? '\u2190 Back to subject types' : '\u2190 Back to Building Lab',
       pickHeadOpacity: has ? 0 : 1,
       pickHeadShift: has ? 'translateY(-16px)' : 'translateY(0)',
       pickHeadHidden: has ? 'true' : 'false',
@@ -135,16 +150,27 @@ class BuildingLabPage extends React.Component {
       planHeadShift: has && !up ? 'translateY(0)' : up ? 'translateY(-16px)' : 'translateY(16px)',
       planHeadHidden: has && !up ? 'false' : 'true',
       planHeadDelay: has && !up ? '250ms' : '0ms',
-      upHeadOpacity: up && !te && !as ? 1 : 0,
-      upHeadShift: up && !te && !as ? 'translateY(0)' : te || as ? 'translateY(-16px)' : 'translateY(16px)',
-      upHeadHidden: up && !te && !as ? 'false' : 'true',
-      upHeadDelay: up && !te ? '250ms' : '0ms',
+      upHeadOpacity: up && !tested ? 1 : 0,
+      upHeadShift: up && !tested ? 'translateY(0)' : tested ? 'translateY(-16px)' : 'translateY(16px)',
+      upHeadHidden: up && !tested ? 'false' : 'true',
+      upHeadDelay: up && !tested ? '250ms' : '0ms',
       testHeadOpacity: te ? 1 : 0,
-      testHeadShift: te ? 'translateY(0)' : as ? 'translateY(-16px)' : 'translateY(16px)',
+      testHeadShift: te ? 'translateY(0)' : dc || as ? 'translateY(-16px)' : 'translateY(16px)',
       testHeadHidden: te ? 'false' : 'true',
       testHeadDelay: te ? '250ms' : '0ms',
-      bigOpacity: te || as ? 0 : 1,
-      bigPointer: te || as ? 'none' : 'inherit',
+      bigOpacity: tested ? 0 : 1,
+      bigPointer: tested ? 'none' : 'inherit',
+      dcActive: dc,
+      dcHeadOpacity: dc ? 1 : 0,
+      dcHeadShift: dc ? 'translateY(0)' : as ? 'translateY(-16px)' : 'translateY(16px)',
+      dcHeadHidden: dc ? 'false' : 'true',
+      dcHeadDelay: dc ? '250ms' : '0ms',
+      sheet: this.state.sheet,
+      sheetKey: this.state.sheetKey,
+      onSheet: (sheet) => this.setState({ sheet }),
+      showSkip: dc && this.state.sheet === 'idle',
+      skip: () => this.associate(),
+      doneNote: this.state.sheet === 'done' ? '' : 'It has no lab sheet yet. You can add one later in Courses management.',
       asHeadOpacity: as ? 1 : 0,
       asHeadShift: as ? 'translateY(0)' : 'translateY(16px)',
       asHeadHidden: as ? 'false' : 'true',
@@ -174,9 +200,9 @@ class BuildingLabPage extends React.Component {
         { name: 'IDE Server Tools', addr: 'http://10.10.7.2:8443/ide' }
       ],
       nextLabel: as ? 'Finish' : te ? 'Finish Testing' : 'Next Step',
-      nextDisabled: (up && !te && !as && us !== 3) || (as && c < 0) ? 'true' : 'false',
-      nextDim: (up && !te && !as && us !== 3) || (as && c < 0) ? 0.4 : 1,
-      nextCursor: (up && !te && !as && us !== 3) || (as && c < 0) ? 'not-allowed' : 'pointer',
+      nextDisabled: (up && !tested && us !== 3) || sheetWait || (as && c < 0) ? 'true' : 'false',
+      nextDim: (up && !tested && us !== 3) || sheetWait || (as && c < 0) ? 0.4 : 1,
+      nextCursor: (up && !tested && us !== 3) || sheetWait || (as && c < 0) ? 'not-allowed' : 'pointer',
       leftBg: up ? '#D4D4D4' : '#252D3A',
       iconLayerOp: up ? 0 : 1,
       iconLayerDelay: up ? '0ms' : '250ms',
@@ -210,7 +236,7 @@ class BuildingLabPage extends React.Component {
       cardsOpacity: has ? 0 : 1,
       cardsPointer: has ? 'none' : 'inherit',
       cardsTransition: has ? 'opacity 200ms ease 0ms' : 'opacity 320ms ease 380ms',
-      areaHeight: as ? '270px' : te ? '370px' : ex ? '400px' : '268px',
+      areaHeight: as ? '270px' : dc ? '400px' : te ? '370px' : ex ? '400px' : '268px',
       showBig: this.state.bigOn,
       bigLeft: ex ? '0px' : edge(b),
       bigRight: ex ? '0px' : edge(2 - b),
@@ -328,7 +354,7 @@ class BuildingLabPage extends React.Component {
                   Lab is created!
                 </h2>
                 <p style={{ margin: "0", maxWidth: "460px", fontSize: "17px", lineHeight: "1.55", color: "#333" }}>
-                  Your lab is now in our system. It will take a moment to come online.
+                  Your lab is now in our system. It will take a moment to come online. {v.doneNote}
                 </p>
                 <button type="button" onClick={v.close} style={{ marginTop: "10px", minHeight: "44px", padding: "0 28px", border: "0", borderRadius: "6px", background: "#000000", color: "#FFFFFF", cursor: "pointer", font: "inherit", fontSize: "17px", fontWeight: "600" }}>
                   Back to Building Lab
@@ -385,6 +411,16 @@ class BuildingLabPage extends React.Component {
                       Test your environment
                     </span>
                   </div>
+                  <svg width="48" height="20" viewBox="0 0 48 20" fill="none" stroke="#111111" strokeWidth="2.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: "0 1 48px", marginTop: "54px" }}>
+                    <path d="M3 10h40"></path>
+                    <path d="M35 3l8 7-8 7"></path>
+                  </svg>
+                  <div style={{ flex: "1 1 120px", display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", textAlign: "center" }}>
+                    <img src="/images/icon-scroll.jpg" alt="" style={{ width: "128px", height: "128px", boxSizing: "border-box", padding: "14px", borderRadius: "10px", background: "#FFFFFF", objectFit: "contain", display: "block" }} />
+                    <span style={{ fontSize: "15px", fontWeight: "700", color: "#000000" }}>
+                      Add a lab sheet
+                    </span>
+                  </div>
                 </div>
               </div>
               <div aria-hidden={v.subjectHidden} style={{ gridArea: "1 / 1", position: `${v.subjectPos}`, inset: `${v.subjectInset}`, display: "flex", flexDirection: "column", gap: "20px", opacity: `${v.subjectOpacity}`, transform: `${v.subjectShift}`, pointerEvents: `${v.subjectPointer}`, visibility: `${v.subjectVis}`, transition: `opacity 450ms ease ${v.subjectDelay}, transform 600ms cubic-bezier(0.65, 0, 0.35, 1) ${v.subjectDelay}, visibility 0s linear ${v.subjectVisDelay}` }}>
@@ -422,6 +458,14 @@ class BuildingLabPage extends React.Component {
                     </h2>
                     <p style={{ margin: "0", fontSize: "17px", lineHeight: "1.5" }}>
                       We allocate your lab on our test environment for system verification
+                    </p>
+                  </div>
+                  <div aria-hidden={v.dcHeadHidden} style={{ gridArea: "1 / 1", display: "flex", flexDirection: "column", gap: "20px", opacity: `${v.dcHeadOpacity}`, transform: `${v.dcHeadShift}`, transition: `opacity 380ms ease ${v.dcHeadDelay}, transform 520ms cubic-bezier(0.65, 0, 0.35, 1) ${v.dcHeadDelay}` }}>
+                    <h2 style={{ margin: "0", fontSize: "26px", fontWeight: "600" }}>
+                      Add a lab sheet (optional)
+                    </h2>
+                    <p style={{ margin: "0", fontSize: "17px", lineHeight: "1.5" }}>
+                      Upload the PDF your students follow during the lab, or skip and add it later
                     </p>
                   </div>
                   <div aria-hidden={v.asHeadHidden} style={{ gridArea: "1 / 1", display: "flex", flexDirection: "column", gap: "20px", opacity: `${v.asHeadOpacity}`, transform: `${v.asHeadShift}`, transition: `opacity 380ms ease ${v.asHeadDelay}, transform 520ms cubic-bezier(0.65, 0, 0.35, 1) ${v.asHeadDelay}` }}>
@@ -511,6 +555,7 @@ class BuildingLabPage extends React.Component {
                       <img src="/images/course-programming.jpg" alt="" style={{ display: "block", width: "100%", height: "200px", objectFit: "contain", background: "#252D3A" }} />
                     </button>
                   </div>
+                  <LabSheetStep key={v.sheetKey} subject={v.bigName} active={v.dcActive} status={v.sheet} onStatus={v.onSheet} />
                   {v.showBig ? (
                     <>
                       <div style={{ position: "absolute", top: "0", left: `${v.bigLeft}`, right: `${v.bigRight}`, height: `${v.bigHeight}`, display: "flex", borderRadius: "6px", overflow: "hidden", boxShadow: "0 1px 2px rgba(0,0,0,0.08)", background: "#D4D4D4", opacity: `${v.bigOpacity}`, pointerEvents: `${v.bigPointer}`, transition: "opacity 350ms ease, left 700ms cubic-bezier(0.65, 0, 0.35, 1), right 700ms cubic-bezier(0.65, 0, 0.35, 1), height 700ms cubic-bezier(0.65, 0, 0.35, 1)" }}>
@@ -628,7 +673,12 @@ class BuildingLabPage extends React.Component {
                     </>
                   ) : null}
                 </div>
-                <div style={{ width: "100%", maxWidth: "880px", display: "flex", justifyContent: "flex-end", opacity: `${v.planOpacity}`, pointerEvents: `${v.nextPointer}`, visibility: `${v.nextVis}`, transition: `opacity 400ms ease ${v.planDelay}, visibility 0s linear ${v.nextVisDelay}` }}>
+                <div style={{ width: "100%", maxWidth: "880px", display: "flex", justifyContent: "flex-end", gap: "12px", opacity: `${v.planOpacity}`, pointerEvents: `${v.nextPointer}`, visibility: `${v.nextVis}`, transition: `opacity 400ms ease ${v.planDelay}, visibility 0s linear ${v.nextVisDelay}` }}>
+                  {v.showSkip ? (
+                    <button type="button" className="vl-copy" onClick={v.skip} style={{ minHeight: "44px", padding: "0 24px", border: "1px solid #C8C8C8", borderRadius: "6px", background: "#FFFFFF", color: "#111", cursor: "pointer", font: "inherit", fontSize: "17px", fontWeight: "600" }}>
+                      Skip for now
+                    </button>
+                  ) : null}
                   <button type="button" onClick={v.next} aria-disabled={v.nextDisabled} style={{ minHeight: "44px", padding: "0 28px", border: "0", cursor: `${v.nextCursor}`, background: "#000000", color: "#FFFFFF", opacity: `${v.nextDim}`, borderRadius: "6px", font: "inherit", fontSize: "17px", fontWeight: "600", transition: "opacity 250ms ease" }}>
                     {v.nextLabel}
                   </button>
