@@ -54,7 +54,8 @@ export default function LabDocViewer({ buffer, zoom = 1, onPageCount }: LabDocVi
     if (!el) return;
 
     const observer = new ResizeObserver(([entry]) => {
-      setPageWidth(entry.contentRect.width);
+      // แท็บที่ซ่อนอยู่กว้าง 0 — คงความกว้างเดิมไว้ หน้าที่วาดแล้วจะได้ไม่หาย
+      if (entry.contentRect.width > 0) setPageWidth(entry.contentRect.width);
     });
     observer.observe(el);
     return () => observer.disconnect();
@@ -76,7 +77,7 @@ export default function LabDocViewer({ buffer, zoom = 1, onPageCount }: LabDocVi
       >
         {pageWidth > 0 &&
           Array.from({ length: pageCount }, (_, i) => (
-            <div key={i} className={i > 0 ? 'mt-5 w-fit bg-white shadow-md' : 'w-fit bg-white shadow-md'}>
+            <div key={i} data-page={i + 1} className={i > 0 ? 'mt-5 w-fit bg-white shadow-md' : 'w-fit bg-white shadow-md'}>
               <Page
                 pageNumber={i + 1}
                 width={pageWidth * zoom}

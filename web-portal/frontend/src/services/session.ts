@@ -39,6 +39,9 @@ interface SessionRow {
   endpoints: SessionEndpoints | null;
   is_cloud: boolean;
   node_name: string | null;
+  sky_cluster_name: string | null;
+  sky_job_id: number | null;
+  started_at: string | null;
   expires_at: string | null;
   prelaunched_at: string | null;
   claimed_at: string | null;
@@ -49,6 +52,9 @@ interface SessionRow {
 export interface ActiveLab {
   sessionId: string;
   ready: boolean;
+  /** เครื่องพร้อมแล้ว กำลังโหลด image (ยังไม่ ready) */
+  loading: boolean;
+  startedAt: string | null;
   endpoints: SessionEndpoints;
   cloud: boolean;
   nodeName: string | null;
@@ -69,6 +75,9 @@ export function findActiveLab(rows: SessionRow[], labId: string): ActiveLab | nu
   return {
     sessionId: row.id,
     ready: row.status === 'running',
+    // SkyPilot ได้เลข job เมื่อเครื่องเปิดเสร็จ ส่วน pod ในห้องแลปใช้เครื่องที่นั่งอยู่ ไม่ต้องรอจองเครื่อง
+    loading: row.status === 'pending' && (row.sky_job_id !== null || !row.sky_cluster_name),
+    startedAt: row.started_at,
     endpoints: row.endpoints ?? {},
     cloud: row.is_cloud,
     nodeName: row.node_name,
@@ -90,6 +99,8 @@ export const sessionService = {
     return {
       sessionId: session.session_id,
       ready: true,
+      loading: false,
+      startedAt: session.started_at,
       endpoints: session.endpoints,
       cloud: session.run_target === 'aws',
       nodeName: session.node_name,
