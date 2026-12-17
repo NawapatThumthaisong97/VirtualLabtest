@@ -639,7 +639,7 @@ class BuildingLabPage extends React.Component {
                               </span>
                               <input type="file" onChange={v.onFile} aria-label="Choose an image file" style={{ position: "absolute", width: "1px", height: "1px", opacity: "0", overflow: "hidden" }} />
                             </label>
-                            <div style={{ gridArea: "1 / 1", display: "flex", flexDirection: "column", border: "3px solid #1E3A8A", borderRadius: "4px", overflow: "hidden", background: "#ECEAE6", fontFamily: "'VT323', ui-monospace, monospace", opacity: `${v.winOp}`, transition: `opacity 400ms ease ${v.winDelay}` }}>
+                            <div style={{ gridArea: "1 / 1", display: "flex", flexDirection: "column", border: "3px solid #1E3A8A", borderRadius: "4px", overflow: "hidden", background: "#ECEAE6", fontFamily: "'VT323', ui-monospace, monospace", pointerEvents: "none", opacity: `${v.winOp}`, transition: `opacity 400ms ease ${v.winDelay}` }}>
                               <div style={{ height: "40px", flex: "none", background: "#1D4ED8", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 6px 0 12px" }}>
                                 <span style={{ color: "#FFFFFF", fontSize: "30px", letterSpacing: "0.04em" }}>
                                   {v.winTitle}
