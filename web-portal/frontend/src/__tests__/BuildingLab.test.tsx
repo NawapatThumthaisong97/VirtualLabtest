@@ -1,15 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
+import UploadTray from '../components/UploadTray';
 import BuildingLabPage from '../pages/instructor/BuildingLab';
 import { LAB_DEFAULTS, toImageConfig } from '../components/building/settings';
 import { clock, scanPhase } from '../components/building/scanView';
 import { coursesService, type Courses } from '../services/courses';
 import { labService, type Lab, type LabDetail } from '../services/lab';
 import { labImageService, type LabImage, type LabImageUpload } from '../services/labImage';
-import { resetUploads, useUploadStore, type UploadItem } from '../services/labImageUploads';
+import { resetUploads, setWatchedUpload, useUploadStore, type UploadItem } from '../services/labImageUploads';
 
 const COURSE: Courses = { id: 'c1', code: 'SE301', name: 'Software Engineer', lecturerName: 'K', imageUrl: null, backgroundKey: null, iconKey: null };
 const LAB: LabDetail = {
@@ -108,6 +109,11 @@ describe('start a lab', () => {
     expect(presign.mock.calls[0][0]).toMatchObject({ repository: 'vlab/se301-lab3', courseId: 'c1', lifespanMinutes: 120 });
     expect(update).toHaveBeenCalledWith('l1', { imageId: 'i1' });
     expect(put).toHaveBeenCalledTimes(1);
+    // ถาดมุมจอไม่บอกซ้ำระหว่างอยู่หน้านี้ ออกไปหน้าอื่นแล้วถึงโผล่
+    render(<UploadTray />);
+    expect(screen.queryByLabelText('Image uploads')).toBeNull();
+    act(() => setWatchedUpload(null));
+    expect(screen.getByLabelText('Image uploads')).toBeTruthy();
   });
 
   it('a failed start can be retried without creating a second lab', async () => {

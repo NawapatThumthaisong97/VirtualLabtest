@@ -34,7 +34,12 @@ export default function UploadTray() {
   const active = uploads.filter(isUploading).length;
   useWarnBeforeUnload(active > 0);
 
-  if (uploads.length === 0) return null;
+  // หน้าที่แสดงความคืบหน้าเองอยู่แล้วไม่ต้องมีถาดซ้ำ (ยังเตือนก่อนปิดแท็บเหมือนเดิม)
+  const watching = useUploadStore((state) => state.watching);
+  const shown = uploads.filter((u) => u.id !== watching);
+  const busy = shown.filter(isUploading).length;
+
+  if (shown.length === 0) return null;
 
   return (
     <section
@@ -43,11 +48,11 @@ export default function UploadTray() {
     >
       <header className="flex items-center gap-2 border-b border-slate-100 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700">
         <UploadCloud size={14} aria-hidden />
-        {active > 0 ? `Uploading ${active} image${active > 1 ? 's' : ''}` : 'Uploads'}
-        {active > 0 && <span className="ml-auto font-normal text-slate-400">Keep this tab open</span>}
+        {busy > 0 ? `Uploading ${busy} image${busy > 1 ? 's' : ''}` : 'Uploads'}
+        {busy > 0 && <span className="ml-auto font-normal text-slate-400">Keep this tab open</span>}
       </header>
       <ul className="max-h-64 divide-y divide-slate-100 overflow-y-auto">
-        {uploads.map((upload) => (
+        {shown.map((upload) => (
           <UploadRow key={upload.id} upload={upload} />
         ))}
       </ul>
