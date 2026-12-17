@@ -157,6 +157,49 @@ class LabImageService:
         self._ensure_can_upload(user, course_id)
         return self.lab_image_repository.find_by_course(course_id)
 
+    def _get_for_update(self, image_id: UUID, user: User) -> LabImage:
+        image = self.lab_image_repository.find_by_id(image_id, for_update=True)
+        if image is None:
+            raise LabImageNotFoundError(f"Lab image {image_id} not found")
+        self._ensure_can_upload(user, image.course_id)
+        return image
+
+    def confirm_upload(self, image_id: UUID, user: User) -> LabImage:
+        """หน้าเว็บแจ้งว่า PUT จบแล้ว -> เช็กไฟล์ใน R2 เองแล้วเข้าคิวสแกน
+
+        ทำงานซ้ำกับ webhook ของ R2 ได้ ใครมาก่อนก็ได้ ทำให้ระบบที่ webhook เข้าไม่ถึง (อยู่หลัง Tailscale) ก็สแกนได้
+        ไม่เชื่อขนาด / etag จาก client ถาม R2 เองทุกครั้ง
+        """
+        image = self._get_for_update(image_id, user)
+        if image.archive_uploaded_at is not None:
+            return image
+        found = self.r2.head_object(image.archive_key) if image.archive_key else None
+        if found is None:
+            raise ConflictError("The file has not reached storage yet, please upload it again")
+        size, etag = found
+        self.handle_upload_event(
+            R2UploadWebhookPayload(object_key=image.archive_key, size=size, etag=etag)
+        )
+        self.db.refresh(image)
+        return image
+
+    def rescan(self, image_id: UUID, user: User) -> LabImage:
+        """สแกนไฟล์เดิมใหม่ ใช้เมื่อสแกนล้มเพราะระบบ (ERROR) เท่านั้น
+
+        FAILED คือ image มีปัญหาจริง สแกนซ้ำได้ผลเดิม ต้องแก้แล้วอัปใหม่
+        """
+        image = self._get_for_update(image_id, user)
+        if image.status is not ImageStatus.PENDING or image.scan_status is not ScanStatus.ERROR:
+            raise ConflictError("Only an image whose scan did not finish can be scanned again")
+        if not (image.archive_key and self.r2.head_object(image.archive_key)):
+            raise ConflictError("The uploaded file is no longer in storage, please upload it again")
+        image.scan_status = ScanStatus.QUEUED
+        image.scan_attempts = 0
+        image.scan_finished_at = None
+        self.db.commit()
+        self.db.refresh(image)
+        return image
+
     def delete_image(self, image_id: UUID, user: User) -> int:
         """ลบ image ทั้งแถว DB + ไฟล์ R2 + image บน ECR (ผู้สอนวิชานั้น หรือ admin) คืนจำนวน lab ที่ถูกปลด
 

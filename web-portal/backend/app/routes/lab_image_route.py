@@ -66,6 +66,34 @@ def create_lab_image_upload(
     }
 
 
+@router.post("/lab-image/{image_id}/uploaded", response_model=ApiResponse[LabImageResponse])
+def confirm_lab_image_upload(
+    image_id: UUID,
+    current_user: User = Depends(get_current_user),
+    controller: LabImageController = Depends(get_controller),
+):
+    """หน้าเว็บเรียกหลัง PUT ไฟล์ขึ้น R2 เสร็จ ให้เริ่มสแกนโดยไม่ต้องรอ webhook (เรียกซ้ำได้)"""
+    return {
+        "success": True,
+        "message": "Upload recorded",
+        "data": controller.confirm_upload(image_id, current_user),
+    }
+
+
+@router.post("/lab-image/{image_id}/rescan", response_model=ApiResponse[LabImageResponse])
+def rescan_lab_image(
+    image_id: UUID,
+    current_user: User = Depends(get_current_user),
+    controller: LabImageController = Depends(get_controller),
+):
+    """สแกนไฟล์เดิมใหม่ เมื่อรอบก่อนล้มเพราะระบบ (scanStatus = error)"""
+    return {
+        "success": True,
+        "message": "Scan queued",
+        "data": controller.rescan(image_id, current_user),
+    }
+
+
 @router.delete("/lab-image/{image_id}", response_model=ApiResponse[dict])
 def delete_lab_image(
     image_id: UUID,
