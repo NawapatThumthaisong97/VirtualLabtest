@@ -1,14 +1,27 @@
 from uuid import UUID
 
 from app.exceptions.domain import ForbiddenError, LabNotFoundError
-from app.models.lab import LabStatus
+from app.models.class_slot import ClassSlot
+from app.models.lab import LabStatus, RunTarget
 from app.schemas.lab_schema import (
+    LabClassTime,
     LabCreateRequest,
     LabDetailResponse,
     LabResponse,
     LabUpdateRequest,
 )
 from app.services.lab_service import LabService
+
+
+def _class_time(slot: ClassSlot | None) -> LabClassTime | None:
+    if slot is None:
+        return None
+    return LabClassTime(
+        starts_at=slot.starts_at,
+        ends_at=slot.ends_at,
+        room=slot.room,
+        online=slot.run_target == RunTarget.AWS,
+    )
 
 
 class LabController:
@@ -27,9 +40,10 @@ class LabController:
                 return []
             status = LabStatus.PUBLISHED
         rows = self.service.get_lab_by_course_for_user(course_id, user.id, status)
+        classes = self.service.get_next_classes([lab.id for lab, _ in rows])
         return [
             LabResponse.model_validate(lab).model_copy(
-                update={"progress_status": progress}
+                update={"progress_status": progress, "next_class": _class_time(classes.get(lab.id))}
             )
             for lab, progress in rows
         ]
@@ -43,7 +57,11 @@ class LabController:
         return lab
 
     def get_lab(self, lab_id: UUID, user) -> LabDetailResponse:
-        return LabDetailResponse.model_validate(self._get_visible_lab(lab_id, user))
+        lab = self._get_visible_lab(lab_id, user)
+        classes = self.service.get_next_classes([lab.id])
+        return LabDetailResponse.model_validate(lab).model_copy(
+            update={"next_class": _class_time(classes.get(lab.id))}
+        )
 
     def get_lab_doc_key(self, lab_id: UUID, user) -> str:
         self._get_visible_lab(lab_id, user)

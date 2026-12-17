@@ -1,7 +1,9 @@
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import and_, func, select
 
+from app.models.class_slot import ClassSlot, ClassSlotStatus
 from app.models.lab import Lab, LabStatus
 from app.models.lab_progress import LabProgress, ProgressStatus
 from app.repositories.base import BaseRepository
@@ -51,3 +53,20 @@ class LabRepository(BaseRepository[Lab]):
         if status is not None:
             result = result.where(Lab.status == status)
         return [(row[0], row[1]) for row in self.db.execute(result).all()]
+
+    def find_next_classes(self, lab_ids: list[UUID], now: datetime) -> dict[UUID, ClassSlot]:
+        """คาบที่กำลังเรียนหรือคาบถัดไปของแต่ละ lab (query เดียวทุก lab) — lab ที่ไม่มีคาบไม่อยู่ใน dict"""
+        if not lab_ids:
+            return {}
+        slots = self.db.execute(
+            select(ClassSlot)
+            .distinct(ClassSlot.lab_id)
+            .where(
+                ClassSlot.lab_id.in_(lab_ids),
+                ClassSlot.ends_at > now,
+                ClassSlot.status != ClassSlotStatus.CANCELLED,
+                ClassSlot.deleted_at.is_(None),
+            )
+            .order_by(ClassSlot.lab_id, ClassSlot.starts_at)
+        ).scalars()
+        return {slot.lab_id: slot for slot in slots}

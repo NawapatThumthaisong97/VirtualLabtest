@@ -77,6 +77,10 @@ class SessionResponse(BaseModel):
     ended_at: Optional[datetime]
     expires_at: Optional[datetime]
     end_reason: Optional[SessionEndReason] = None
+    # หน้า lab ใช้แยกเครื่องที่นักศึกษาเปิดเอง ออกจากเครื่องที่ scheduler เปิดรอไว้ (ยังไม่กด Start) และ preview
+    prelaunched_at: Optional[datetime] = None
+    claimed_at: Optional[datetime] = None
+    is_preview: bool = False
 
     class Config:
         from_attributes = True

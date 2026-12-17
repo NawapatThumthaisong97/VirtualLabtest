@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
 
@@ -17,6 +18,7 @@ from app.exceptions.domain import (
     LabNotFoundError,
     ValidationError,
 )
+from app.models.class_slot import ClassSlot
 from app.models.enrollment import RoleInCourse
 from app.models.lab import Lab, LabStatus
 from app.models.lab_image import ImageStatus, LabImage
@@ -42,6 +44,9 @@ class LabService:
         self, course_id: UUID, user_id: UUID, status: LabStatus | None = None
     ) -> list[tuple[Lab, ProgressStatus | None]]:
         return self.lab_repo.find_by_course_with_progress(course_id, user_id, status)
+
+    def get_next_classes(self, lab_ids: list[UUID]) -> dict[UUID, ClassSlot]:
+        return self.lab_repo.find_next_classes(lab_ids, datetime.now(timezone.utc))
 
     def get_lab_by_id(self, lab_id: UUID) -> Lab:
         lab = self.lab_repo.find_by_id(lab_id)
