@@ -1,0 +1,262 @@
+/*
+ * จังหวะ animation ของ Building Lab ยกมาจากหน้าจำลอง (web-prototype/src/pages/BuildingLabPage.jsx)
+ * ทุกขั้นวางซ้อนที่เดียวกัน เปลี่ยนขั้น = เปลี่ยน data-on ไม่ถอดออกจากหน้า จึงเลื่อน / ขยายต่อกันได้
+ */
+.hero {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 750ms cubic-bezier(0.65, 0, 0.35, 1), opacity 450ms ease;
+}
+
+.hero[data-on='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.stage {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 36px 40px 24px;
+  overflow: clip;
+}
+
+/* ชั้นใหญ่: intro / ขั้นต่าง ๆ / done */
+.layer {
+  position: absolute;
+  inset: 36px 40px auto;
+  grid-area: 1 / 1;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 450ms ease, transform 600ms cubic-bezier(0.65, 0, 0.35, 1), visibility 0s linear 450ms;
+}
+
+.layer[data-past='true'] {
+  transform: translateY(-24px);
+}
+
+.layer[data-on='true'] {
+  position: relative;
+  inset: auto;
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition-delay: 280ms, 280ms, 0ms;
+}
+
+.head {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 380ms ease, transform 520ms cubic-bezier(0.65, 0, 0.35, 1), visibility 0s linear 380ms;
+}
+
+.head[data-past='true'] {
+  transform: translateY(-16px);
+}
+
+.head[data-on='true'] {
+  visibility: inherit;
+  opacity: 1;
+  transform: none;
+  transition-delay: 250ms, 250ms, 0ms;
+}
+
+.area {
+  position: relative;
+  width: 100%;
+  max-width: 880px;
+  margin-top: 28px;
+  container-type: inline-size;
+  transition: min-height 700ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 32px;
+  transition: opacity 320ms ease 380ms, visibility 0s;
+}
+
+.cards[data-on='false'] {
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 200ms ease, visibility 0s linear 200ms;
+}
+
+/* การ์ดที่เลือก ขยายจากตำแหน่งเดิม (--i = ลำดับการ์ด) จนเต็มความกว้าง */
+.big {
+  --col: calc((100cqw - 64px) / 3);
+
+  position: absolute;
+  top: 0;
+  right: calc((var(--col) + 32px) * (2 - var(--i)));
+  left: calc((var(--col) + 32px) * var(--i));
+  display: flex;
+  height: 268px;
+  overflow: hidden;
+  background: #d4d4d4;
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  transition: opacity 350ms ease, visibility 0s linear 350ms, left 700ms cubic-bezier(0.65, 0, 0.35, 1),
+    right 700ms cubic-bezier(0.65, 0, 0.35, 1), height 700ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+.big[data-expanded='true'] {
+  right: 0;
+  left: 0;
+  height: 400px;
+}
+
+.big[data-on='false'] {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.big[data-on='true'] {
+  transition-delay: 0ms;
+}
+
+.left {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: calc((100cqw - 64px) / 3);
+}
+
+.right {
+  flex: none;
+  box-sizing: border-box;
+  width: calc(100cqw - (100cqw - 64px) / 3);
+  padding: 14px;
+}
+
+.side {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  background: #252d3a;
+  transition: background-color 500ms ease;
+}
+
+.side[data-form='true'] {
+  background: #d4d4d4;
+}
+
+/* ชั้นในการ์ด: ออกก่อน แล้วตัวใหม่ค่อยเข้า */
+.fade {
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 350ms ease, visibility 0s linear 350ms;
+}
+
+.fade[data-on='true'] {
+  visibility: inherit;
+  opacity: 1;
+  transition-delay: 250ms, 0ms;
+}
+
+.fade[data-on='true'][data-slow='true'] {
+  transition-delay: 450ms, 0ms;
+}
+
+/* ขั้นทดสอบ / เอกสาร */
+.step {
+  position: absolute;
+  inset: 0 0 auto;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 400ms ease, transform 520ms cubic-bezier(0.65, 0, 0.35, 1), visibility 0s linear 400ms;
+}
+
+.step[data-on='true'] {
+  z-index: 2;
+  visibility: inherit;
+  opacity: 1;
+  transform: none;
+  transition-delay: 300ms, 300ms, 0ms;
+}
+
+.fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 350ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+.fold[data-on='true'] {
+  grid-template-rows: 1fr;
+}
+
+.fold > * {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* จอแคบ: สองฝั่งเรียงบนลงล่าง ขยายไม่ได้จึงเหลือแค่จางเข้าออก */
+@container (max-width: 639px) {
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .cards[data-on='false'] {
+    display: none;
+  }
+
+  .big,
+  .big[data-expanded='true'] {
+    position: relative;
+    inset: auto;
+    flex-direction: column;
+    height: auto;
+  }
+
+  .big[data-on='false'] {
+    display: none;
+  }
+
+  .left,
+  .right {
+    width: 100%;
+  }
+
+  .step[data-on='true'] {
+    position: relative;
+  }
+}
+
+@media (max-width: 639px) {
+  .stage {
+    padding: 28px 20px 24px;
+  }
+
+  .layer {
+    inset: 28px 20px auto;
+  }
+
+  .area {
+    min-height: 0 !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero,
+  .layer,
+  .head,
+  .area,
+  .cards,
+  .big,
+  .side,
+  .fade,
+  .step,
+  .fold {
+    transition: none !important;
+  }
+}

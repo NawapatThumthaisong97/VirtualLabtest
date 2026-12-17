@@ -187,13 +187,16 @@ export const labService = {
   },
 
   /** อัปโหลดเอกสาร PDF ของ lab (แทนไฟล์เดิม) — ผู้สอนวิชานั้น / admin */
-  uploadDoc: async (labId: string, file: File): Promise<Lab> => {
+  uploadDoc: async (labId: string, file: File, onProgress?: (percent: number) => void): Promise<Lab> => {
     const form = new FormData();
     form.append('document', file);
     // apiClient ตั้ง Content-Type เป็น JSON ไว้ ถ้าไม่ override axios จะแปลง FormData เป็น JSON (ไฟล์หาย)
     // ใส่ multipart แล้ว axios ลบ header ทิ้งให้เบราว์เซอร์เติม boundary เอง
     const response = await apiClient.post(`/labs/${labId}/doc`, form, {
       headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: (event) => {
+        if (event.total) onProgress?.(Math.round((event.loaded / event.total) * 100));
+      },
     });
     return transformToLab(unwrap<LabApiResponse>(response));
   },

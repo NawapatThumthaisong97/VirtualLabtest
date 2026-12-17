@@ -3,10 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // labImageService คุยกับ backend / R2 จริง แทนด้วยของปลอมที่คุมผลได้
 const uploadArchive = vi.fn();
 const createUpload = vi.fn();
+const confirmUpload = vi.fn();
 vi.mock('../services/labImage', () => ({
   labImageService: {
     uploadArchive: (...args: unknown[]) => uploadArchive(...args),
     createUpload: (...args: unknown[]) => createUpload(...args),
+    confirmUpload: (...args: unknown[]) => confirmUpload(...args),
   },
   apiErrorMessage: (e: any) => e?.message ?? 'error',
 }));
@@ -60,6 +62,7 @@ beforeEach(() => {
   useToastStore.setState({ toasts: [] });
   uploadArchive.mockReset();
   createUpload.mockReset();
+  confirmUpload.mockReset().mockResolvedValue(undefined);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -76,6 +79,23 @@ describe('labImageUploads: upload that survives page changes', () => {
     await finished;
     expect(items()[0]).toMatchObject({ status: 'done', percent: 100 });
     expect(useToastStore.getState().toasts.map((t) => t.type)).toEqual(['success']);
+  });
+
+  it('asks the backend to start the scan before reporting done', async () => {
+    uploadArchive.mockResolvedValueOnce(undefined);
+    confirmUpload.mockImplementationOnce(async () => {
+      expect(items()[0].status).toBe('uploading');
+    });
+    await startUpload(upload(), file(), payload);
+    expect(confirmUpload).toHaveBeenCalledWith('img-1');
+    expect(items()[0].status).toBe('done');
+  });
+
+  it('a failed confirm does not fail the upload', async () => {
+    uploadArchive.mockResolvedValueOnce(undefined);
+    confirmUpload.mockRejectedValueOnce(httpError(500));
+    await startUpload(upload(), file(), payload);
+    expect(items()[0].status).toBe('done');
   });
 
   it('done uploads leave the tray by themselves', async () => {

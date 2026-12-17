@@ -6,6 +6,7 @@ import { BookIcon } from './icons';
 import { labService } from '../../services/lab';
 import { MAX_ARCHIVE_BYTES, apiErrorMessage, labImageService, type CreateLabImagePayload } from '../../services/labImage';
 import { startUpload } from '../../services/labImageUploads';
+import { repositoryFor, tagNow } from '../../utils/labImageName';
 
 export interface LabForm {
   name: string;
@@ -25,17 +26,6 @@ const IMAGE_DEFAULTS = {
   diskSize: 50,
   lifespanMinutes: 60,
 };
-
-/** ชื่อ image ที่ registry ยอมรับ: vlab/<รหัสวิชา>-lab<ลำดับ> ตัวพิมพ์เล็ก a-z0-9 กับ - */
-function repositoryFor(courseCode: string, orderNo: number) {
-  const slug = courseCode.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'course';
-  return `vlab/${slug}-lab${orderNo}`;
-}
-
-/** tag ใน registry เขียนทับไม่ได้ ใส่เวลาไว้ อัปซ้ำจะได้ไม่ชน */
-function tagNow() {
-  return `v${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}`;
-}
 
 /**
  * Virtual Lab Builder — สร้าง lab + เอกสาร + image ในครั้งเดียว

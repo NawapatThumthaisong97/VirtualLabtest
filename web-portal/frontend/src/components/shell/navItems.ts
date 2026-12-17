@@ -35,10 +35,16 @@ const STAFF: NavSection[] = [
     id: 'lab-service',
     label: 'Lab Service',
     items: [
+      { label: 'Building Lab', to: '/instructor/build', match: /^\/instructor\/build(\/|$)/ },
       { label: 'Courses management', to: '/instructor/courses', match: /^\/instructor\/courses(\/|$)/ },
       // หน้าเก่าที่ยังมีของที่ที่อื่นไม่มี (image, รายชื่อนักศึกษา, preview) — เอาออกตอนย้ายครบ
       { label: 'Labs and images', to: '/instructor', match: /^\/instructor\/?$/ },
     ],
+  },
+  {
+    id: 'guide',
+    label: 'Document Guide',
+    items: [{ label: 'Building Docs', to: '/instructor/docs', match: /^\/instructor\/docs\/?$/ }],
   },
 ];
 

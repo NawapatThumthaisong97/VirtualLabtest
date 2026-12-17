@@ -25,6 +25,10 @@ class R2NotConfiguredError(InternalServerError):
     code = "r2_not_configured"
 
 
+class R2HeadError(InternalServerError):
+    code = "r2_head_failed"
+
+
 class R2DeleteError(InternalServerError):
     code = "r2_delete_failed"
 
@@ -108,6 +112,17 @@ class R2Adapter:
             HttpMethod="GET",
         )
 
+    def head_object(self, key: str) -> tuple[int, str] | None:
+        """(ขนาด, etag) ของ object ใน bucket — None = ยังไม่มีไฟล์"""
+        try:
+            head = self.client.head_object(Bucket=self.bucket, Key=key)
+        except ClientError as error:
+            if error.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
+                return None
+            raise R2HeadError(f"Failed to look up {key} in R2") from error
+        except BotoCoreError as error:
+            raise R2HeadError(f"Failed to look up {key} in R2") from error
+        return head["ContentLength"], head["ETag"].strip('"')
 
     def delete_object(self, key: str) -> None:
         """ลบ object ออกจาก bucket — key ที่ไม่มีอยู่แล้วถือว่าสำเร็จ (S3/R2 ตอบ 204 เหมือนกัน)

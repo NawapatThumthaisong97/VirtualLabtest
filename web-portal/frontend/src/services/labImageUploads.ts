@@ -46,9 +46,14 @@ export const DONE_DISMISS_MS = 8_000;
 
 interface UploadState {
   uploads: UploadItem[];
+  /** image ที่หน้า Building Lab แสดงสถานะอยู่แล้ว ถาด / toast ไม่ต้องบอกซ้ำ */
+  watching: string | null;
 }
 
-export const useUploadStore = create<UploadState>(() => ({ uploads: [] }));
+export const useUploadStore = create<UploadState>(() => ({ uploads: [], watching: null }));
+
+export const setWatchedUpload = (id: string | null) => useUploadStore.setState({ watching: id });
+const isWatched = (id: string) => useUploadStore.getState().watching === id;
 
 const jobs = new Map<string, Job>();
 
@@ -103,15 +108,20 @@ async function runPut(id: string, upload: LabImageUpload): Promise<void> {
     }
     const { message, retryable } = describeFailure(error);
     patch(id, { status: 'failed', error: message, retryable });
-    useToastStore.getState().error('Upload failed', `${upload.repository}:${upload.tag}: ${message}`);
+    if (!isWatched(id)) useToastStore.getState().error('Upload failed', `${upload.repository}:${upload.tag}: ${message}`);
     return;
   }
+
+  // บอก backend ให้เริ่มสแกนเลย ไม่ต้องรอ webhook ของ R2 (อาจเข้าไม่ถึง backend)
+  // ต้องจบก่อนตั้ง done: หน้าที่รอ done จะได้โหลดสถานะที่เข้าคิวแล้ว ไม่ค้างที่ "Waiting for upload"
+  // ไม่สำเร็จก็ไม่ถือว่าอัปล้ม ไฟล์อยู่ใน R2 แล้ว webhook หรือหน้า Building Lab แจ้งซ้ำให้ได้
+  await labImageService.confirmUpload(id).catch(() => undefined);
 
   if (jobs.get(id)?.controller !== controller) return;
   // เสร็จแล้วไม่ต้องเก็บไฟล์ไว้ในหน่วยความจำอีก
   jobs.delete(id);
   patch(id, { status: 'done', percent: 100 });
-  useToastStore.getState().success('Upload complete', `${upload.repository}:${upload.tag} is queued for a security scan.`);
+  if (!isWatched(id)) useToastStore.getState().success('Upload complete', `${upload.repository}:${upload.tag} is queued for a security scan.`);
   window.setTimeout(() => dismissUpload(id), DONE_DISMISS_MS);
 }
 
@@ -185,5 +195,5 @@ export const isUploading = (u: UploadItem) => u.status === 'uploading';
 export function resetUploads(): void {
   jobs.forEach((job) => job.controller?.abort());
   jobs.clear();
-  useUploadStore.setState({ uploads: [] });
+  useUploadStore.setState({ uploads: [], watching: null });
 }

@@ -440,6 +440,10 @@ class FakeR2:
         self.presigned: list[dict] = []
         self.deleted: list[str] = []
         self.fail_delete = False  # True -> delete_object โยน R2DeleteError เหมือน R2 ล่ม
+        self.objects: dict[str, tuple[int, str]] = {}  # key -> (ขนาด, etag) ไฟล์ที่ "อัปขึ้นมาแล้ว"
+
+    def head_object(self, key: str) -> tuple[int, str] | None:
+        return self.objects.get(key)
 
     def generate_presigned_put_url(
         self, key: str, content_type: str, expires_in: int | None = None
