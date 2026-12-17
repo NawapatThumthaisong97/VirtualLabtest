@@ -13,11 +13,13 @@ from typing import Optional
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session as DbSession
 
 from app.configs.settings import settings
 from app.models.aws_daily_cost import AwsDailyCost
 from app.models.cloud_control import CloudControl
+from app.models.lab import Lab
 from app.models.lab_image import LabImage
 from app.models.session import Session as SessionModel, SessionStatus
 from app.models.usage_record import UsageRecord
@@ -144,6 +146,28 @@ def _usage(db: DbSession, start: datetime, end: datetime, now: datetime) -> dict
             else:
                 totals["on_prem_hours"] += hours
     return totals
+
+
+def course_aws_usd(db: DbSession, course_id: UUID, now: datetime) -> float:
+    """ค่า AWS ประมาณของวิชาตั้งแต่เริ่มใช้: session ที่จบแล้ว + ที่ยังรันอยู่ (รวม preview เพราะเสียเงินจริง)"""
+    done = (
+        db.query(func.coalesce(func.sum(UsageRecord.est_cost_usd), 0))
+        .join(SessionModel, UsageRecord.session_id == SessionModel.id)
+        .join(Lab, SessionModel.lab_id == Lab.id)
+        .filter(Lab.course_id == course_id)
+        .scalar()
+    )
+    running = (
+        db.query(SessionModel)
+        .join(Lab, SessionModel.lab_id == Lab.id)
+        .filter(Lab.course_id == course_id, SessionModel.is_cloud.is_(True), SessionModel.started_at.isnot(None),
+                SessionModel.status.in_([SessionStatus.RUNNING, SessionStatus.PENDING]),
+                SessionModel.deleted_at.is_(None))
+        .all()
+    )
+    live = sum(max((now - _utc(s.started_at)).total_seconds(), 0) / 3600 * hourly_price_usd(s.lab_image)
+               for s in running)
+    return round(float(done) + live, 4)
 
 
 # ---------- Cost Explorer (PR 4) ----------

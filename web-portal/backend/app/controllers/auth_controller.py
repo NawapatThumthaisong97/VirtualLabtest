@@ -22,6 +22,7 @@ class AuthController:
         self, payload: LoginRequest, response: Response | None = None
     ) -> TokenResponse:
         user = self.service.authenticate(payload.username, payload.password)
+        self.service.mark_signed_in(user)
         access_token, refresh_token = self.service.create_token_pair(user)
         if response:
             self.service.set_auth_cookies(
@@ -56,6 +57,7 @@ class AuthController:
             forwarded_name=forwarded_name,
         )
         user = self.service.authenticate_sso(sso_info)
+        self.service.mark_signed_in(user)
         access_token, refresh_token = self.service.create_token_pair(user)
         if response:
             self.service.set_auth_cookies(

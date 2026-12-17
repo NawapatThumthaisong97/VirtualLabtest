@@ -171,6 +171,12 @@ class AuthService:
             raise InvalidCredentialsError("student id / email หรือรหัสผ่านไม่ถูกต้อง")
         return user
 
+    def mark_signed_in(self, user: User) -> None:
+        """จำครั้งแรกที่ login — หน้ารายชื่อนักศึกษาใช้บอกว่าใครยังไม่เคยเข้าระบบ"""
+        if user.first_login_at is None:
+            user.first_login_at = datetime.now(timezone.utc)
+            self.db.commit()
+
     def create_access_token(self, user: User) -> str:
         """
         สร้าง JWT Access Token ที่มี Role (student, instructor, admin) และข้อมูลพื้นฐานของผู้ใช้
