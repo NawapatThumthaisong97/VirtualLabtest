@@ -138,14 +138,14 @@ class TestAwsTask:
         }
 
     @pytest.mark.parametrize("cpu, memory, expected", [
-        ("1", "1+", "t3a.small"),
+        ("1", "1+", "t3a.medium"),
         ("2+", "2+", "t3a.medium"),    # music lab
         ("2+", "4+", "t3a.large"),
         ("4", "4", "t3a.xlarge"),
         ("8+", "16+", "t3a.2xlarge"),
     ])
     def test_machine_follows_image_size(self, service, make_image, cpu, memory, expected):
-        """EC2 size follows the image's CPU / RAM, with 1 GB left for the system"""
+        """EC2 size follows the image's CPU / RAM, with 2 GB left for the system"""
         image = make_image(cpu_requirement=cpu, memory_requirement=memory)
         assert build(service, image, RunTarget.AWS)["resources"]["instance_type"] == expected
 

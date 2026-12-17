@@ -19,14 +19,14 @@ class InstanceType(NamedTuple):
 
 # on-demand ap-southeast-1 จาก catalog ของ SkyPilot 2026-12-17 เรียงถูก → แพง ทุกตัวเป็น x86 (AMI และ image ของ lab)
 LAB_INSTANCES = (
-    InstanceType("t3a.small", 2, 2, 0.0236),
     InstanceType("t3a.medium", 2, 4, 0.0472),
     InstanceType("t3a.large", 2, 8, 0.0944),
     InstanceType("t3a.xlarge", 4, 16, 0.1888),
     InstanceType("t3a.2xlarge", 8, 32, 0.3776),
 )
-# RAM ที่ Ubuntu + Docker + SkyPilot บนเครื่องใช้เอง ต้องเหลือนอกจากที่ lab ขอ
-SYSTEM_MEMORY_GB = 1
+# RAM ที่ Ubuntu + Docker + SkyPilot บนเครื่องใช้เอง (วัดจริงบน t3a.medium ~1.5 GB) ต้องเหลือนอกจากที่ lab ขอ
+# เครื่อง 2 GB จึงไม่อยู่ในรายการ เหลือให้ lab ไม่ถึงครึ่ง GB
+SYSTEM_MEMORY_GB = 2
 DISK_USD_PER_GB_HOUR = 0.096 / 730   # gp3 ap-southeast-1
 
 
