@@ -34,6 +34,7 @@ export default function SchedulePage() {
       queryKey: ['staff-calendar', c.id, month],
       queryFn: () => bookingService.courseCalendar(c.id, month),
       staleTime: 0,
+      refetchOnMount: 'always' as const,
     })),
   });
   const events = mergeCalendars(calendars.map((q) => q.data?.events ?? []));
