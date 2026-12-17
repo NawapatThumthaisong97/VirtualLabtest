@@ -32,7 +32,7 @@
   visibility: inherit;
   opacity: 1;
   transform: none;
-  transition-delay: var(--wait), var(--wait), 0s;
+  transition-delay: var(--wait), var(--wait-move, var(--wait)), 0s;
 }
 
 @media (prefers-reduced-motion: reduce) {
