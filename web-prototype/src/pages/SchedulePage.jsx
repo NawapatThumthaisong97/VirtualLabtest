@@ -1,5 +1,7 @@
 // Generated from design-reference/SchedulePage.dc.html by dc2react.py — edit freely.
 import React from 'react';
+import MachinePrice from '../components/MachinePrice.jsx';
+import { MACHINE } from '../pricing.js';
 import '../styles/SchedulePage.css';
 
 class SchedulePage extends React.Component {
@@ -37,7 +39,7 @@ class SchedulePage extends React.Component {
     ];
     this.state = {
       booking: false, course: -1, lab: 0, mode: -1, date: '2026-12-21', start: '10:00', end: '12:00', students: 30,
-      repeat: true, prewarm: true, toast: '', priceKind: 'ondemand', rate: '0.0416', weeks: '16', dur: 120, viewY: 2026, viewM: 11, bStep: 0, allStudents: true, slot: -1, dayView: '', findFree: false, zoom: '50% 50%',
+      repeat: true, prewarm: true, toast: '', weeks: '16', dur: 120, viewY: 2026, viewM: 11, bStep: 0, allStudents: true, slot: -1, dayView: '', findFree: false, zoom: '50% 50%',
       room: 0,
       bookings: ['01','08','15','22','29'].map((d) => ({ code: 'CS261', lab: 'Software Engineering Fundamentals', mode: 0, room: 0, start: '08:00', end: '10:00', date: '2026-12-' + d, repeat: false }))
         .concat(['03','10','17','24','31'].map((d) => ({ code: 'CS251', lab: 'Database Systems', mode: 1, start: '13:00', end: '15:00', date: '2026-12-' + d, repeat: false })))
@@ -100,7 +102,7 @@ class SchedulePage extends React.Component {
     const toMin = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : 0; };
     const mins = Math.max(0, toMin(s.end) - toMin(s.start)) + (s.prewarm ? 10 : 0);
     const hrs = mins / 60;
-    const rate = Math.max(0, parseFloat(s.rate) || 0);
+    const rate = MACHINE.usdPerHour;
     const weeks = s.repeat ? Math.max(1, parseInt(s.weeks, 10) || 1) : 1;
     const mh = cloud * hrs;
     const usd = (v) => '$' + v.toFixed(2);
@@ -148,7 +150,7 @@ class SchedulePage extends React.Component {
       cloudPct: n ? (cloud / n * 100) + '%' : '0%',
       campusText: campus + ' on campus machines',
       cloudText: cloud + ' in the cloud',
-      priceKind: s.priceKind, rate: s.rate, weeks: s.weeks,
+      weeks: s.weeks,
       monthLabel: ['January','February','March','April','May','June','July','August','September','October','November','December'][s.viewM] + ' ' + s.viewY,
       prevMonth: () => { const m = s.viewM - 1; this.setState(m < 0 ? { viewM: 11, viewY: s.viewY - 1 } : { viewM: m }); },
       nextMonth: () => { const m = s.viewM + 1; this.setState(m > 11 ? { viewM: 0, viewY: s.viewY + 1 } : { viewM: m }); },
@@ -218,14 +220,12 @@ class SchedulePage extends React.Component {
       plus15: () => this.setTime(this.startMin() + 15, s.dur),
       minusStudents: () => this.setState({ students: Math.max(1, (parseInt(s.students, 10) || 0) - 1) }),
       plusStudents: () => this.setState({ students: Math.min(200, (parseInt(s.students, 10) || 0) + 1) }),
-      onPriceKind: (e) => this.setState({ priceKind: e.target.value, rate: e.target.value === 'spot' ? '0.0160' : '0.0416' }),
-      onRate: (e) => this.setState({ rate: e.target.value }),
       onWeeks: (e) => this.setState({ weeks: e.target.value }),
       machineHours: (Math.round(mh * 10) / 10) + ' h',
       perClass: usd(mh * rate),
       totalLabel: s.repeat ? 'Whole semester (' + weeks + ' weeks)' : 'This class',
       total: usd(mh * rate * weeks),
-      costNote: !ready ? 'Pick a class session to see the cost.' : (s.mode === 0 ? 'On-site classes run on the lab room machines, so there is no AWS cost.' : cloud + ' students \u00d7 ' + (Math.round(hrs * 100) / 100) + ' h' + (s.prewarm ? ' (incl. 10 min prewarm)' : '') + ' \u00d7 $' + rate + ' per hour. Estimate only: compute in us-east-1, Linux, excluding storage and data transfer. Spot prices change and can be interrupted \u2014 check the AWS pricing page before you rely on it.'),
+      costNote: !ready ? 'Pick a class session to see the cost.' : (s.mode === 0 ? 'On-site classes run on the lab room machines, so there is no AWS cost.' : cloud + ' students \u00d7 ' + (Math.round(hrs * 100) / 100) + ' h' + (s.prewarm ? ' (incl. 10 min prewarm)' : '') + ' \u00d7 $' + rate + ' per hour. Estimate only: ' + MACHINE.type + ' in ' + MACHINE.region + ', including the 30 GB disk, excluding data transfer.'),
       confirm: () => this.confirm(),
       useAll: s.allStudents, editing: !s.allStudents, enrolled: String(enrolled),
       courseCodeShort: s.course >= 0 ? this.courses[s.course].code : 'this course',
@@ -718,27 +718,7 @@ class SchedulePage extends React.Component {
                       <div style={{ display: "flex", flexWrap: "wrap", gap: "24px", alignItems: "stretch", border: "1px solid #DDDDDD", borderRadius: "6px", padding: "20px" }}>
                         <img src="/images/calculator.jpg" alt="" style={{ width: "130px", height: "144px", objectFit: "contain", flex: "none", alignSelf: "center" }} />
                         <div style={{ flex: "1 1 360px", minWidth: "0", display: "flex", flexDirection: "column", gap: "14px" }}>
-                          <div style={{ display: "flex", flexWrap: "wrap", gap: "16px 20px", alignItems: "flex-end" }}>
-                            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                              <label htmlFor="aws-type" style={{ fontSize: "13px", fontWeight: "600", color: "#111" }}>
-                                Pricing
-                              </label>
-                              <select id="aws-type" value={v.priceKind} onChange={v.onPriceKind} style={{ height: "40px", boxSizing: "border-box", border: "1px solid #C8C8C8", borderRadius: "4px", padding: "0 10px", font: "inherit", fontSize: "14px", background: "#FFFFFF", color: "#111" }}>
-                                <option value="ondemand">
-                                  On-Demand · t3.medium
-                                </option>
-                                <option value="spot">
-                                  Spot · t3.medium
-                                </option>
-                              </select>
-                            </div>
-                            <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                              <label htmlFor="aws-rate" style={{ fontSize: "13px", fontWeight: "600", color: "#111" }}>
-                                USD per machine-hour
-                              </label>
-                              <input id="aws-rate" type="number" step="0.0001" min="0" value={v.rate} onChange={v.onRate} style={{ height: "40px", boxSizing: "border-box", border: "1px solid #C8C8C8", borderRadius: "4px", padding: "0 10px", font: "inherit", fontSize: "14px", background: "#FFFFFF", color: "#111", width: "140px" }} />
-                            </div>
-                          </div>
+                          <MachinePrice />
                           <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "12px" }}>
                             <div style={{ background: "#F4F4F5", borderRadius: "6px", padding: "12px 14px", display: "flex", flexDirection: "column", gap: "4px" }}>
                               <span style={{ fontSize: "12px", color: "#555" }}>

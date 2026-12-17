@@ -309,11 +309,11 @@ class DocsPage extends React.Component {
                   Cost per class = students × (class hours + 10 min warm-up) × price per machine-hour.
                 </p>
                 <p style={{ margin: "0", fontSize: "15px", lineHeight: "1.6", color: "#333", background: "#F4F4F5", borderRadius: "6px", padding: "12px 16px" }}>
-                  Example: 35 students × 2 h 10 min × $0.0416 (t3.medium, On-Demand) ≈{" "}
+                  Example: 35 students × 2 h 10 min × $0.1236 (m7i-flex.large, On-Demand) ≈{" "}
                   <strong>
-                    $3.15
+                    $9.37
                   </strong>
-                  . Estimates exclude storage and data transfer; the actual cost counts only machines students used.
+                  . The price is set by the system and includes the 30 GB disk, but not data transfer.
                 </p>
               </section>
             </article>

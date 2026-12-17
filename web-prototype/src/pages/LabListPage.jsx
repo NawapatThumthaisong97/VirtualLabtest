@@ -1,11 +1,13 @@
 // Generated from design-reference/LabListPage.dc.html by dc2react.py — edit freely.
 import React from 'react';
+import MachinePrice from '../components/MachinePrice.jsx';
+import { MACHINE } from '../pricing.js';
 import '../styles/LabListPage.css';
 
 class LabListPage extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { filter: 'all', type: 'all', open: -1, shown: 0, priceKind: 'ondemand', rate: '0.0416', students: '35', tab: 'upcoming', extra: 0 };
+    this.state = { filter: 'all', type: 'all', open: -1, shown: 0, students: '35', tab: 'upcoming', extra: 0 };
     this.courses = { CS261: 'CS261 · Software Engineering', CS251: 'CS251 · Database Systems', CS223: 'CS223 · Programming' };
     this.today = new Date(2026, 11, 17);
     this.hrs = 130 / 60;
@@ -34,7 +36,7 @@ class LabListPage extends React.Component {
   }
   openLab(i) {
     const l = this.labs[i];
-    this.setState({ open: i, shown: i, priceKind: 'ondemand', rate: '0.0416', students: String(l.n), tab: 'upcoming', extra: 0 });
+    this.setState({ open: i, shown: i, students: String(l.n), tab: 'upcoming', extra: 0 });
   }
   navTo(k) {
     return (e) => { if (this.props.go) { if (e && e.preventDefault) e.preventDefault(); this.props.go(k); } };
@@ -51,7 +53,7 @@ class LabListPage extends React.Component {
         tagBg: l.online ? '#E0F0FF' : '#E8EEF7', tagFg: l.online ? '#0B5CAD' : '#1F4E8C',
         showCloud: l.online ? 'block' : 'none', showPc: l.online ? 'none' : 'block',
         students: l.n + ' students', room: l.online ? '— (cloud)' : l.room,
-        cost: l.online ? usd(l.n * this.hrs * 0.0416) : '$0.00', date: this.when(l),
+        cost: l.online ? usd(l.n * this.hrs * MACHINE.usdPerHour) : '$0.00', date: this.when(l),
         open: () => this.openLab(l.i),
         key: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.openLab(l.i); } }
       }))
@@ -60,20 +62,20 @@ class LabListPage extends React.Component {
 
     // detail
     const l = this.labs[s.shown];
-    const rate = Math.max(0, parseFloat(s.rate) || 0);
+    const rate = MACHINE.usdPerHour;
     const n = Math.max(0, parseInt(s.students, 10) || 0);
     const mh = n * this.hrs;
     const days = Math.round((l.day - this.today) / 86400000);
     const history = [14, 7].map((off, k) => {
       const att = l.n - (k === 0 ? 4 : 2);
-      const est = l.online ? l.n * this.hrs * 0.0416 : 0;
-      const act = l.online ? att * this.hrs * 0.0416 * 0.98 : 0;
+      const est = l.online ? l.n * this.hrs * MACHINE.usdPerHour : 0;
+      const act = l.online ? att * this.hrs * MACHINE.usdPerHour * 0.98 : 0;
       return { date: this.when(l, -off), att: att + ' / ' + l.n, est: usd(est), act: usd(act), actV: act };
     });
     const lastAct = history[1].act;
     const upcoming = [0, 7].map((off) => ({
       date: this.when(l, off),
-      where: l.online ? 'Cloud · us-east-1' : l.room,
+      where: l.online ? 'Cloud · ap-southeast-1' : l.room,
       status: l.online ? (days + off === 0 ? 'Prewarm at ' + this.hh(l.sh - 1).replace(':00', ':50') : 'Scheduled · ' + l.n + ' machines') : (l.n + ' lab PCs reserved'),
       fg: l.online && days + off === 0 ? '#0B5CAD' : '#111111'
     }));
@@ -116,16 +118,14 @@ class LabListPage extends React.Component {
         schedText: this.fmtDay(l.day).slice(0, 3) + ' ' + this.hh(l.sh) + '\u2013' + this.hh(l.sh + 2) + ' on ' + this.fmtDay(l.day).slice(4) + (l.online ? '. Machines start 10 min early and stop at ' + this.hh(l.sh + 2) + '.' : ' in ' + l.room + '.'),
         histNote: l.online ? 'Actual cost only counts machines that students used, so it is usually a little below the estimate.' : 'On-site classes run on lab room PCs, so there is no AWS cost.'
       },
-      priceKind: s.priceKind, rate: s.rate, students: s.students,
-      onPriceKind: (e) => this.setState({ priceKind: e.target.value, rate: e.target.value === 'spot' ? '0.0160' : '0.0416' }),
-      onRate: (e) => this.setState({ rate: e.target.value }),
+      students: s.students,
       onStudents: (e) => this.setState({ students: e.target.value }),
       machineHours: l.online ? (Math.round(mh * 10) / 10) + ' h' : '0 h',
       perClass: l.online ? usd(mh * rate) : '$0.00',
       thirdLabel: l.online ? 'Last class (actual)' : 'If run online',
       thirdVal: l.online ? lastAct : usd(mh * rate),
       costNote: l.online
-        ? n + ' students × ' + (Math.round(this.hrs * 100) / 100) + ' h (2 h class + 10 min prewarm) × $' + rate + ' per hour. Estimate only: compute in us-east-1, Linux, excluding storage and data transfer.'
+        ? n + ' students × ' + (Math.round(this.hrs * 100) / 100) + ' h (2 h class + 10 min prewarm) × $' + rate + ' per hour. Estimate only: ' + MACHINE.type + ' in ' + MACHINE.region + ', including the 30 GB disk, excluding data transfer.'
         : 'This lab runs on ' + l.room + ' PCs, so it has no AWS cost. "If run online" shows what the same class would cost in the cloud (' + n + ' students × ' + (Math.round(this.hrs * 100) / 100) + ' h × $' + rate + ').',
       tabs,
       showUpcoming: s.tab === 'upcoming' ? 'flex' : 'none',
@@ -357,25 +357,7 @@ class LabListPage extends React.Component {
                       <img src="/images/calculator.jpg" alt="" style={{ width: "110px", height: "124px", objectFit: "contain", flex: "none", alignSelf: "center" }} />
                       <div style={{ flex: "1 1 420px", minWidth: "0", display: "flex", flexDirection: "column", gap: "14px" }}>
                         <div style={{ display: "flex", flexWrap: "wrap", gap: "16px 20px", alignItems: "flex-end" }}>
-                          <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                            <label htmlFor="d-type" style={{ fontSize: "13px", fontWeight: "600" }}>
-                              Pricing
-                            </label>
-                            <select id="d-type" value={v.priceKind} onChange={v.onPriceKind} style={{ height: "40px", boxSizing: "border-box", border: "1px solid #C8C8C8", borderRadius: "4px", padding: "0 10px", font: "inherit", fontSize: "14px", background: "#FFFFFF", color: "#111", cursor: "pointer" }}>
-                              <option value="ondemand">
-                                On-Demand · t3.medium
-                              </option>
-                              <option value="spot">
-                                Spot · t3.medium
-                              </option>
-                            </select>
-                          </div>
-                          <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                            <label htmlFor="d-rate" style={{ fontSize: "13px", fontWeight: "600" }}>
-                              USD per machine-hour
-                            </label>
-                            <input id="d-rate" type="number" step="0.0001" min="0" value={v.rate} onChange={v.onRate} style={{ height: "40px", boxSizing: "border-box", border: "1px solid #C8C8C8", borderRadius: "4px", padding: "0 10px", font: "inherit", fontSize: "14px", background: "#FFFFFF", color: "#111", width: "130px" }} />
-                          </div>
+                          <MachinePrice />
                           <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                             <label htmlFor="d-students" style={{ fontSize: "13px", fontWeight: "600" }}>
                               Students
