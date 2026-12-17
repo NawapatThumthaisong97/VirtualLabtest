@@ -592,6 +592,9 @@ class SessionService:
         try:
             request_id = sky.launch(task, cluster_name=cluster_name)
             job_id, handle = sky.stream_and_get(request_id)
+            # เครื่องพร้อมแล้ว เริ่มโหลด image: บันทึกทันที หน้าเว็บใช้ค่านี้บอกนักศึกษาว่าผ่านขั้นจองเครื่องแล้ว
+            new_session.sky_job_id = job_id
+            self.db.commit()
             self._wait_job_running(cluster_name, job_id)
             endpoints = sky_call(lambda: sky.get(sky.endpoints(cluster=cluster_name)))
         except Exception as e:
@@ -609,7 +612,6 @@ class SessionService:
             for port, url in endpoints.items()
         }
 
-        new_session.sky_job_id = job_id
         if new_session.gateway_token:
             # lab gateway: IP ภายในเก็บไว้ให้ Traefik (upstreams) นักศึกษาเห็นลิงก์ public (endpoints)
             new_session.upstreams = formatted_endpoints

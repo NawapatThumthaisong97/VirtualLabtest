@@ -62,6 +62,21 @@ class TestLaunchSuccess:
         [(cluster, task)] = fake_sky.launched
         assert task.secrets["ECR_TOKEN"].get_secret_value() == "fake-ecr-token"
 
+    def test_job_id_is_visible_while_loading(self, svc, db, world, fake_sky, monkeypatch):
+        """sky_job_id is saved while still PENDING, so the lab page knows the machine is up"""
+        seen = []
+        wait = svc._wait_job_running
+
+        def spy(cluster_name, job_id):
+            db.expire_all()  # อ่านจาก DB จริง ไม่ใช่ค่าที่ค้างใน object
+            [s] = sessions_of(db, world.user)
+            seen.append((s.status, s.sky_job_id))
+            wait(cluster_name, job_id)
+
+        monkeypatch.setattr(svc, "_wait_job_running", spy)
+        svc.create_session(world.user.id, world.k8s_lab.id)
+        assert seen == [(SessionStatus.PENDING, 1)]
+
     def test_expires_at_uses_lifespan(self, svc, db, world, fake_sky):
         """expires_at is about now + lifespan_minutes"""
         world.k8s_image.lifespan_minutes = 15

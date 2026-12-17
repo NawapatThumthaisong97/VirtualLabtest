@@ -12,6 +12,10 @@ export const primaryButton = cn(
   'inline-flex items-center justify-center gap-2.5 rounded-md bg-black font-semibold text-white no-underline hover:bg-[#2A2A2A] disabled:cursor-not-allowed disabled:opacity-60',
   focusRing,
 );
+export const ghostButton = cn(
+  'inline-flex items-center justify-center rounded-md border border-[#BDBDBD] bg-white font-semibold text-[#111] hover:bg-[#F1F1F1]',
+  focusRing,
+);
 export const cardMotion = styles.card;
 
 export function Page({ children, className }: { children: ReactNode; className?: string }) {
