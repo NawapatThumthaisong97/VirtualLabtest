@@ -21,14 +21,6 @@ export interface Announcement {
   authorName: string;
 }
 
-export interface CreateAnnouncementPayload {
-  message: string;
-}
-
-export interface UpdateAnnouncementPayload {
-  message: string;
-}
-
 export interface CourseDetail extends Courses {
   announcementIds: string[] | null;
   announcements: Announcement[];
@@ -221,39 +213,6 @@ export const coursesService = {
     };
   },
 
-  // Announcement APIs
-  createAnnouncement: async (courseId: string, payload: CreateAnnouncementPayload): Promise<Announcement> => {
-    const response = await apiClient.post<any>(`/courses/${courseId}/announcements`, {
-      message: payload.message,
-    });
-    const announcement = response as any;
-    
-    return {
-      id: announcement.id,
-      message: announcement.message,
-      createdAt: announcement.createdAt ?? announcement.created_at ?? '',
-      authorName: announcement.authorName ?? announcement.author_name ?? '',
-    };
-  },
-
-  updateAnnouncement: async (courseId: string, announcementId: string, payload: UpdateAnnouncementPayload): Promise<Announcement> => {
-    const response = await apiClient.patch<any>(`/courses/${courseId}/announcements/${announcementId}`, {
-      message: payload.message,
-    });
-    const announcement = response as any;
-    
-    return {
-      id: announcement.id,
-      message: announcement.message,
-      createdAt: announcement.createdAt ?? announcement.created_at ?? '',
-      authorName: announcement.authorName ?? announcement.author_name ?? '',
-    };
-  },
-
-  deleteAnnouncement: async (courseId: string, announcementId: string): Promise<void> => {
-    await apiClient.delete(`/courses/${courseId}/announcements/${announcementId}`);
-  },
-
   // Enrolled students (instructor / admin)
   getStudents: async (courseId: string): Promise<EnrolledStudent[]> => {
     const response = await apiClient.get<EnrolledStudent[]>(`/courses/${courseId}/students`);
@@ -281,10 +240,5 @@ export const coursesService = {
 
   restore: async (courseId: string): Promise<void> => {
     await apiClient.post(`/courses/${courseId}/restore`);
-  },
-
-  // Delete course
-  deleteCourse: async (courseId: string): Promise<void> => {
-    await apiClient.delete(`/courses/${courseId}`);
   },
 };

@@ -4,8 +4,20 @@ import { cn } from '../../lib/utils';
 import type { Lab, RunTarget, UpdateLabPayload } from '../../services/lab';
 import { isImageReady, type LabImage } from '../../services/labImage';
 import { fieldInput, fieldLabel, secondaryButton } from '../building/styles';
-import { RUN_TARGETS, toLocalInput } from '../instructor/LabForm';
 import { primaryButton } from '../student/ui';
+
+const RUN_TARGETS: { value: RunTarget; label: string }[] = [
+  { value: 'kubernetes', label: 'Lab machines (K3s)' },
+  { value: 'aws', label: 'Cloud (AWS EC2)' },
+  { value: 'auto', label: 'Auto' },
+];
+
+/** เวลาจาก backend (ISO) เป็นค่าที่ <input type="datetime-local"> รับ (เวลาท้องถิ่น) */
+function toLocalInput(iso: string | null): string {
+  const date = new Date(iso ?? '');
+  if (Number.isNaN(date.getTime())) return '';
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
 
 interface Props {
   lab: Lab;
