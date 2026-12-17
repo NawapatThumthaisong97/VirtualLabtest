@@ -6,11 +6,13 @@ import { createBrowserRouter } from 'react-router-dom';
 import RootLayout from '../components/Layout.tsx';
 import ProtectedRoute from '../components/ProtectedRoute.tsx';
 import { staffHomeFor } from '../utils/homePath';
-import HomePage from '../pages/Home.tsx';
 import ImagesPage from '../pages/Images.tsx';
 import CoursesPage from '../pages/Courses.tsx';
-import CourseDetailPage from '../pages/CourseDetail.tsx';
-import LabDetailPage from '../pages/LabDetail.tsx';
+import GetStartPage from '../pages/student/GetStart.tsx';
+import ChooseCoursePage from '../pages/student/ChooseCourse.tsx';
+import PickLabPage from '../pages/student/PickLab.tsx';
+import LabPage from '../pages/student/Lab.tsx';
+import GuidePage from '../pages/student/Guide.tsx';
 import LoginPage from '../pages/Login.tsx';
 import SSOCallbackPage from '../pages/SSOCallback.tsx';
 import InstructorPage from '../pages/Instructor.tsx';
@@ -36,21 +38,31 @@ export const router = createBrowserRouter([
   {
     element: <ProtectedRoute />,
     children: [
-      // Marketing / browsing pages: navbar + sidebar
       {
         element: <RootLayout />,
         children: [
-          {
-            path: '/',
-            element: <HomePage />,
-          },
           {
             path: '/images',
             element: <ImagesPage />,
           },
         ],
       },
-      // หน้าของนักศึกษา (วิชาที่ลงเรียน) — อาจารย์ / admin เด้งไปหน้าของตัวเอง (staffHomeFor)
+      // หน้าแรก: นักศึกษาได้ Get start, อาจารย์ / admin ไปหน้าจัดการวิชาจนกว่าจะมี Building Lab (docs/UI_REDESIGN.md PR 7)
+      {
+        element: <ProtectedRoute allowedRoles={['student']} redirectTo="/instructor/courses" />,
+        children: [
+          {
+            element: <RootLayout />,
+            children: [
+              {
+                path: '/',
+                element: <GetStartPage />,
+              },
+            ],
+          },
+        ],
+      },
+      // หน้าของนักศึกษา — อาจารย์ / admin เด้งไปหน้าของตัวเอง (staffHomeFor)
       {
         element: <ProtectedRoute allowedRoles={['student']} redirectTo={staffHomeFor} />,
         children: [
@@ -59,11 +71,19 @@ export const router = createBrowserRouter([
             children: [
               {
                 path: '/courses',
-                element: <CoursesPage />,
+                element: <ChooseCoursePage />,
               },
               {
                 path: '/courses/:courseId',
-                element: <CourseDetailPage />,
+                element: <PickLabPage />,
+              },
+              {
+                path: '/labs/:labId',
+                element: <LabPage />,
+              },
+              {
+                path: '/guide',
+                element: <GuidePage />,
               },
             ],
           },
@@ -81,7 +101,7 @@ export const router = createBrowserRouter([
                 element: <InstructorPage />,
               },
               {
-                // Instructor Console: การ์ดวิชาที่สอน (หน้าเดียวกับ /courses ของนักศึกษา)
+                // Instructor Console: การ์ดวิชาที่สอน 
                 path: '/instructor/courses',
                 element: (
                   <CoursesPage
@@ -136,22 +156,6 @@ export const router = createBrowserRouter([
               {
                 path: '/monitor',
                 element: <AdminMonitorPage />,
-              },
-            ],
-          },
-        ],
-      },
-      // Lab workspace pages: navbar + sidebar
-      // หน้าแลปของนักศึกษา — อาจารย์ / admin เด้งไปหน้าของตัวเอง (ดูเอกสารผ่านปุ่ม Instruction ในหน้าวิชาแทน)
-      {
-        element: <ProtectedRoute allowedRoles={['student']} redirectTo={staffHomeFor} />,
-        children: [
-          {
-            element: <RootLayout />,
-            children: [
-              {
-                path: '/labs/:labId',
-                element: <LabDetailPage />,
               },
             ],
           },

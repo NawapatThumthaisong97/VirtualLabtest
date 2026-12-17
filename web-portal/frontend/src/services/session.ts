@@ -26,6 +26,54 @@ export interface LabSession {
   endpoints: SessionEndpoints;
   status: string;
   started_at: string;
+  expires_at: string | null;
+  run_target: string | null;
+  node_name: string | null;
+}
+
+/** `GET /sessions` — SessionResponse เท่าที่หน้า lab ใช้ */
+interface SessionRow {
+  id: string;
+  lab_id: string | null;
+  status: 'pending' | 'running' | 'stopped' | 'failed';
+  endpoints: SessionEndpoints | null;
+  is_cloud: boolean;
+  node_name: string | null;
+  expires_at: string | null;
+  prelaunched_at: string | null;
+  claimed_at: string | null;
+  is_preview: boolean;
+}
+
+/** lab ที่นักศึกษาเปิดอยู่ — หน้าตาเดียวกันทั้งจาก POST และจากการกู้หลัง reload */
+export interface ActiveLab {
+  sessionId: string;
+  ready: boolean;
+  endpoints: SessionEndpoints;
+  cloud: boolean;
+  nodeName: string | null;
+  expiresAt: string | null;
+}
+
+/** เครื่องที่ scheduler เปิดรอไว้แต่นักศึกษายังไม่กด Start และ preview ไม่นับว่าเปิด lab อยู่ */
+export function findActiveLab(rows: SessionRow[], labId: string): ActiveLab | null {
+  const mine = rows.filter(
+    (s) =>
+      s.lab_id === labId &&
+      (s.status === 'running' || s.status === 'pending') &&
+      !s.is_preview &&
+      !(s.prelaunched_at && !s.claimed_at),
+  );
+  const row = mine.find((s) => s.status === 'running') ?? mine[0];
+  if (!row) return null;
+  return {
+    sessionId: row.id,
+    ready: row.status === 'running',
+    endpoints: row.endpoints ?? {},
+    cloud: row.is_cloud,
+    nodeName: row.node_name,
+    expiresAt: row.expires_at,
+  };
 }
 
 export const sessionService = {
@@ -34,11 +82,25 @@ export const sessionService = {
    * ไม่ได้ตอบทันทีแล้วให้ poll เอา ฉะนั้นฝั่ง UI ต้องมี loader คั่นไว้
    */
   // backend ใช้ user ที่ login (cookie) ไม่รับ user_id ใน body (schema extra=forbid → 422)
-  create: async (labId: string): Promise<LabSession> => {
+  create: async (labId: string): Promise<ActiveLab> => {
     const response = await apiClient.post<ApiResponse<LabSession>>('/sessions', {
       labId,
     });
-    return (response as unknown as ApiResponse<LabSession>).data;
+    const session = (response as unknown as ApiResponse<LabSession>).data;
+    return {
+      sessionId: session.session_id,
+      ready: true,
+      endpoints: session.endpoints,
+      cloud: session.run_target === 'aws',
+      nodeName: session.node_name,
+      expiresAt: session.expires_at,
+    };
+  },
+
+  /** lab นี้เปิดค้างอยู่ไหม — reload หรือปิดแท็บแล้วกลับมาต้องเจอ lab เดิม */
+  getActive: async (labId: string): Promise<ActiveLab | null> => {
+    const response = await apiClient.get<ApiResponse<SessionRow[]>>('/sessions');
+    return findActiveLab((response as unknown as ApiResponse<SessionRow[]>).data ?? [], labId);
   },
 
   /** ปิด session และสั่งลบ pod ทิ้ง */

@@ -35,17 +35,18 @@ describe('App shell', () => {
 
   it('student sees only student pages', () => {
     renderAt('/', 'student');
-    expect(links()).toEqual(['Get start', 'Lab list']);
+    expect(links()).toEqual(['Get start', 'Lab list', 'Student guide']);
   });
 
   it('instructor sees course management, not the student lab list', () => {
     renderAt('/', 'instructor');
-    expect(links()).toEqual(['Home', 'Courses management', 'Labs and images']);
+    expect(links()).toEqual(['Courses management', 'Labs and images']);
   });
 
   it.each([
     ['/courses/c1', 'student', 'Lab list'],
     ['/labs/l1', 'student', 'Lab list'],
+    ['/guide', 'student', 'Student guide'],
     ['/instructor', 'instructor', 'Labs and images'],
     ['/instructor/courses', 'instructor', 'Courses management'],
     ['/instructor/courses/c1/schedule', 'instructor', 'Courses management'],
