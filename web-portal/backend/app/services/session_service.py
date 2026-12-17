@@ -42,6 +42,7 @@ from app.exceptions.domain import (
     CloudBurstDisabledError,
     LabImageNotReadyError,
 )
+from app.utils.aws_instance import pick_instance
 from app.utils.logger import logger
 
 # session ที่ PENDING นานกว่านี้ถือว่าค้าง (launch จริง: K3s ~5 นาที, AWS ~2.5 นาที)
@@ -319,9 +320,19 @@ class SessionService:
             docker_args += ["-c", entrypoint]
         docker_run = "sudo docker run " + " ".join(shlex.quote(a) for a in docker_args)
 
+        instance_type = settings.AWS_INSTANCE_TYPE
+        if not instance_type:
+            picked = pick_instance(lab_image)
+            if picked is None:
+                raise ClusterOperationError(
+                    f"No AWS machine is big enough for this lab image "
+                    f"(CPU {lab_image.cpu_requirement}, RAM {lab_image.memory_requirement} GB)"
+                )
+            instance_type = picked.name
+
         resources: dict[str, Any] = {
             "infra": f"aws/{settings.AWS_REGION}",
-            "instance_type": settings.AWS_INSTANCE_TYPE,
+            "instance_type": instance_type,
             "disk_size": settings.AWS_DISK_SIZE,
             "image_id": settings.AWS_LAB_AMI,
             "autostop": self._autostop(lab_image, autostop_minutes),

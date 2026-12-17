@@ -47,7 +47,8 @@ webservice_skypilot_token: "{{ skypilot_backend_token | default('') }}"
 # backend ใช้ AWS เองแค่ขอ ECR token (ใส่ใน setup ของ lab ให้ EC2 docker pull ได้)
 webservice_aws_region: ap-southeast-1
 webservice_aws_lab_ami: ami-0da9046ec7f57f3af
-webservice_aws_instance_type: m7i-flex.large
+# ว่าง = เลือกเครื่องตาม CPU / RAM ของ lab image, ใส่ชื่อ (เช่น m7i-flex.large) = ทุก lab ใช้ชนิดนี้
+webservice_aws_instance_type: ""
 webservice_aws_disk_size: 30
 webservice_ecr_registry_host: 568318158381.dkr-ecr.ap-southeast-1.on.aws
 # key ของ IAM user Skypilot-IAM ชุดเดียวกับ role skypilot-node — ห้ามใช้ root
