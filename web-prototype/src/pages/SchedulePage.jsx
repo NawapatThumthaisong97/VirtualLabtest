@@ -55,11 +55,11 @@ class SchedulePage extends React.Component {
     const s = this.state;
     if (s.course < 0 || s.mode < 0) return;
     const c = this.courses[s.course];
-    const b = { code: c.code, lab: c.labs[s.lab] || c.labs[0], mode: s.mode, room: s.mode === 0 ? s.room : -1, start: s.start, end: s.end, date: s.date, repeat: false };
-    this.setState({ bookings: s.bookings.concat([b]), booking: false, toast: c.code + ' booked on ' + s.date + ', ' + s.start + '\u2013' + s.end + (s.mode === 0 ? ' in ' + this.rooms[s.room].name : ' (online)'), course: -1, mode: -1, lab: 0, bStep: 0, allStudents: true, slot: -1, dayView: '' });
+    const b = { code: c.code, lab: c.labs[s.lab] || c.labs[0], mode: s.mode, room: s.mode === 0 ? s.room : -1, start: s.start, end: s.end, date: s.date, repeat: false, pending: true };
+    this.setState({ bookings: s.bookings.concat([b]), booking: false, toast: 'Request sent: ' + c.code + ' on ' + s.date + ', ' + s.start + '\u2013' + s.end + (s.mode === 0 ? ' in ' + this.rooms[s.room].name : ' (online)') + '. Waiting for admin approval.', course: -1, mode: -1, lab: 0, bStep: 0, allStudents: true, slot: -1, dayView: '' });
     this.top();
     clearTimeout(this.t);
-    this.t = setTimeout(() => this.setState({ toast: '' }), 5000);
+    this.t = setTimeout(() => this.setState({ toast: '' }), 8000);
   }
   navTo(k) {
     return (e) => { if (this.props.go) { if (e && e.preventDefault) e.preventDefault(); this.props.go(k); } };
@@ -82,8 +82,10 @@ class SchedulePage extends React.Component {
         return iso === b.date;
       }).map((b) => ({
         text: b.start + ' ' + b.code + ' \u00b7 ' + b.lab,
-        edge: b.mode === 0 ? '#1F4E8C' : '#6D28D9',
-        bg: b.mode === 0 ? '#E8EEF7' : '#F1EBFD'
+        title: b.code + ' \u00b7 ' + b.lab + ', ' + b.start + '\u2013' + b.end + (b.pending ? ' (waiting for approval)' : ''),
+        outline: b.pending ? '1px dashed #B45309' : 'none',
+        edge: b.pending ? '#B45309' : b.mode === 0 ? '#1F4E8C' : '#6D28D9',
+        bg: b.pending ? '#FFFBEB' : b.mode === 0 ? '#E8EEF7' : '#F1EBFD'
       }));
       const today = iso === '2026-12-17';
       cells.push({ label: String(d.getDate()), events, bg: inMonth ? '#FFFFFF' : '#FAFAFA', color: inMonth ? (today ? '#0A6CC2' : '#111111') : '#6B6B6B', weight: today ? '700' : '500' });
@@ -104,7 +106,7 @@ class SchedulePage extends React.Component {
     const usd = (v) => '$' + v.toFixed(2);
     const onsite = s.mode === 0;
     const slotOf = (st) => this.SLOTS.findIndex((x) => x[0] === st);
-    const roomBook = this.others.concat(s.bookings.filter((x) => x.mode === 0 && x.room >= 0).map((x) => ({ room: x.room, date: x.date, slot: slotOf(x.start), who: x.code + ' \u00b7 ' + x.lab, mine: true })));
+    const roomBook = this.others.concat(s.bookings.filter((x) => x.mode === 0 && x.room >= 0).map((x) => ({ room: x.room, date: x.date, slot: slotOf(x.start), who: x.code + ' \u00b7 ' + x.lab, mine: true, pending: x.pending })));
     const clash = [];
     const busyDays = new Set(onsite ? roomBook.filter((x) => x.room === s.room).map((x) => x.date) : []);
     const fmtDay = (iso) => { const d = new Date(iso + 'T00:00:00'); return isNaN(d) ? iso : ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getDay()] + ' ' + d.getDate() + ' ' + ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()]; };
@@ -202,7 +204,7 @@ class SchedulePage extends React.Component {
       daySlots: this.SLOTS.map((t, i) => {
         const b = s.dayView && onsite ? roomBook.find((x) => x.room === s.room && x.date === s.dayView && x.slot === i) : null;
         const sel = s.slot === i && s.date === s.dayView;
-        if (b) return { time: t[0] + '\u2013' + t[1], status: 'Booked \u00b7 ' + b.who, bg: '#F4F4F5', border: '#E5E5E5', fg: '#555555', ring: '3px solid transparent', btnShow: 'none', btnBg: '#111111', btnLabel: '', pick: () => {} };
+        if (b) return { time: t[0] + '\u2013' + t[1], status: (b.pending ? 'Waiting for approval \u00b7 ' : 'Booked \u00b7 ') + b.who, bg: '#F4F4F5', border: '#E5E5E5', fg: '#555555', ring: '3px solid transparent', btnShow: 'none', btnBg: '#111111', btnLabel: '', pick: () => {} };
         return { time: t[0] + '\u2013' + t[1], status: sel ? 'Your class' : 'Available', bg: sel ? '#FFFFFF' : '#F0FDF4', border: sel ? '#111111' : '#86EFAC', fg: sel ? '#111111' : '#14532D',
           ring: sel ? '3px solid #111111' : '3px solid transparent', btnShow: 'inline-flex', btnBg: sel ? '#111111' : '#15803D', btnLabel: sel ? 'Selected' : 'Select',
           pick: () => this.setState({ date: s.dayView, slot: i, start: t[0], end: t[1], dur: 120 }) };
@@ -238,10 +240,10 @@ class SchedulePage extends React.Component {
       b2Op: s.bStep === 2 ? 1 : 0, b2Pos: s.bStep === 2 ? 'relative' : 'absolute', b2Pointer: s.bStep === 2 ? 'inherit' : 'none',
       b2Hidden: s.bStep === 2 ? 'false' : 'true', b2Vis: s.bStep === 2 ? 'inherit' : 'hidden', b2VisDelay: s.bStep === 2 ? '0ms' : '400ms',
       b2Delay: s.bStep === 2 ? '220ms' : '0ms', b2Shift: s.bStep === 2 ? 'translateX(0)' : (s.bStep > 2 ? 'translateX(-24px)' : 'translateX(24px)'),
-      steps: [['Course & session'], ['Date & time'], ['AWS cost & confirm']].map(([l], k) => ({ n: String(k + 1), label: l, dot: k <= s.bStep ? '#000000' : '#C8C8C8', fg: k <= s.bStep ? '#111111' : '#737373', sep: k < 2 ? 'inline-block' : 'none' })),
+      steps: [['Course & session'], ['Date & time'], ['AWS cost & send']].map(([l], k) => ({ n: String(k + 1), label: l, dot: k <= s.bStep ? '#000000' : '#C8C8C8', fg: k <= s.bStep ? '#111111' : '#737373', sep: k < 2 ? 'inline-block' : 'none' })),
       backLabel: s.bStep === 0 ? 'Cancel' : '\u2190 Back',
       backStep: () => { if (s.bStep === 0) { this.setState({ booking: false }); } else { this.setState({ bStep: s.bStep - 1 }); } this.top(); },
-      fwdLabel: s.bStep < 2 ? 'Continue' : 'Confirm booking',
+      fwdLabel: s.bStep < 2 ? 'Continue' : 'Send request',
       forward: () => { if ((s.bStep === 0 && !ready) || (s.bStep === 1 && s.slot < 0)) return; if (s.bStep < 2) { this.setState({ bStep: s.bStep + 1 }); this.top(); } else { this.confirm(); } },
       fwdDisabled: ((s.bStep === 0 && !ready) || (s.bStep === 1 && s.slot < 0)) ? 'true' : 'false',
       fwdDim: ((s.bStep === 0 && !ready) || (s.bStep === 1 && s.slot < 0)) ? 0.4 : 1,
@@ -359,6 +361,10 @@ class SchedulePage extends React.Component {
                       <span style={{ width: "12px", height: "12px", borderRadius: "3px", background: "#6D28D9" }}></span>
                       Online
                     </span>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                      <span style={{ width: "12px", height: "12px", boxSizing: "border-box", borderRadius: "3px", background: "#FFFBEB", border: "1px dashed #B45309" }}></span>
+                      Waiting for approval
+                    </span>
                     <span style={{ fontSize: "15px", fontWeight: "600", color: "#111", marginLeft: "8px" }}>
                       December 2026
                     </span>
@@ -397,7 +403,7 @@ class SchedulePage extends React.Component {
                           </span>
                           {(cell.events || []).map((ev, i1) => (
                             <React.Fragment key={i1}>
-                              <span style={{ display: "block", fontSize: "11px", lineHeight: "1.35", padding: "3px 6px", borderRadius: "3px", borderLeft: `3px solid ${ev.edge}`, background: `${ev.bg}`, color: "#111", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              <span title={ev.title} style={{ outline: ev.outline, outlineOffset: "-1px", display: "block", fontSize: "11px", lineHeight: "1.35", padding: "3px 6px", borderRadius: "3px", borderLeft: `3px solid ${ev.edge}`, background: `${ev.bg}`, color: "#111", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                                 {ev.text}
                               </span>
                             </React.Fragment>
@@ -764,6 +770,9 @@ class SchedulePage extends React.Component {
                       <div style={{ padding: "18px 20px", display: "flex", flexDirection: "column", gap: "14px" }}>
                         <span style={{ fontSize: "15px", color: "#111" }}>
                           {v.summaryLine}
+                        </span>
+                        <span style={{ fontSize: "14px", color: "#555" }}>
+                          An admin reviews every request. You get an email when it is approved or rejected.
                         </span>
                       </div>
                     </div>

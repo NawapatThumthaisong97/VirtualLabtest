@@ -106,7 +106,7 @@ class DocsPage extends React.Component {
                       2 · Schedule
                     </span>
                     <span style={{ fontSize: "15px", lineHeight: "1.5" }}>
-                      Book a class time, online or in a lab room, and see the cost first.
+                      Request a class time, online or in a lab room, and see the cost first.
                     </span>
                   </div>
                   <div style={{ border: "1px solid #DDDDDD", borderRadius: "6px", padding: "16px 18px", display: "flex", flexDirection: "column", gap: "6px" }}>
@@ -229,9 +229,9 @@ class DocsPage extends React.Component {
                   </li>
                   <li>
                     <strong>
-                      AWS cost & confirm
+                      AWS cost & send
                     </strong>
-                    {" "}— check the cost per class and confirm.
+                    {" "}— check the cost per class and send the request. An admin approves it before the class is booked.
                   </li>
                 </ol>
               </section>
