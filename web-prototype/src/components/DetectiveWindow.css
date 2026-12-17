@@ -1,0 +1,5 @@
+@keyframes dw-run{0%,25%,100%{background:transparent;border-color:#C9C6C0}8%{background:#38BDF8;border-color:#0369A1}}
+.dw-run{animation:dw-run 1.6s linear infinite}
+@keyframes dw-bump{0%,100%{transform:none}30%{transform:translateX(7px)}65%{transform:translateX(-4px)}}
+.dw-bump{animation:dw-bump 320ms ease-out 1}
+@media (prefers-reduced-motion: reduce){.dw-run{animation:none;background:#BAE6FD;border-color:#0369A1}.dw-bump{animation:none}}

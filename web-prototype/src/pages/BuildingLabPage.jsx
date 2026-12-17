@@ -2,15 +2,29 @@
 import React from 'react';
 import { copyText } from '../copyText.js';
 import AdvancedSettings, { LAB_DEFAULTS } from '../components/AdvancedSettings.jsx';
+import DetectiveWindow from '../components/DetectiveWindow.jsx';
 import LabSheetStep from '../components/LabSheetStep.jsx';
+import ScanNotice from '../components/ScanNotice.jsx';
 import '../styles/BuildingLabPage.css';
 
 const PORT_NAMES = { 5050: 'pgAdmin', 5173: 'Client Server', 8080: 'VS Code Server', 8443: 'IDE Server Tools', 8888: 'JupyterLab' };
 
+// หน้าต่างนักสืบในแต่ละช่วง — เวลาจำลอง ของจริงมาจาก scan_status ของ backend
+const clock = (s) => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+const SCAN_VIEW = {
+  idle: () => ({ mode: 'progress', title: 'READY', text: '' }),
+  uploading: (s) => ({ mode: 'progress', title: 'UPLOADING ' + s.prog + '%', text: 'UPLOADING IMAGE...' }),
+  queued: () => ({ mode: 'wait', title: 'WAITING IN QUEUE', text: 'OTHER IMAGES ARE BEING SCANNED' }),
+  scanning: (s) => ({ mode: 'scan', title: 'SCANNING ' + clock(s.elapsed), text: 'LOOKING FOR VULNERABILITIES...' }),
+  passed: (s) => ({ mode: 'pass', title: 'SCAN PASSED', text: 'PASSED IN ' + clock(s.elapsed) }),
+  failed: () => ({ mode: 'fail', title: 'SCAN FAILED', text: 'SEE THE REASONS BELOW' }),
+  error: () => ({ mode: 'fail', title: 'SCAN ERROR', text: 'THE SCAN DID NOT FINISH' })
+};
+
 class BuildingLabPage extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { started: false, picked: -1, expanded: false, bigOn: false, bigIdx: 0, uploading: false, upState: 0, prog: 0, fileName: '', dragging: false, testing: false, portsOpen: true, settings: LAB_DEFAULTS[0], documenting: false, sheet: 'idle', sheetKey: 0, associating: false, course: -1, done: false };
+    this.state = { started: false, picked: -1, expanded: false, bigOn: false, bigIdx: 0, uploading: false, outcome: 'passed', phase: 'idle', prog: 0, elapsed: 0, fileName: '', dragging: false, testing: false, portsOpen: true, settings: LAB_DEFAULTS[0], documenting: false, sheet: 'idle', sheetKey: 0, associating: false, course: -1, done: false };
     this.subjects = [
       { name: 'Software Engineer', detail: 'Web, backend and team projects', plan: 'Lab Plan: Software Engineering Fundamentals\n\n1. Base OS: Ubuntu 22.04 LTS\n2. Language & runtime: Node.js 20 LTS and Java 17 (OpenJDK)\n3. Required tools: git, Docker CLI, Maven, VS Code Server\n4. Resources per student: 2 vCPU, 4 GB RAM, 20 GB disk\n5. Access & network: VS Code Server on port 8080, outbound internet allowed for package registries only' },
       { name: 'Database', detail: 'SQL, schema design and queries', plan: 'Lab Plan: Database Systems\n\n1. Base OS: Ubuntu 22.04 LTS\n2. Database engines: PostgreSQL 16 and MySQL 8.0\n3. Required tools: psql, mysql client, pgAdmin 4\n4. Resources per student: 2 vCPU, 4 GB RAM, 20 GB disk\n5. Access & network: pgAdmin on port 5050, database ports reachable only from the student\u2019s own lab' },
@@ -19,8 +33,8 @@ class BuildingLabPage extends React.Component {
   }
   componentWillUnmount() { clearTimeout(this.t); clearInterval(this.u); }
   next() {
-    if (!this.state.uploading) { this.setState({ uploading: true, upState: 0, prog: 0 }); this.toTop(); return; }
-    if (this.state.upState === 3 && !this.state.testing) { this.setState({ testing: true, portsOpen: true }); this.toTop(); return; }
+    if (!this.state.uploading) { this.setState({ uploading: true, phase: 'idle', prog: 0, elapsed: 0 }); this.toTop(); return; }
+    if (this.state.phase === 'passed' && !this.state.testing) { this.setState({ testing: true, portsOpen: true }); this.toTop(); return; }
     if (this.state.testing && !this.state.documenting) { this.setState({ documenting: true }); this.toTop(); return; }
     if (this.state.documenting && !this.state.associating) {
       if (this.state.sheet !== 'done') return;
@@ -32,25 +46,26 @@ class BuildingLabPage extends React.Component {
   // ไปขั้นผูกวิชา — มาจาก Next หลังอัปโหลด PDF เสร็จ หรือกด Skip
   associate() { this.setState({ associating: true, course: -1 }); this.toTop(); }
   upload() {
-    if (this.state.upState !== 0) return;
-    this.setState({ upState: 1, prog: 0 });
+    const { phase } = this.state;
+    if (phase === 'failed' || phase === 'error') { this.setState({ phase: 'idle', prog: 0, elapsed: 0, fileName: '' }); return; }
+    if (phase !== 'idle') return;
     clearInterval(this.u);
+    this.setState({ phase: 'uploading', prog: 0, elapsed: 0 });
+    let tick = 0; // ครึ่งวินาทีต่อครั้ง: อัปโหลด 5 วิ → รอคิว 3 วิ → สแกน 12 วิ
     this.u = setInterval(() => {
-      const n = this.state.prog + 1;
-      if (n >= 16) {
-        clearInterval(this.u);
-        this.setState({ prog: 16, upState: 3 });
-      } else {
-        this.setState({ prog: n, upState: n >= 6 ? 2 : 1 });
-      }
-    }, 400);
+      tick += 1;
+      if (tick <= 10) this.setState({ prog: tick * 10 });
+      else if (tick <= 16) this.setState({ phase: 'queued' });
+      else if (tick <= 40) this.setState({ phase: 'scanning', elapsed: Math.floor((tick - 17) / 2) });
+      else { clearInterval(this.u); this.setState({ phase: this.state.outcome, elapsed: 12 }); }
+    }, 500);
   }
   closeDone() {
     clearTimeout(this.t);
     clearInterval(this.u);
     this.setState({ done: false, started: false });
     this.toTop();
-    this.t = setTimeout(() => this.setState({ picked: -1, expanded: false, bigOn: false, uploading: false, upState: 0, prog: 0, fileName: '', testing: false, documenting: false, sheet: 'idle', sheetKey: this.state.sheetKey + 1, associating: false, course: -1 }), 700);
+    this.t = setTimeout(() => this.setState({ picked: -1, expanded: false, bigOn: false, uploading: false, phase: 'idle', prog: 0, elapsed: 0, fileName: '', testing: false, documenting: false, sheet: 'idle', sheetKey: this.state.sheetKey + 1, associating: false, course: -1 }), 700);
   }
   toTop() {
     try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
@@ -77,7 +92,7 @@ class BuildingLabPage extends React.Component {
       return;
     }
     if (this.state.uploading) {
-      this.setState({ uploading: false, upState: 0, prog: 0, fileName: '' });
+      this.setState({ uploading: false, phase: 'idle', prog: 0, elapsed: 0, fileName: '' });
       return;
     }
     if (this.state.picked >= 0) {
@@ -100,7 +115,9 @@ class BuildingLabPage extends React.Component {
     const edge = (n) => n === 0 ? '0px' : 'calc(' + col + ' * ' + n + ' + 32px * ' + n + ')';
     const b = this.state.bigIdx;
     const up = this.state.uploading;
-    const us = this.state.upState;
+    const ph = this.state.phase;
+    const idle = ph === 'idle';
+    const bad = ph === 'failed' || ph === 'error';
     const as = this.state.associating;
     const dc = this.state.documenting && !as;
     const te = this.state.testing && !this.state.documenting;
@@ -203,23 +220,23 @@ class BuildingLabPage extends React.Component {
       showAdvanced: up && !tested,
       settings: this.state.settings,
       settingDefaults: LAB_DEFAULTS[b],
-      settingsLocked: us !== 0,
+      settingsLocked: !idle,
       onSettings: (settings) => this.setState({ settings }),
       nextLabel: as ? 'Finish' : te ? 'Finish Testing' : 'Next Step',
-      nextDisabled: (up && !tested && us !== 3) || sheetWait || (as && c < 0) ? 'true' : 'false',
-      nextDim: (up && !tested && us !== 3) || sheetWait || (as && c < 0) ? 0.4 : 1,
-      nextCursor: (up && !tested && us !== 3) || sheetWait || (as && c < 0) ? 'not-allowed' : 'pointer',
+      nextDisabled: (up && !tested && ph !== 'passed') || sheetWait || (as && c < 0) ? 'true' : 'false',
+      nextDim: (up && !tested && ph !== 'passed') || sheetWait || (as && c < 0) ? 0.4 : 1,
+      nextCursor: (up && !tested && ph !== 'passed') || sheetWait || (as && c < 0) ? 'not-allowed' : 'pointer',
       leftBg: up ? '#D4D4D4' : '#252D3A',
       iconLayerOp: up ? 0 : 1,
       iconLayerDelay: up ? '0ms' : '250ms',
       formOp: up ? 1 : 0,
       formDelay: up ? '250ms' : '0ms',
       formPointer: up ? 'inherit' : 'none',
-      dropOp: up && us === 0 ? 1 : 0,
-      dropPointer: up && us === 0 ? 'inherit' : 'none',
-      dropDelay: up && us === 0 ? '250ms' : '0ms',
-      winOp: up && us > 0 ? 1 : 0,
-      winDelay: us > 0 ? '300ms' : '0ms',
+      dropOp: up && idle ? 1 : 0,
+      dropPointer: up && idle ? 'inherit' : 'none',
+      dropDelay: up && idle ? '250ms' : '0ms',
+      winOp: up && !idle ? 1 : 0,
+      winDelay: !idle ? '300ms' : '0ms',
       dropBorder: this.state.dragging ? '#111111' : this.state.fileName ? '#15803D' : '#A3A3A3',
       dropBg: this.state.dragging ? '#F4F4F5' : '#FFFFFF',
       dropTitle: this.state.fileName ? this.state.fileName : 'Drag and drop your image here',
@@ -229,14 +246,13 @@ class BuildingLabPage extends React.Component {
       onDragLeave: () => this.setState({ dragging: false }),
       onDrop: (e) => { e.preventDefault(); const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; this.setState({ dragging: false, fileName: f ? f.name : this.state.fileName }); },
       iconPointer: up ? 'none' : 'inherit',
-      winTitle: ['READY', 'UPLOADING...', 'SCANNING...', 'SCAN FINISHED'][us],
-      winText: ['WAITING FOR YOUR IMAGE...', 'UPLOADING IMAGE...', 'SCANNING WITH TRIVY...', 'SCAN FINISHED \u2014 VIEW THE REPORT'][us],
-      walkClass: us === 1 || us === 2 ? 'walk' : '',
-      detX: 'calc(12px + (100% - 356px) * ' + (this.state.prog / 16) + ')',
-      segs: Array.from({ length: 16 }, (_, k) => k < this.state.prog
-        ? (us === 3 ? { bg: '#22C55E', border: '#15803D' } : { bg: '#38BDF8', border: '#0369A1' })
-        : { bg: 'transparent', border: '#C9C6C0' }),
-      uploadLabel: ['Upload image', 'Uploading\u2026', 'Scanning\u2026', 'Uploaded'][us],
+      scanView: SCAN_VIEW[ph](this.state),
+      scanProgress: this.state.prog / 100,
+      phase: ph,
+      outcome: this.state.outcome,
+      onOutcome: (outcome) => this.setState({ outcome }),
+      uploadLabel: bad ? 'Upload again' : { idle: 'Upload image', uploading: 'Uploading\u2026', queued: 'In queue\u2026', scanning: 'Scanning\u2026', passed: 'Uploaded' }[ph],
+      uploadBusy: !idle && !bad,
       upload: () => this.upload(),
       next: () => this.next(),
       cardsOpacity: has ? 0 : 1,
@@ -588,7 +604,7 @@ class BuildingLabPage extends React.Component {
                                   </label>
                                   <input id="up-3" type="text" placeholder="registry.example.edu/cs-lab" style={{ height: "36px", boxSizing: "border-box", border: "1px solid #C8C8C8", borderRadius: "4px", padding: "0 10px", font: "inherit", fontSize: "14px", background: "#F4F4F5", color: "#111" }} />
                                 </div>
-                                <button type="button" onClick={v.upload} style={{ marginTop: "6px", minHeight: "40px", border: "0", borderRadius: "4px", cursor: "pointer", background: "#111111", color: "#FFFFFF", font: "inherit", fontSize: "15px", fontWeight: "600" }}>
+                                <button type="button" onClick={v.upload} disabled={v.uploadBusy} style={{ opacity: v.uploadBusy ? 0.4 : 1, cursor: v.uploadBusy ? "default" : "pointer", marginTop: "6px", minHeight: "40px", border: "0", borderRadius: "4px", background: "#111111", color: "#FFFFFF", font: "inherit", fontSize: "15px", fontWeight: "600" }}>
                                   {v.uploadLabel}
                                 </button>
                               </div>
@@ -629,39 +645,8 @@ class BuildingLabPage extends React.Component {
                               </span>
                               <input type="file" onChange={v.onFile} aria-label="Choose an image file" style={{ position: "absolute", width: "1px", height: "1px", opacity: "0", overflow: "hidden" }} />
                             </label>
-                            <div style={{ gridArea: "1 / 1", display: "flex", flexDirection: "column", border: "3px solid #1E3A8A", borderRadius: "4px", overflow: "hidden", background: "#ECEAE6", fontFamily: "'VT323', ui-monospace, monospace", pointerEvents: "none", opacity: `${v.winOp}`, transition: `opacity 400ms ease ${v.winDelay}` }}>
-                              <div style={{ height: "40px", flex: "none", background: "#1D4ED8", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 6px 0 12px" }}>
-                                <span style={{ color: "#FFFFFF", fontSize: "30px", letterSpacing: "0.04em" }}>
-                                  {v.winTitle}
-                                </span>
-                                <span aria-hidden="true" style={{ display: "flex", gap: "4px" }}>
-                                  <span style={{ width: "24px", height: "22px", boxSizing: "border-box", border: "2px solid #111", background: "#E5E7EB", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "20px", lineHeight: "1", color: "#111" }}>
-                                    _
-                                  </span>
-                                  <span style={{ width: "24px", height: "22px", boxSizing: "border-box", border: "2px solid #111", background: "#E5E7EB", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "20px", lineHeight: "1", color: "#111" }}>
-                                    □
-                                  </span>
-                                  <span style={{ width: "24px", height: "22px", boxSizing: "border-box", border: "2px solid #111", background: "#E5E7EB", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "20px", lineHeight: "1", color: "#111" }}>
-                                    ×
-                                  </span>
-                                </span>
-                              </div>
-                              <div style={{ flex: "1", minHeight: "0", position: "relative", overflow: "hidden" }}>
-                                <div className="vl-srv" aria-hidden="true" style={{ position: "absolute", right: "24px", bottom: "16px" }}></div>
-                                <div className={`vl-det ${v.walkClass}`} role="img" aria-label="Detective scanning the image" style={{ position: "absolute", bottom: "12px", left: `${v.detX}`, transition: "left 400ms linear" }}></div>
-                              </div>
-                              <div style={{ flex: "none", padding: "8px 14px 12px", display: "flex", flexDirection: "column", gap: "8px", alignItems: "center" }}>
-                                <div style={{ display: "flex", gap: "4px", width: "100%" }}>
-                                  {(v.segs || []).map((sg, i0) => (
-                                    <React.Fragment key={i0}>
-                                      <span style={{ flex: "1", height: "18px", boxSizing: "border-box", border: `2px solid ${sg.border}`, background: `${sg.bg}`, borderRadius: "2px", transition: "background-color 200ms ease" }}></span>
-                                    </React.Fragment>
-                                  ))}
-                                </div>
-                                <span style={{ fontSize: "26px", color: "#111", letterSpacing: "0.06em" }}>
-                                  {v.winText}
-                                </span>
-                              </div>
+                            <div style={{ gridArea: "1 / 1", minWidth: "0", minHeight: "0", display: "flex", pointerEvents: "none", opacity: `${v.winOp}`, transition: `opacity 400ms ease ${v.winDelay}` }}>
+                              <DetectiveWindow mode={v.scanView.mode} progress={v.scanProgress} title={v.scanView.title} text={v.scanView.text} />
                             </div>
                           </div>
                         </div>
@@ -669,6 +654,9 @@ class BuildingLabPage extends React.Component {
                     </>
                   ) : null}
                 </div>
+                {v.showAdvanced ? (
+                  <ScanNotice phase={v.phase} outcome={v.outcome} onOutcome={v.onOutcome} />
+                ) : null}
                 {v.showAdvanced ? (
                   <AdvancedSettings subject={v.bigName} values={v.settings} defaults={v.settingDefaults} locked={v.settingsLocked} onChange={v.onSettings} />
                 ) : null}

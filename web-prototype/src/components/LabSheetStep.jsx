@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
+import DetectiveWindow from './DetectiveWindow.jsx';
 
 // ขั้นอัปโหลดเอกสาร (PDF) ใน Building Lab — หน้าตาเดียวกับขั้นอัปโหลด image
 // ไม่บังคับ: ปุ่ม Skip อยู่ที่ BuildingLabPage ไฟล์ที่อัปโหลดคือ Instruction ที่นักศึกษาเห็น
 // ขีดจำกัด 50 MB ตรงกับ DOC_MAX_BYTES ของ backend
 const MAX_BYTES = 50 * 1024 * 1024;
-const SEGMENTS = 16;
-const PIXEL_BTN = { width: 24, height: 22, boxSizing: 'border-box', border: '2px solid #111', background: '#E5E7EB', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20, lineHeight: 1, color: '#111' };
+const TICKS = 16;
 const FIELD = { height: 36, boxSizing: 'border-box', border: '1px solid #C8C8C8', borderRadius: 4, padding: '0 10px', font: 'inherit', fontSize: 14, background: '#F4F4F5', color: '#111', width: '100%' };
 
 function problemWith(file) {
@@ -38,7 +38,7 @@ export default function LabSheetStep({ subject, active, status, onStatus }) {
     timer.current = setInterval(() => {
       n += 1;
       setProgress(n);
-      if (n >= SEGMENTS) {
+      if (n >= TICKS) {
         clearInterval(timer.current);
         onStatus('done');
       }
@@ -110,29 +110,12 @@ export default function LabSheetStep({ subject, active, status, onStatus }) {
               <input type="file" accept="application/pdf,.pdf" aria-label="Choose a PDF file" onChange={(e) => { choose(e.target.files[0]); e.target.value = ''; }} style={{ position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden' }} />
             </label>
           ) : (
-            <div role="status" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', border: '3px solid #1E3A8A', borderRadius: 4, overflow: 'hidden', background: '#ECEAE6', fontFamily: "'VT323', ui-monospace, monospace" }}>
-              <div style={{ height: 40, flex: 'none', background: '#1D4ED8', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 6px 0 12px' }}>
-                <span style={{ color: '#FFF', fontSize: 30, letterSpacing: '0.04em' }}>{done ? 'UPLOAD FINISHED' : 'UPLOADING...'}</span>
-                <span aria-hidden="true" style={{ display: 'flex', gap: 4 }}>
-                  {['_', '□', '×'].map((c) => <span key={c} style={PIXEL_BTN}>{c}</span>)}
-                </span>
-              </div>
-              <div style={{ flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' }}>
-                <div className="vl-srv" aria-hidden="true" style={{ position: 'absolute', right: 24, bottom: 16 }} />
-                <div className={`vl-det ${done ? '' : 'walk'}`} aria-hidden="true" style={{ position: 'absolute', bottom: 12, left: `calc(12px + (100% - 356px) * ${progress / SEGMENTS})`, transition: 'left 150ms linear' }} />
-              </div>
-              <div style={{ flex: 'none', padding: '8px 14px 12px', display: 'flex', flexDirection: 'column', gap: 8, alignItems: 'center' }}>
-                <div style={{ display: 'flex', gap: 4, width: '100%' }}>
-                  {Array.from({ length: SEGMENTS }, (_, k) => {
-                    const on = k < progress;
-                    return <span key={k} style={{ flex: 1, height: 18, boxSizing: 'border-box', borderRadius: 2, border: `2px solid ${on ? (done ? '#15803D' : '#0369A1') : '#C9C6C0'}`, background: on ? (done ? '#22C55E' : '#38BDF8') : 'transparent' }} />;
-                  })}
-                </div>
-                <span style={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 26, letterSpacing: '0.06em' }}>
-                  {done ? `${title || file.name} IS READY` : 'UPLOADING PDF...'}
-                </span>
-              </div>
-            </div>
+            <DetectiveWindow
+              mode={done ? 'pass' : 'progress'}
+              progress={progress / TICKS}
+              title={done ? 'UPLOAD FINISHED' : `UPLOADING ${Math.round((progress / TICKS) * 100)}%`}
+              text={done ? `${title || file.name} IS READY` : 'UPLOADING PDF...'}
+            />
           )}
         </div>
       </div>
