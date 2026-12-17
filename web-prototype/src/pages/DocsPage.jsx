@@ -114,7 +114,7 @@ class DocsPage extends React.Component {
                       3 · Run
                     </span>
                     <span style={{ fontSize: "15px", lineHeight: "1.5" }}>
-                      Machines start 10 minutes before class and stop when it ends.
+                      Machines start 10 minutes before class and stop when the lab's time limit is up.
                     </span>
                   </div>
                 </div>

@@ -115,7 +115,7 @@ class LabListPage extends React.Component {
         nextSub: l.online ? (days === 0 ? l.n + ' cloud machines warm up 10 minutes before class.' : l.n + ' cloud machines will warm up 10 minutes before class.') : l.room + ' — lab PCs load this template at ' + this.hh(l.sh - 1).replace(':00', ':50') + '.',
         upcoming, history, endTime: this.hh(l.sh + 2 + Math.floor(s.extra / 60)).replace(':00', ':' + String(s.extra % 60).padStart(2, '0')),
         allocated: String(l.n), notSigned: String(l.online ? 3 : 0),
-        schedText: this.fmtDay(l.day).slice(0, 3) + ' ' + this.hh(l.sh) + '\u2013' + this.hh(l.sh + 2) + ' on ' + this.fmtDay(l.day).slice(4) + (l.online ? '. Machines start 10 min early and stop at ' + this.hh(l.sh + 2) + '.' : ' in ' + l.room + '.'),
+        schedText: this.fmtDay(l.day).slice(0, 3) + ' ' + this.hh(l.sh) + '\u2013' + this.hh(l.sh + 2) + ' on ' + this.fmtDay(l.day).slice(4) + (l.online ? '. Machines start 10 min early.' : ' in ' + l.room + '.'),
         histNote: l.online ? 'Actual cost only counts machines that students used, so it is usually a little below the estimate.' : 'On-site classes run on lab room PCs, so there is no AWS cost.'
       },
       students: s.students,

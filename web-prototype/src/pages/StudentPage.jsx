@@ -71,7 +71,7 @@ class StudentPage extends React.Component {
     const labsOf = (c) => this.labs.map((l, i) => ({ ...l, i })).filter((l) => l.course === c);
     const when = (l) => l.dow + ' ' + l.day + ' Dec, ' + this.hh(l.sh) + '\u2013' + this.hh(l.sh + 2);
     const where = (l) => l.online ? 'Online' : l.room;
-    const status = (l) => this.isOpen(l) ? { t: 'Open now', bg: '#E6F4EA', fg: '#1E6B34' } : { t: 'Opens ' + l.dow + ' ' + l.day + ' Dec', bg: '#F1F1F1', fg: '#444444' };
+    const status = (l) => this.isOpen(l) ? { t: 'Class now', bg: '#E6F4EA', fg: '#1E6B34' } : { t: 'Class ' + l.dow + ' ' + l.day + ' Dec', bg: '#F1F1F1', fg: '#444444' };
     const cur = this.labs[s.lab];
     const open = this.isOpen(cur);
     const steps = ['Reserving your machine', 'Loading ' + cur.name, 'Opening your tools', 'Ready'];
@@ -94,7 +94,7 @@ class StudentPage extends React.Component {
         const ls = labsOf(c); const n = ls.filter((l) => this.isOpen(l)).length;
         const C = this.courses[c];
         return { code: C.code, title: C.title, icon: C.icon, count: ls.length + ' labs',
-          badge: n ? n + ' lab open now' : 'No lab open now', badgeBg: n ? '#E6F4EA' : '#F1F1F1', badgeFg: n ? '#1E6B34' : '#444444',
+          badge: n ? n + ' class now' : 'No class now', badgeBg: n ? '#E6F4EA' : '#F1F1F1', badgeFg: n ? '#1E6B34' : '#444444',
           pick: () => this.go('lab', { course: c }) };
       }),
       course,
@@ -108,18 +108,17 @@ class StudentPage extends React.Component {
         name: cur.name, when: when(cur), where: where(cur), plan: cur.plan, tools: cur.tools,
         icon: cur.online ? cloud : pc, iconAlt: cur.online ? 'Online' : 'On-site',
         hint: cur.online ? 'Online lab: open it from anywhere in your browser. Nothing to install.' : 'On-site lab: sit at any PC in ' + cur.room + ' and press Start lab. Your lab loads on that PC.',
-        locked: !open, btnBg: open ? '#000000' : '#9A9A9A', cursor: open ? 'pointer' : 'not-allowed',
-        note: open ? 'Open now until ' + this.hh(cur.sh + 2) : 'Opens ' + when(cur), noteFg: open ? '#1E6B34' : '#555555',
+                note: open ? 'Class is on until ' + this.hh(cur.sh + 2) : 'You can start before or after class, too', noteFg: open ? '#1E6B34' : '#555555',
         about: 'This lab provides a hands-on environment for you to learn and practice ' + (this.topics[cur.name] || 'the skills in this course') + '. Follow the steps below to complete the activities and generate the required results.',
         file: cur.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-lab-sheet.pdf',
         hasSheet: cur.name !== 'Team Project Sandbox', // ตัวอย่าง lab ที่อาจารย์ข้ามขั้นอัปโหลด PDF
         tool1: cur.tools[0],
         ports: (this.portMap[cur.name] || []).map(([name, port]) => ({ name, addr: 'http://10.10.7.24:' + port })),
-        runsOn: cur.online ? 'Cloud machine' : cur.room + ' PC',
-        left: '1 h 55 min (stops at ' + this.hh(cur.sh + 2) + ')'
+        runsOn: cur.online || !open ? 'Cloud machine' : cur.room + ' PC', // กดนอกห้องแลป = เครื่องบนคลาวด์
+        left: '2 h 00 min (stops at 15:05)' // time limit 120 นาทีนับจากกด Start (13:05)
       },
       others: labsOf(s.course).filter((l) => l.i !== s.lab).map((l) => ({ name: l.name, when: when(l), pick: () => this.go('page', { lab: l.i }) })),
-      startLab: () => { if (open) this.startLab(); },
+      startLab: () => { this.startLab(); },
       runTitle: ready ? 'Your lab is ready' : 'Starting your lab\u2026',
       runSteps: steps.map((label, k) => {
         const done = k < s.run || (k === 3 && ready);
@@ -399,7 +398,7 @@ class StudentPage extends React.Component {
                           {v.lab.note}
                         </span>
                       </div>
-                      <button type="button" className="vls-dark" onClick={v.startLab} disabled={v.lab.locked} style={{ minHeight: "48px", padding: "0 30px", border: "0", borderRadius: "6px", background: `${v.lab.btnBg}`, color: "#FFFFFF", font: "inherit", fontSize: "17px", fontWeight: "600", cursor: `${v.lab.cursor}`, display: "flex", alignItems: "center", gap: "10px" }}>
+                      <button type="button" className="vls-dark" onClick={v.startLab} style={{ minHeight: "48px", padding: "0 30px", border: "0", borderRadius: "6px", background: "#000000", color: "#FFFFFF", font: "inherit", fontSize: "17px", fontWeight: "600", cursor: "pointer", display: "flex", alignItems: "center", gap: "10px" }}>
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="#FFFFFF" aria-hidden="true">
                           <path d="M8 5v14l11-7z"></path>
                         </svg>
@@ -504,11 +503,11 @@ class StudentPage extends React.Component {
                               When you finish
                             </span>
                             <p style={{ margin: "0" }}>
-                              Save your results, then press{" "}
+                              Save your results outside the lab, then press{" "}
                               <strong>
                                 Stop lab
                               </strong>
-                              . Your files are kept for next time.
+                              . Files left in the lab are deleted.
                             </p>
                           </div>
                           <span style={{ alignSelf: "center", fontSize: "11px", color: "#888", marginTop: "12px" }}>
@@ -650,7 +649,7 @@ class StudentPage extends React.Component {
                         <strong>
                           Start lab
                         </strong>
-                        {" "}button only works while your class is open. Before that, the page shows when it opens.
+                        {" "}button works any time, so you can also practice from home before or after class.
                       </p>
                     </section>
                     <section style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
@@ -714,10 +713,10 @@ class StudentPage extends React.Component {
                       </h3>
                       <ul style={{ margin: "0", paddingLeft: "22px", fontSize: "16px", lineHeight: "1.7", color: "#333" }}>
                         <li>
-                          Your lab stops on its own when class time ends, so save your work as you go.
+                          Your lab stops on its own when its time limit is up. The time left is shown on the lab page.
                         </li>
                         <li>
-                          Your files are kept when the lab stops. Next time you start, you pick up where you left off.
+                          Files in the lab are deleted when it stops. Download your work or push it to Git first.
                         </li>
                         <li>
                           Something stuck? Press{" "}
@@ -728,7 +727,7 @@ class StudentPage extends React.Component {
                           <strong>
                             Start lab
                           </strong>
-                          {" "}again to restart it. Your files stay.
+                          {" "}again to restart it. Save your files first, because the new lab starts empty.
                         </li>
                       </ul>
                     </section>
@@ -827,7 +826,7 @@ class StudentPage extends React.Component {
                           </div>
                           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "14px" }}>
                             <span style={{ flex: "1 1 280px", fontSize: "13px", color: "#555" }}>
-                              Your files are kept when the lab stops, so you can pick up where you left off next time.
+                              Files are deleted when the lab stops. Save your work somewhere else first.
                             </span>
                             <button type="button" className="vls-ghost" onClick={v.stopLab} style={{ minHeight: "48px", padding: "0 26px", border: "1px solid #E3B4B4", borderRadius: "6px", background: "#FFFFFF", color: "#B42318", font: "inherit", fontSize: "16px", fontWeight: "600", cursor: "pointer" }}>
                               Stop lab
