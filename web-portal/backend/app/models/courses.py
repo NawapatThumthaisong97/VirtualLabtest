@@ -14,6 +14,7 @@ class Course(Base):
     code = Column(String(50), unique=True, nullable=False, index=True)
     name = Column(String(255), nullable=False)
     lecturer_name = Column(String(255), nullable=False)
+    semester = Column(String(20), nullable=True)  # "1/2026" (null = ไม่ได้ระบุ)
     image_url = Column(String(2048), nullable=True)
     background_key = Column(String(50), nullable=True)
     icon_key = Column(String(50), nullable=True)
@@ -21,6 +22,7 @@ class Course(Base):
     created_at = Column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+    # ไม่ null = archive ไว้: ซ่อนจากทุกคน กู้คืนได้ (course_management_service)
     deleted_at = Column(DateTime(timezone=True), nullable=True, index=True)
     creator = relationship(
         "User", back_populates="created_courses", foreign_keys=[created_by]

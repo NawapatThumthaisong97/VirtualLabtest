@@ -1,5 +1,5 @@
 /**
- * Schedule Lab ของอาจารย์: ปฏิทินคาบทุกวิชา + จองคาบ (admin อนุมัติ) — Route: /instructor/schedule (?lab= เปิดจองเลย)
+ * Schedule Lab ของอาจารย์: ปฏิทินคาบทุกวิชา + จองคาบ (admin อนุมัติ) — Route: /instructor/schedule (?lab= / ?course= เปิดจองเลย)
  * หน้าตาและจังหวะสลับหน้าตามหน้าจำลอง (web-prototype/src/pages/SchedulePage.jsx)
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -20,10 +20,12 @@ const MOTION = { '--fade': '400ms', '--move': '560ms', '--wait': '250ms', '--nex
 export default function SchedulePage() {
   const [params, setParams] = useSearchParams();
   const linkedLab = params.get('lab') ?? undefined;
+  const linkedCourse = params.get('course') ?? undefined;
+  const linked = Boolean(linkedLab || linkedCourse);
   const queryClient = useQueryClient();
   const { courses, data: groups, isPending, isError } = useStaffLabs();
 
-  const [booking, setBooking] = useState(Boolean(linkedLab));
+  const [booking, setBooking] = useState(linked);
   // key ใหม่ = เริ่มจองใหม่จากขั้นแรก
   const [round, setRound] = useState(0);
   const [sent, setSent] = useState('');
@@ -65,7 +67,7 @@ export default function SchedulePage() {
 
   const close = () => {
     setBooking(false);
-    if (linkedLab) setParams({}, { replace: true });
+    if (linked) setParams({}, { replace: true });
   };
   const open = () => {
     setRound(round + 1);
@@ -131,6 +133,7 @@ export default function SchedulePage() {
               onMonth={setMonth}
               label={label}
               initialLab={linkedLab}
+              initialCourse={linkedCourse}
               onCancel={close}
               onSent={(b, when) => {
                 close();

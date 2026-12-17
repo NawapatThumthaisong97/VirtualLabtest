@@ -7,6 +7,8 @@ export interface Courses {
   code: string;
   name: string;
   lecturerName: string;
+  /** "1/2026" */
+  semester?: string | null;
   imageUrl: string | null;
   backgroundKey: BackgroundKey | null;
   iconKey: IconKey | null;
@@ -36,6 +38,7 @@ export interface CreateCoursePayload {
   code: string;
   name: string;
   lecturerName: string;
+  semester?: string | null;
   imageUrl?: string | null;
   backgroundKey?: BackgroundKey | null;
   iconKey?: IconKey | null;
@@ -47,6 +50,7 @@ interface CoursesApiResponse {
   code: string;
   name: string;
   lecturer_name?: string;
+  semester?: string | null;
   image_url?: string | null;
   lecturerName?: string;
   imageUrl?: string | null;
@@ -74,21 +78,64 @@ export interface EnrolledStudent {
   studentId: string | null;
   roleInCourse: 'student' | 'ta';
   enrolledAt: string;
+  /** lab ล่าสุดของวิชานี้ที่เคยเปิด */
+  lastLab: string | null;
+  /** เคย login แล้ว (false = อาจารย์เพิ่มรอไว้) */
+  signedIn: boolean;
 }
 
+/** คนที่มีบัญชีแล้วใส่แค่ studentId หรือ email ก็พอ */
+export interface StudentInput {
+  studentId: string;
+  name: string;
+  email: string;
+}
+
+export interface StudentsAdded {
+  added: number;
+  alreadyEnrolled: number;
+  /** index = ลำดับที่ส่งไป เริ่มที่ 0 */
+  errors: { index: number; message: string }[];
+}
+
+/** คาบที่อนุมัติแล้ว */
+export interface CourseSession {
+  id: string;
+  startsAt: string;
+  endsAt: string;
+  labId: string | null;
+  labTitle: string | null;
+  labImageId: string;
+  room: string | null;
+  online: boolean;
+}
+
+/** `GET /api/courses/{id}/overview` */
+export interface CourseOverview {
+  students: number;
+  labs: number;
+  sessions: CourseSession[];
+  awsCostUsd: number;
+}
+
+const listCourses = async (archived: boolean): Promise<Courses[]> => {
+  const response = await apiClient.get<CoursesApiResponse[]>('/courses', { params: archived ? { archived } : {} });
+  return (response as unknown as CoursesApiResponse[]).map((course) => ({
+    id: course.id,
+    code: course.code,
+    name: course.name,
+    lecturerName: course.lecturerName ?? course.lecturer_name ?? '',
+    semester: course.semester ?? null,
+    imageUrl: course.imageUrl ?? course.image_url ?? null,
+    backgroundKey: course.backgroundKey ?? course.background_key ?? null,
+    iconKey: course.iconKey ?? course.icon_key ?? null,
+  }));
+};
+
 export const coursesService = {
-  getAll: async (): Promise<Courses[]> => {
-    const response = await apiClient.get<CoursesApiResponse[]>('/courses');
-    return (response as unknown as CoursesApiResponse[]).map((course) => ({
-      id: course.id,
-      code: course.code,
-      name: course.name,
-      lecturerName: course.lecturerName ?? course.lecturer_name ?? '',
-      imageUrl: course.imageUrl ?? course.image_url ?? null,
-      backgroundKey: course.backgroundKey ?? course.background_key ?? null,
-      iconKey: course.iconKey ?? course.icon_key ?? null,
-    }));
-  },
+  getAll: () => listCourses(false),
+  /** วิชาที่ archive ไว้ ของผู้สอน */
+  getArchived: () => listCourses(true),
 
   getById: async (id: string): Promise<CourseDetail> => {
     const response = await apiClient.get<CoursesApiResponse>(`/courses/${id}`);
@@ -99,6 +146,7 @@ export const coursesService = {
       code: course.code,
       name: course.name,
       lecturerName: course.lecturerName ?? course.lecturer_name ?? '',
+      semester: course.semester ?? null,
       imageUrl: course.imageUrl ?? course.image_url ?? null,
       backgroundKey: course.backgroundKey ?? course.background_key ?? null,
       iconKey: course.iconKey ?? course.icon_key ?? null,
@@ -118,24 +166,22 @@ export const coursesService = {
       code: payload.code,
       name: payload.name,
       lecturer_name: payload.lecturerName,
+      semester: payload.semester || null,
       image_url: payload.imageUrl || null,
       background_key: payload.backgroundKey || null,
       icon_key: payload.iconKey || null,
       // created_by will be set from JWT token in backend
     };
 
-    console.log('📤 Creating course with payload:', apiPayload);
-
     const response = await apiClient.post<CoursesApiResponse>('/courses', apiPayload);
     const course = response as unknown as CoursesApiResponse;
-    
-    console.log('✅ Course created:', course);
     
     return {
       id: course.id,
       code: course.code,
       name: course.name,
       lecturerName: course.lecturerName ?? course.lecturer_name ?? '',
+      semester: course.semester ?? null,
       imageUrl: course.imageUrl ?? course.image_url ?? null,
       backgroundKey: course.backgroundKey ?? course.background_key ?? null,
       iconKey: course.iconKey ?? course.icon_key ?? null,
@@ -148,6 +194,7 @@ export const coursesService = {
     if (payload.code !== undefined) apiPayload.code = payload.code;
     if (payload.name !== undefined) apiPayload.name = payload.name;
     if (payload.lecturerName !== undefined) apiPayload.lecturer_name = payload.lecturerName;
+    if (payload.semester !== undefined) apiPayload.semester = payload.semester;
     if (payload.imageUrl !== undefined) apiPayload.image_url = payload.imageUrl;
     if (payload.backgroundKey !== undefined) apiPayload.background_key = payload.backgroundKey;
     if (payload.iconKey !== undefined) apiPayload.icon_key = payload.iconKey;
@@ -160,6 +207,7 @@ export const coursesService = {
       code: course.code,
       name: course.name,
       lecturerName: course.lecturerName ?? course.lecturer_name ?? '',
+      semester: course.semester ?? null,
       imageUrl: course.imageUrl ?? course.image_url ?? null,
       backgroundKey: course.backgroundKey ?? course.background_key ?? null,
       iconKey: course.iconKey ?? course.icon_key ?? null,
@@ -210,6 +258,29 @@ export const coursesService = {
   getStudents: async (courseId: string): Promise<EnrolledStudent[]> => {
     const response = await apiClient.get<EnrolledStudent[]>(`/courses/${courseId}/students`);
     return response as unknown as EnrolledStudent[];
+  },
+
+  addStudents: async (courseId: string, students: StudentInput[]): Promise<StudentsAdded> => {
+    const response = await apiClient.post(`/courses/${courseId}/students`, { students });
+    return response as unknown as StudentsAdded;
+  },
+
+  removeStudent: async (courseId: string, userId: string): Promise<void> => {
+    await apiClient.delete(`/courses/${courseId}/students/${userId}`);
+  },
+
+  getOverview: async (courseId: string): Promise<CourseOverview> => {
+    const response = await apiClient.get(`/courses/${courseId}/overview`);
+    return response as unknown as CourseOverview;
+  },
+
+  /** ซ่อนจากทุกคน ข้อมูลไม่ถูกลบ */
+  archive: async (courseId: string): Promise<void> => {
+    await apiClient.post(`/courses/${courseId}/archive`);
+  },
+
+  restore: async (courseId: string): Promise<void> => {
+    await apiClient.post(`/courses/${courseId}/restore`);
   },
 
   // Delete course

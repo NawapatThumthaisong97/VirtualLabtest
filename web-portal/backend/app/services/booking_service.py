@@ -133,6 +133,8 @@ def create_request(db: DbSession, user: User, body: BookingCreate) -> BookingIte
     """อาจารย์ของวิชา (หรือ admin) ส่งคำขอ → pending"""
     if _role(user) != "admin" and user.id not in {u.id for u in _instructors(db, body.course_id)}:
         raise ForbiddenError("ขอจองได้เฉพาะอาจารย์ของวิชานี้")
+    if db.query(Course.id).filter(Course.id == body.course_id, Course.deleted_at.is_(None)).first() is None:
+        raise NotFoundError("ไม่พบวิชานี้ หรือ archive ไปแล้ว")
     _lab_of_course(db, body.lab_id, body.course_id)
     _check_times(body.start_time, body.end_time, body.valid_from, body.valid_until)
     room, machines = _room_and_machines(db, body.course_id, body.mode, body.room, body.machines,
@@ -494,7 +496,7 @@ def get_course_calendar(db: DbSession, user: User, course_id: UUID, month: date)
 
 
 def get_options(db: DbSession, room_capacity: Optional[dict[str, int]]) -> SchedulerOptions:
-    courses = db.query(Course).order_by(Course.name).all()
+    courses = db.query(Course).filter(Course.deleted_at.is_(None)).order_by(Course.name).all()
     labs = db.query(Lab).filter(Lab.deleted_at.is_(None)).order_by(Lab.course_id, Lab.order_no).all()
     approved = {i.id for i in db.query(LabImage.id).filter(LabImage.status == ImageStatus.APPROVED)}
     return SchedulerOptions(

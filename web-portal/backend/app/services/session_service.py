@@ -384,7 +384,7 @@ class SessionService:
             raise UserNotFoundError(f"User with id {user_id} not found")
         
         lab = self.lab_repository.find_by_id(lab_id)
-        if not lab or lab.deleted_at is not None or lab.status != LabStatus.PUBLISHED:
+        if not lab or lab.deleted_at is not None or lab.status != LabStatus.PUBLISHED or lab.course.deleted_at is not None:
             raise LabNotFoundError(f"Lab with id {lab_id} not found")
 
         enrollment = (

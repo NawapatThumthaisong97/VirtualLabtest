@@ -26,15 +26,19 @@ from app.schemas.course_schema import (
     CourseCreateRequest,
     CourseDetailResponse,
     CourseResponse,
+    CourseOverviewResponse,
     CourseUpdateRequest,
     EnrolledStudentResponse,
+    StudentsAddRequest,
+    StudentsAddResponse,
 )
+from app.services.course_management_service import CourseManagementService
 from app.services.courses_service import CourseService
 from app.services.course_document_service import CourseDocumentService
 from app.controllers.course_controller import CourseController
 from app.middlewares.request_validation import require_non_empty_body
 from app.adapters.storage import content_disposition, get_storage
-from app.exceptions.domain import NotFoundError, ValidationError
+from app.exceptions.domain import ForbiddenError, NotFoundError, ValidationError
 from app.services.rbac_service import ResourceContextPolicy
 
 router = APIRouter()
@@ -77,6 +81,7 @@ def course_detail_response(
         code=course.code,
         name=course.name,
         lecturer_name=course.lecturer_name,
+        semester=course.semester,
         image_url=course.image_url,
         background_key=course.background_key,
         icon_key=course.icon_key,
@@ -141,13 +146,19 @@ def create_course(
 @router.get("", response_model=list[CourseResponse])
 def get_all_courses(
     request: Request,
+    archived: bool = False,
     current_user: User = Depends(get_current_user),
     controller: CourseController = Depends(get_course_controller),
+    db: Session = Depends(get_db),
     _: User = Depends(
         verify_permission("courses:read:self", allow_collection=True)
     ),
 ):
-    """คืนรายการวิชา (ต้อง login) - ถูกกรองตาม role อัตโนมัติ"""
+    """คืนรายการวิชา (ต้อง login) - ถูกกรองตาม role อัตโนมัติ (archived=true: เฉพาะวิชาที่ archive ไว้ ของผู้สอน)"""
+    if archived:
+        if current_user.role is UserRole.STUDENT:
+            raise ForbiddenError("Only instructors can view archived courses")
+        return [course_response(c, request) for c in CourseManagementService(db).archived(current_user)]
     # Admin เห็นทุกวิชา (มี courses:manage:global)
     # Instructor เห็นวิชาที่สร้างเองหรือสอน
     # Student เห็นเฉพาะวิชาที่ลงทะเบียน
@@ -416,34 +427,64 @@ def get_course_students(
     _: User = Depends(verify_permission("courses:read:self", context_policy=course_policy)),
 ):
     """รายชื่อนักศึกษา (student / ta) ที่ลงทะเบียนวิชานี้ — เฉพาะ instructor ของวิชาหรือ admin"""
-    from sqlalchemy import select
-
-    from app.exceptions.domain import ForbiddenError
-    from app.models.enrollment import Enrollment, RoleInCourse
-
     if current_user.role is UserRole.STUDENT:
         raise ForbiddenError("Only instructors can view the student list")
+    return CourseManagementService(db).students(course_id)
 
-    rows = db.execute(
-        select(User, Enrollment)
-        .join(Enrollment, Enrollment.user_id == User.id)
-        .where(
-            Enrollment.course_id == course_id,
-            Enrollment.role_in_course.in_([RoleInCourse.STUDENT, RoleInCourse.TA]),
-        )
-        .order_by(User.student_id.asc().nulls_last(), User.name.asc())
-    ).all()
-    return [
-        EnrolledStudentResponse(
-            id=user.id,
-            name=user.name,
-            email=user.email,
-            student_id=user.student_id,
-            role_in_course=enrollment.role_in_course.value,
-            enrolled_at=enrollment.enrolled_at,
-        )
-        for user, enrollment in rows
-    ]
+
+# ---------- Courses management ----------
+
+def get_management_service(db: Session = Depends(get_db)) -> CourseManagementService:
+    return CourseManagementService(db)
+
+
+course_staff = Depends(verify_permission("courses:update:course", context_policy=course_policy))
+
+
+@router.get("/{course_id}/overview", response_model=CourseOverviewResponse, dependencies=[course_staff])
+def get_course_overview(course_id: UUID, service: CourseManagementService = Depends(get_management_service)):
+    """จำนวนนักศึกษา / lab, คาบที่อนุมัติแล้วทุกคาบ และค่า AWS ของวิชา"""
+    return service.overview(course_id)
+
+
+@router.post("/{course_id}/students", response_model=StudentsAddResponse, dependencies=[course_staff])
+def add_course_students(
+    course_id: UUID,
+    body: StudentsAddRequest,
+    service: CourseManagementService = Depends(get_management_service),
+):
+    """เพิ่มนักศึกษา 1 คนหรือทั้งไฟล์ CSV แถวที่เพิ่มไม่ได้บอกเหตุผลใน errors"""
+    return service.add_students(course_id, body.students)
+
+
+@router.delete(
+    "/{course_id}/students/{user_id}", status_code=http_status.HTTP_204_NO_CONTENT, dependencies=[course_staff]
+)
+def remove_course_student(
+    course_id: UUID, user_id: UUID, service: CourseManagementService = Depends(get_management_service)
+):
+    service.remove_student(course_id, user_id)
+
+
+@router.post("/{course_id}/archive", status_code=http_status.HTTP_204_NO_CONTENT, dependencies=[course_staff])
+def archive_course(course_id: UUID, service: CourseManagementService = Depends(get_management_service)):
+    """ซ่อนวิชาจากทุกคน ข้อมูลไม่ถูกลบ (409 ถ้ายังมีคาบข้างหน้า / คำขอจอง / lab เปิดอยู่)"""
+    service.archive(course_id)
+
+
+@router.post(
+    "/{course_id}/restore",
+    response_model=CourseResponse,
+    # policy ของวิชาไม่เจอวิชาที่ archive แล้ว service จึงเช็กว่าเป็นผู้สอนเอง
+    dependencies=[Depends(verify_permission("courses:create:self"))],
+)
+def restore_course(
+    course_id: UUID,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    service: CourseManagementService = Depends(get_management_service),
+):
+    return course_response(service.restore(course_id, current_user), request)
 
 
 # ---------- เอกสารของวิชา (ไม่ผูก lab) ----------
