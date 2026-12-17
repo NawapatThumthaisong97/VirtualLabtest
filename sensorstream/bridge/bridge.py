@@ -1,4 +1,4 @@
-"""รับข้อความจากเซ็นเซอร์ทาง MQTT แล้วต่อท้าย CSV แยกไฟล์ตามวัน (เวลาไทย)"""
+"""รับข้อความจากเซ็นเซอร์ทาง MQTT ต่อท้าย CSV แยกไฟล์ตามวัน (เวลาไทย) และสั่งเริ่ม workflow ตามรอบ"""
 
 import csv
 import json
@@ -6,6 +6,10 @@ import logging
 import math
 import os
 import re
+import shlex
+import subprocess
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -69,6 +73,21 @@ def append(raw_dir, row):
     return path
 
 
+def trigger_loop(command, seconds, stop):
+    """สั่ง command ทุก seconds วินาที รอให้รอบก่อนจบก่อนเสมอ รอบที่เลยเวลาไปแล้วจะถูกข้าม"""
+    while not stop.wait(seconds - time.time() % seconds):
+        started = time.monotonic()
+        try:
+            done = subprocess.run(command, capture_output=True, text=True, timeout=seconds)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            log.error("workflow ล้มเหลว: %s", e)
+            continue
+        if done.returncode:
+            log.error("workflow ล้มเหลว (%s): %s", done.returncode, (done.stderr or done.stdout)[-2000:])
+        else:
+            log.info("workflow เสร็จใน %.1f วินาที", time.monotonic() - started)
+
+
 def main():
     import paho.mqtt.client as mqtt
 
@@ -96,10 +115,18 @@ def main():
     client.on_connect = on_connect
     client.on_message = on_message
     client.connect(env.get("MQTT_HOST", "127.0.0.1"), int(env.get("MQTT_PORT", "1883")))
+
+    stop = threading.Event()
+    command = shlex.split(env.get("TRIGGER_COMMAND", ""))
+    if command:
+        seconds = int(env.get("TRIGGER_SECONDS", "300"))
+        threading.Thread(target=trigger_loop, args=(command, seconds, stop), daemon=True).start()
     try:
         client.loop_forever()
     except KeyboardInterrupt:
         client.disconnect()
+    finally:
+        stop.set()
 
 
 if __name__ == "__main__":

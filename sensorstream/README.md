@@ -1,6 +1,12 @@
 # Sensorstream
 
-webcam ตรวจหาตุ๊กตาด้วย YOLOv8n แล้วส่งผลเป็น JSON เข้า MQTT ภาพไม่ถูกบันทึกและไม่ออกจากเครื่อง
+webcam ตรวจหาตุ๊กตาด้วย YOLOv8n ส่งผลเป็น JSON เข้า MQTT แล้ว workflow ของ FaaSr สรุปให้ทุก 5 นาที
+ว่าตุ๊กตาอยู่กี่ % ขยับกี่ครั้ง และหายช่วงไหน ภาพไม่ถูกบันทึกและไม่ออกจากเครื่อง
+
+```
+camera.py → Mosquitto → bridge.py → data/raw/<วันที่>.csv
+                            └─ ทุก 5 นาที → fetch_data → summarize → report → data/out/
+```
 
 ## เริ่มใช้
 
@@ -8,6 +14,7 @@ webcam ตรวจหาตุ๊กตาด้วย YOLOv8n แล้วส�
 cd sensorstream
 cp .env.example .env            # แล้วตั้ง MQTT_PASSWORD
 docker compose up -d            # Mosquitto ที่ 127.0.0.1:1883
+docker build -t sensorstream-faasr-local:2.0.0 faasr-local
 python3 -m venv camera/.venv
 camera/.venv/bin/pip install -r camera/requirements.txt
 
@@ -18,7 +25,7 @@ camera/.venv/bin/python camera/camera.py           # ส่งเข้า MQTT 
 
 ถ้า `--probe` เห็นตุ๊กตาเป็นคลาสอื่น ให้แก้ `DETECT_LABELS` ใน `.env`
 
-เปิดอีก terminal ให้ bridge เก็บข้อความลง `data/raw/<วันที่>.csv` (วันตามเวลาไทย):
+เปิดอีก terminal ให้ bridge เก็บ CSV และสั่ง workflow:
 
 ```bash
 python3 -m venv bridge/.venv
@@ -29,9 +36,18 @@ bridge/.venv/bin/python bridge/bridge.py
 
 ปิด bridge ชั่วคราวได้ Mosquitto เก็บข้อความไว้ให้ ไม่เกิน 1,000 ข้อความ (ราว 80 นาทีที่ส่งทุก 5 วินาที)
 
+## ผลลัพธ์
+
+ดูที่ `data/out/report.html` และ `data/out/summary.json` (ย้อนหลังรายวันที่ `data/out/history/`)
+สั่งสรุปทันทีไม่ต้องรอรอบ: `./faasr-local/run.sh`
+
+- **หาย** = ไม่เห็นติดกันอย่างน้อย 3 ครั้ง (ราว 15 วินาที)
+- **ไม่มีข้อมูล** = ไม่มีข้อความเกิน 30 วินาที เช่น ปิดกล้อง ไม่เอามาคิด %
+
 ## เทส
 
 ```bash
 (cd camera && python3 -m unittest)
 (cd bridge && python3 -m unittest)
+./faasr-local/run.sh test
 ```
