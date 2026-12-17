@@ -1,0 +1,42 @@
+/*
+ * ชั้นที่วางซ้อนที่เดียวกันแล้วเลื่อน + จางสลับกัน ใช้ใน Lab list และ Schedule Lab
+ * จังหวะของแต่ละหน้าตั้งผ่านตัวแปร ค่ามาจากหน้าจำลอง (web-prototype)
+ * ใช้คู่กับ layer(on) ใน utils/layer.ts
+ */
+.stack {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: clip;
+  /* เผื่อเงาและกรอบ focus ของการ์ดริมขอบ */
+  overflow-clip-margin: 14px;
+}
+
+.layer {
+  position: absolute;
+  inset: 0 0 auto;
+  grid-area: 1 / 1;
+  visibility: hidden;
+  opacity: 0;
+  transform: var(--next);
+  transition: opacity var(--fade) ease, transform var(--move) cubic-bezier(0.65, 0, 0.35, 1),
+    visibility 0s linear var(--fade);
+}
+
+.layer[data-past='true'] {
+  transform: var(--past, var(--next));
+}
+
+.layer[data-on='true'] {
+  position: relative;
+  visibility: inherit;
+  opacity: 1;
+  transform: none;
+  transition-delay: var(--wait), var(--wait), 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .layer {
+    transition: none !important;
+  }
+}

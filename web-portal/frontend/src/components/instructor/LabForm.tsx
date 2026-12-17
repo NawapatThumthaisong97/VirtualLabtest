@@ -29,14 +29,14 @@ interface LabFormProps {
   onManageImages: () => void
 }
 
-const RUN_TARGETS: { value: RunTarget; label: string; hint: string }[] = [
+export const RUN_TARGETS: { value: RunTarget; label: string; hint: string }[] = [
   { value: 'kubernetes', label: 'Lab machines (K3s)', hint: 'Runs on the lab cluster' },
   { value: 'aws', label: 'Cloud (AWS EC2)', hint: 'Image must be synced to ECR' },
   { value: 'auto', label: 'Auto', hint: 'Lab machine in class, cloud elsewhere' },
 ]
 
 /** datetime ของ backend (ISO + timezone) -> ค่าที่ <input type="datetime-local"> รับ (เวลาท้องถิ่น) */
-const toLocalInput = (iso: string | null | undefined): string => {
+export const toLocalInput = (iso: string | null | undefined): string => {
   if (!iso) return ''
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return ''

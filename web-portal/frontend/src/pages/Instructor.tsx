@@ -2,7 +2,8 @@
  * Instructor Course Management Page - Clean Architecture
  * Refactored into smaller components
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { ChevronRight, Plus, Bell, LayoutDashboard, FlaskConical, Users, Container } from 'lucide-react'
 import { cn } from '../lib/utils'
 import CreateCourseModal from '../components/CreateCourseModal'
@@ -49,6 +50,16 @@ export default function InstructorPage() {
       setLoading(false)
     }
   }
+
+  // ลิงก์จากหน้าอื่นเปิดวิชา + แท็บได้เลย: /instructor?course=<id>&tab=students
+  const [params] = useSearchParams()
+  const linkedCourse = params.get('course')
+  useEffect(() => {
+    if (!linkedCourse) return
+    if (params.get('tab') === 'students') setActiveTab('students')
+    void handleSelectCourse({ id: linkedCourse })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedCourse])
 
   const handleDeleteCourse = () => {
     // Clear selected course and refresh list

@@ -6,6 +6,7 @@ import type { LabClassTime } from '../services/lab';
 const ZONE = 'Asia/Bangkok';
 const DAY = new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, weekday: 'short', day: 'numeric', month: 'short' });
 const CLOCK = new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, hour: '2-digit', minute: '2-digit' });
+const FULL_DAY = new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
 /** backend ส่งเวลา UTC แบบไม่มี offset ได้ (datetime.utcnow) ถ้าไม่เติม Z เบราว์เซอร์จะนับเป็นเวลาท้องถิ่น */
 export function parseUtc(value: string): Date {
@@ -26,6 +27,13 @@ export function classWhen(slot: LabClassTime | null | undefined): string {
   const where = slot.online ? 'Online' : slot.room;
   return `${day(slot.startsAt)}, ${clock(slot.startsAt)}–${clock(slot.endsAt)}${where ? ` · ${where}` : ''}`;
 }
+
+/** "Thu 17 Dec 2026, 13:00–15:00" */
+export function classDate(slot: LabClassTime): string {
+  return `${fullDay(slot.startsAt)}, ${clock(slot.startsAt)}–${clock(slot.endsAt)}`;
+}
+
+export const fullDay = (value: string) => FULL_DAY.format(parseUtc(value)).replace(',', '');
 
 export function classStatus(slot: LabClassTime | null | undefined, now = Date.now()): string {
   if (!slot) return 'No class yet';

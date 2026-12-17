@@ -19,6 +19,7 @@ export interface Lab {
   runTarget: RunTarget;
   createdAt: string;
   updatedAt: string | null;
+  nextClass?: LabClassTime | null;
 }
 
 export interface CreateLabPayload {
@@ -123,6 +124,7 @@ interface LabApiResponse {
   createdAt?: string;
   updated_at?: string | null;
   updatedAt?: string | null;
+  nextClass?: LabClassTime | null;
 }
 
 const transformToLab = (lab: LabApiResponse): Lab => ({
@@ -138,6 +140,7 @@ const transformToLab = (lab: LabApiResponse): Lab => ({
   runTarget: lab.runTarget ?? lab.run_target ?? 'kubernetes',
   createdAt: lab.createdAt ?? lab.created_at ?? '',
   updatedAt: lab.updatedAt ?? lab.updated_at ?? null,
+  nextClass: lab.nextClass ?? null,
 });
 
 export const labService = {

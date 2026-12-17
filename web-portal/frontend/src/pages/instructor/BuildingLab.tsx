@@ -29,6 +29,7 @@ import labCreated from '../../assets/instructor/lab-created.jpg';
 import { coursesService } from '../../services/courses';
 import { apiErrorMessage, MAX_ARCHIVE_BYTES } from '../../services/labImage';
 import { copyText } from '../../utils/copyText';
+import { layer } from '../../utils/layer';
 import { useNow } from '../../utils/useNow';
 import { BUILD_STEPS } from './steps';
 
@@ -46,9 +47,6 @@ const HEADS: Record<Step, [string, string]> = {
 };
 const AREA_HEIGHT: Record<Step, number> = { subject: 268, plan: 400, upload: 400, test: 400, sheet: 400 };
 const COLLAPSE_MS = 760;
-
-/** ชั้นที่ซ่อนอยู่ต้องกดไม่ได้และ screen reader ไม่อ่าน */
-const layer = (on: boolean) => ({ 'data-on': on, 'aria-hidden': !on, inert: !on });
 
 function Arrow() {
   return (
