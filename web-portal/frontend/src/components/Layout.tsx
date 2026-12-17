@@ -1,11 +1,24 @@
 /**
  * Root Layout Component
- * Shared layout with Navigation and Footer (like Next.js layout.tsx)
+ * แถบหัวดำ + sidebar ตาม role (docs/UI_REDESIGN.md PR 2) ใช้กับหน้านักศึกษาและอาจารย์ทุกหน้า
+ * หน้า admin มี layout ของตัวเอง
  */
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { Outlet } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
 import Navigation from './Navigation.tsx';
-import Footer from './Footer.tsx';
+import Sidebar from './shell/Sidebar';
+import { navFor } from './shell/navItems';
+import { useIsDesktop } from './shell/useIsDesktop';
+import { usePersistedFlag } from './shell/usePersistedFlag';
+
+const SIDEBAR_ID = 'app-sidebar';
+
+// ฟอนต์ของ re-design ตั้งที่ตัวแปร utility font-sans ข้างในจึงเปลี่ยนตาม โดยหน้า login / admin ยังเป็น Inter
+const SHELL_FONT = {
+  '--font-sans': "'Noto Sans', 'Inter', ui-sans-serif, system-ui, sans-serif",
+  fontFamily: 'var(--font-sans)',
+} as CSSProperties;
 
 // Metadata configuration (similar to Next.js)
 const APP_METADATA = {
@@ -47,23 +60,30 @@ function setMetadata() {
   metaColorScheme.setAttribute('content', APP_METADATA.colorScheme);
 }
 
-type RootLayoutProps = {
-  /** Some pages (e.g. lab detail) run full-bleed without the site footer. */
-  showFooter?: boolean;
-};
+export default function RootLayout() {
+  const { user } = useAuth();
+  const isDesktop = useIsDesktop();
+  const [pinned, setPinned] = usePersistedFlag('vlab.sidebar', true);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
-export default function RootLayout({ showFooter = true }: RootLayoutProps) {
   useEffect(() => {
     setMetadata();
   }, []);
 
+  const sections = navFor(user?.role);
+  const open = sections.length > 0 && (isDesktop ? pinned : drawerOpen);
+  const toggle = () => (isDesktop ? setPinned(!pinned) : setDrawerOpen(!drawerOpen));
+
   return (
-    <div className="flex flex-col min-h-screen">
-      <Navigation />
-      <main className="flex-1">
-        <Outlet />
-      </main>
-      {showFooter && <Footer />}
+    <div className="flex min-h-screen flex-col" style={SHELL_FONT}>
+      <Navigation menuOpen={open} menuId={SIDEBAR_ID} onToggleMenu={toggle} />
+      <div className="flex flex-1">
+        {open && <Sidebar id={SIDEBAR_ID} sections={sections} drawer={!isDesktop} onClose={closeDrawer} />}
+        <main className="min-w-0 flex-1">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }
