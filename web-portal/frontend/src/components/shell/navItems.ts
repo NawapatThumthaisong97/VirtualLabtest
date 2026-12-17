@@ -39,8 +39,6 @@ const STAFF: NavSection[] = [
       { label: 'Lab list', to: '/instructor/labs', match: /^\/instructor\/labs(\/|$)/ },
       { label: 'Schedule Lab', to: '/instructor/schedule', match: /^\/instructor\/schedule\/?$/ },
       { label: 'Courses management', to: '/instructor/courses', match: /^\/instructor\/courses(\/|$)/ },
-      // หน้าเก่าที่ยังมีของที่ที่อื่นไม่มี (image, รายชื่อนักศึกษา, preview) — เอาออกตอนย้ายครบ
-      { label: 'Labs and images', to: '/instructor', match: /^\/instructor\/?$/ },
     ],
   },
   {

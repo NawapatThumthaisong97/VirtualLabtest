@@ -40,7 +40,7 @@ describe('App shell', () => {
 
   it('instructor sees Building Lab first, not the student lab list', () => {
     renderAt('/', 'instructor');
-    expect(links()).toEqual(['Building Lab', 'Lab list', 'Schedule Lab', 'Courses management', 'Labs and images', 'Building Docs']);
+    expect(links()).toEqual(['Building Lab', 'Lab list', 'Schedule Lab', 'Courses management', 'Building Docs']);
   });
 
   it.each([
@@ -52,7 +52,6 @@ describe('App shell', () => {
     ['/instructor/schedule', 'instructor', 'Schedule Lab'],
     ['/instructor/labs/l1', 'instructor', 'Lab list'],
     ['/instructor/docs', 'instructor', 'Building Docs'],
-    ['/instructor', 'instructor', 'Labs and images'],
     ['/instructor/courses', 'instructor', 'Courses management'],
     ['/instructor/courses/c1/schedule', 'instructor', 'Courses management'],
   ] as const)('%s highlights exactly one item', (path, role, label) => {

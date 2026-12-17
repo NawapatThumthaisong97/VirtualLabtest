@@ -2,11 +2,10 @@
  * Routes
  * Application routes with Route Guards and Layouts
  */
-import { createBrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, Navigate } from 'react-router-dom';
 import RootLayout from '../components/Layout.tsx';
 import ProtectedRoute from '../components/ProtectedRoute.tsx';
 import { staffHomeFor } from '../utils/homePath';
-import ImagesPage from '../pages/Images.tsx';
 import GetStartPage from '../pages/student/GetStart.tsx';
 import ChooseCoursePage from '../pages/student/ChooseCourse.tsx';
 import PickLabPage from '../pages/student/PickLab.tsx';
@@ -20,7 +19,6 @@ import CourseListPage from '../pages/instructor/CourseList.tsx';
 import CourseDetailPage from '../pages/instructor/CourseDetail.tsx';
 import BuildingLabPage from '../pages/instructor/BuildingLab.tsx';
 import BuildingDocsPage from '../pages/instructor/BuildingDocs.tsx';
-import InstructorPage from '../pages/Instructor.tsx';
 import InstructorSchedulePage from '../pages/InstructorSchedule.tsx';
 import AdminMonitorPage from '../pages/AdminMonitor.tsx';
 import AdminDashboardPage from '../pages/AdminDashboard.tsx';
@@ -42,15 +40,6 @@ export const router = createBrowserRouter([
   {
     element: <ProtectedRoute />,
     children: [
-      {
-        element: <RootLayout />,
-        children: [
-          {
-            path: '/images',
-            element: <ImagesPage />,
-          },
-        ],
-      },
       // หน้าแรก: นักศึกษาได้ Get start, อาจารย์ / admin ไป Building Lab (docs/UI_REDESIGN.md D7)
       {
         element: <ProtectedRoute allowedRoles={['student']} redirectTo="/instructor/build" />,
@@ -119,8 +108,9 @@ export const router = createBrowserRouter([
                 element: <BuildingDocsPage />,
               },
               {
+                // หน้าเก่าที่ลบแล้ว เผื่อมีคนบุ๊กมาร์กไว้
                 path: '/instructor',
-                element: <InstructorPage />,
+                element: <Navigate to="/instructor/courses" replace />,
               },
               {
                 path: '/instructor/courses',
