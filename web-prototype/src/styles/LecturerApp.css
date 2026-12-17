@@ -1,0 +1,7 @@
+/* From the <helmet> of App.dc.html */
+body{margin:0}
+a{color:#111;text-decoration:none}a:hover{color:#0A6CC2}
+.vl-nav{border:0;background:transparent;text-align:left;font:inherit;font-size:14px;font-weight:500;padding:6px 0;cursor:pointer;color:#111}
+.vl-nav:hover{color:#0A6CC2}
+.vl-nav:focus{outline:none}
+.vl-sec:hover{color:#0A6CC2 !important}.vl-sec:focus{outline:none}.vl-sec:focus-visible{outline:2px solid #0A6CC2;outline-offset:2px;border-radius:4px}.vl-nav:focus-visible{outline:2px solid #0A6CC2;outline-offset:2px;border-radius:4px}

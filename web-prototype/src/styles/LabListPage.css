@@ -1,0 +1,11 @@
+/* From the <helmet> of LabListPage.dc.html */
+body{margin:0}
+a{color:#111;text-decoration:none}a:hover{color:#0A6CC2}
+.vl-card{cursor:pointer;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
+.vl-card:hover{transform:translateY(-3px);border-color:#111 !important;box-shadow:0 10px 24px rgba(0,0,0,.10)}
+.vl-card:active{transform:translateY(-1px)}
+.vl-chip{transition:background .15s ease,border-color .15s ease}
+.vl-chip[aria-pressed="false"]:hover{background:#F1F1F1 !important;border-color:#111 !important}
+#course-filter{cursor:pointer}
+.vl-ghost:hover,.vl-back:hover{background:#F1F1F1 !important}.vl-dark:hover{background:#2A2A2A !important}
+.vl-ovlink:hover{background:#F5F9FD;text-decoration:underline}#course-filter:hover{background:#F6F6F6 !important}
