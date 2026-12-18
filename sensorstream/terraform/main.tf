@@ -121,6 +121,12 @@ resource "aws_iam_user_policy" "edge" {
         Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
         Resource = "${aws_s3_bucket.data.arn}/*"
       },
+      {
+        # fetch-data บน OpenWhisk กับ summarize บน Lambda ใช้ key นี้สั่งฟังก์ชันถัดไป
+        Effect   = "Allow"
+        Action   = ["lambda:InvokeFunction"]
+        Resource = "arn:aws:lambda:us-east-1:${data.aws_caller_identity.current.account_id}:function:${local.workflow_name}-*"
+      },
     ]
   })
 }
