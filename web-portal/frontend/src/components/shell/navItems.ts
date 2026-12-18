@@ -1,0 +1,45 @@
+/**
+ * เมนูใน sidebar แยกตาม role — ใส่เฉพาะหน้าที่เปิดได้จริง
+ * หน้าใหม่ของ re-design (docs/UI_REDESIGN.md) เพิ่มที่นี่พร้อม PR ที่สร้างหน้านั้น
+ */
+import type { UserRole } from '../../services/auth';
+
+export type NavItem = {
+  label: string;
+  to: string;
+  /** path ที่ถือว่าอยู่ในเมนูนี้ รวมหน้าลูก */
+  match: RegExp;
+};
+
+export type NavSection = { id: string; label: string; items: NavItem[] };
+
+const STUDENT: NavSection[] = [
+  {
+    id: 'lab-service',
+    label: 'Lab Service',
+    items: [
+      { label: 'Get start', to: '/', match: /^\/$/ },
+      // หน้าแลปเปิดมาจากหน้าวิชา จึงนับเป็น Lab list
+      { label: 'Lab list', to: '/courses', match: /^\/(courses|labs)(\/|$)/ },
+    ],
+  },
+];
+
+const STAFF: NavSection[] = [
+  {
+    id: 'lab-service',
+    label: 'Lab Service',
+    items: [
+      { label: 'Home', to: '/', match: /^\/$/ },
+      { label: 'Courses management', to: '/instructor/courses', match: /^\/instructor\/courses(\/|$)/ },
+      // หน้าเก่าที่ยังมีของที่ที่อื่นไม่มี (image, รายชื่อนักศึกษา, preview) — เอาออกตอนย้ายครบ
+      { label: 'Labs and images', to: '/instructor', match: /^\/instructor\/?$/ },
+    ],
+  },
+];
+
+export function navFor(role: UserRole | undefined): NavSection[] {
+  if (role === 'student') return STUDENT;
+  if (role === 'instructor' || role === 'admin') return STAFF;
+  return [];
+}
