@@ -1,4 +1,6 @@
-"""เริ่ม workflow หนึ่งรอบบน OpenWhisk: อัป CSV ขึ้น S3 ลงทะเบียนฟังก์ชัน แล้วสั่งฟังก์ชันแรก
+"""เริ่ม workflow หนึ่งรอบ: อัป CSV ขึ้น S3 ลงทะเบียนฟังก์ชันบน OpenWhisk แล้วสั่งฟังก์ชันแรก
+
+ฟังก์ชันบน Lambda ลงทะเบียนด้วย Terraform (terraform/lambda.tf) ไม่ใช่ที่นี่
 
 ไม่ใช้ FAASR INVOKE ของ FaaSr เพราะมันบังคับให้ฟังก์ชันแรกดึง key จากที่เก็บ secret
 ซึ่ง OpenWhisk ไม่มี จึงส่ง key ไปกับคำสั่งเรียกเอง (คุยกันภายใน VM เท่านั้น)
@@ -43,11 +45,17 @@ def ow_actions(workflow, memory, timeout_ms):
 
 
 def overwritten(workflow, env):
-    """ส่วนที่ทับ workflow บน GitHub: เติม key ที่ห้ามอยู่ใน repo"""
+    """ส่วนที่ทับ workflow บน GitHub: เติม key ที่ห้ามอยู่ใน repo
+
+    key ทุกตัวเติมที่นี่ที่เดียว ใช้ IAM user sensorstream-edge ตัวเดียวทั้ง S3 และสั่ง Lambda
+    """
     servers = json.loads(json.dumps(workflow["ComputeServers"]))
     for server in servers.values():
         if server["FaaSType"] == "OpenWhisk":
             server["APIkey"] = env["OW_APIKEY"]
+        elif server["FaaSType"] == "Lambda":
+            server["AccessKey"] = env["S3_ACCESS_KEY"]
+            server["SecretKey"] = env["S3_SECRET_KEY"]
     stores = json.loads(json.dumps(workflow["DataStores"]))
     for store in stores.values():
         store["AccessKey"] = env["S3_ACCESS_KEY"]
