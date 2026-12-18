@@ -32,7 +32,7 @@
     },
     "report": {
       "FunctionName": "report",
-      "FaaSServer": "AWS",
+      "FaaSServer": "GH",
       "Type": "R",
       "InvokeNext": []
     }
@@ -48,6 +48,13 @@
       "FaaSType": "Lambda",
       "Region": "us-east-1",
       "UseSecretStore": false
+    },
+    "GH": {
+      "FaaSType": "GitHubActions",
+      "UserName": "Petewresker",
+      "ActionRepoName": "sensorstream-faasr",
+      "Branch": "main",
+      "UseSecretStore": true
     }
   },
   "DataStores": {
@@ -60,7 +67,7 @@
   "ActionContainers": {
     "fetch-data": "faasr/openwhisk-r:2.1.0",
     "summarize": "568318158381.dkr.ecr.us-east-1.amazonaws.com/sensorstream-faasr-lambda",
-    "report": "568318158381.dkr.ecr.us-east-1.amazonaws.com/sensorstream-faasr-lambda"
+    "report": "ghcr.io/faasr/github-actions-r:2.1.0"
   },
   "FunctionGitRepo": {
     "fetch_data": "https://github.com/NawapatThumthaisong97/VirtualLabtest/blob/e29c22117f0bff2821182cb29f72ba80cccdb997/sensorstream/functions/fetch_data.R",
