@@ -1,0 +1,6 @@
+# กล้องส่งได้อย่างเดียว ส่งได้เฉพาะ topic ของตัวเอง
+pattern write sensors/%u/bear
+
+# bridge อ่านได้อย่างเดียว
+user bridge
+topic read sensors/#

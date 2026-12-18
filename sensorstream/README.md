@@ -12,7 +12,7 @@ camera.py → Mosquitto → bridge.py → data/raw/<วันที่>.csv
 
 ```bash
 cd sensorstream
-cp .env.example .env            # แล้วตั้ง MQTT_PASSWORD
+cp .env.example .env            # แล้วตั้ง MQTT_PASSWORD กับ BRIDGE_PASSWORD
 docker compose up -d            # Mosquitto ที่ 127.0.0.1:1883
 docker build -t sensorstream-faasr-local:2.0.0 faasr-local
 python3 -m venv camera/.venv
@@ -35,6 +35,28 @@ bridge/.venv/bin/python bridge/bridge.py
 ```
 
 ปิด bridge ชั่วคราวได้ Mosquitto เก็บข้อความไว้ให้ ไม่เกิน 1,000 ข้อความ (ราว 80 นาทีที่ส่งทุก 5 วินาที)
+
+## ย้าย Mosquitto + bridge ขึ้น VM (Phase 2)
+
+VM: Ubuntu 24.04 ที่มี Docker และอยู่ใน Tailscale ส่วนกล้องยังรันบนโน้ตบุ๊ก แล้วส่งข้าม Tailscale มา
+
+```bash
+# บนโน้ตบุ๊ก: ส่งโค้ด (ไม่ส่ง .env, data, .venv)
+rsync -a --delete --exclude .venv --exclude __pycache__ --exclude data --exclude .env --exclude '*.pt' \
+  sensorstream/ <user>@<vm>:sensorstream/
+# .env ของ VM ใช้รหัสชุดเดียวกับโน้ตบุ๊ก เพิ่ม MQTT_BIND=<Tailscale IP ของ VM> และไม่ต้องมี TRIGGER_COMMAND
+
+# บน VM: ให้ Docker รอ Tailscale ก่อน ไม่งั้นรีบูตแล้ว Mosquitto จะ bind IP ไม่ได้
+sudo install -D -m 644 edge/docker-wait-tailscale.conf /etc/systemd/system/docker.service.d/wait-tailscale.conf
+sudo systemctl daemon-reload
+docker compose --profile edge up -d --build
+```
+
+บนโน้ตบุ๊กตั้ง `MQTT_HOST=<Tailscale IP ของ VM>` แล้วรัน `camera.py` ตามเดิม
+
+- Mosquitto รับเฉพาะ Tailscale IP ของ VM อินเทอร์เน็ตเข้าไม่ถึง
+- ACL: กล้องส่งได้แค่ `sensors/<ชื่อ user>/bear` ส่วน bridge อ่านได้อย่างเดียว
+- CSV อยู่ที่ `~/sensorstream/data/raw/` บน VM
 
 ## ผลลัพธ์
 
