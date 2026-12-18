@@ -76,6 +76,33 @@ aws iam create-access-key --user-name sensorstream-edge --profile sensorstream
 
 profile `sensorstream` คือ IAM user `sensorstream-deployer` ที่จัดการได้แค่ของที่ชื่อขึ้นต้นด้วย `sensorstream`
 
+## OpenWhisk (Phase 2)
+
+ฟังก์ชันทั้งสามรันบน OpenWhisk standalone ใน VM ทุก 5 นาที bridge เรียก `start_workflow.py` ซึ่ง:
+1. อัป CSV ของวันขึ้น `raw/` ใน S3
+2. ลงทะเบียน action ทั้งสามใหม่ (standalone เก็บไว้ใน RAM รีสตาร์ตแล้วหาย)
+3. สั่ง `teddy-bear-watch-fetch-data` แล้ว FaaSr เรียกตัวถัดไปเอง ผลอยู่ใน S3 (`summary.json`, `report.html`)
+
+FaaSr ใน action โหลด workflow กับโค้ด R จาก GitHub ทุกรอบ:
+- `PAYLOAD_URL` ใน `.env` และ `FunctionGitRepo` ใน `workflows/teddy-bear-watch-edge.json` ชี้ commit SHA
+  (FaaSr แยกส่วนของ URL ด้วย `/` จึงใช้ชื่อ branch ที่มี `/` ไม่ได้) แก้ฟังก์ชันแล้วต้อง push และเลื่อน SHA ทั้งสองจุด
+- ต้องมี `GH_PAT` (fine-grained, อ่าน public repo อย่างเดียว) ไม่งั้นโควตา 60 ครั้ง/ชม. ไม่พอ (รอบละ 6 ครั้ง)
+
+ตั้งค่าเพิ่มบน VM:
+
+```bash
+sudo install -m 644 edge/docker-min-api.conf /etc/systemd/system/docker.service.d/min-api.conf
+sudo systemctl daemon-reload && sudo systemctl restart docker
+# .env: OW_APIKEY (key ของ guest ใน standalone), PAYLOAD_URL, GH_PAT, S3_*
+#       TRIGGER_COMMAND=python /app/start_workflow.py
+docker compose --profile edge up -d --build
+```
+
+- OpenWhisk เปิดพอร์ตแค่ `172.17.0.1` (docker0) เพราะ key ของ guest เป็นค่าสาธารณะ
+- OpenWhisk ขึ้นสถานะ `action developer error` ทุกครั้ง เพราะตัวรันของ FaaSr ไม่ส่งค่ากลับ ให้ดูผลจริงที่
+  `FaaSrLog/teddy-bear-watch/<เวลา>/<InvocationID>/function_completions/*.done` ใน S3
+- รอบหนึ่งใช้ราว 80 วินาที (action ละ 25 วินาที ส่วนใหญ่คือเปิด container R)
+
 ## ผลลัพธ์
 
 ดูที่ `data/out/report.html` และ `data/out/summary.json` (ย้อนหลังรายวันที่ `data/out/history/`)

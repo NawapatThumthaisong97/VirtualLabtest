@@ -46,4 +46,15 @@ fetch_data("home-cam", here, "2026-12-18")
 stopifnot(identical(substr(read.csv("clean.csv")$ts, 12, 19), c("06:00:00", "06:00:05")))
 fetch_data("home-cam", here, "2026-01-01")
 stopifnot(nrow(read.csv("clean.csv")) == 0)
+
+# raw_dir ว่าง = ดึงจาก S3 ถ้าไม่มีไฟล์ก็ได้ clean.csv ว่าง ไม่ล้ม
+faasr_get_file <- function(remote_folder, remote_file, local_file, ...) {
+  stopifnot(remote_folder == "raw")
+  if (remote_file != "2026-12-18.csv") stop("NoSuchKey")
+  file.copy(file.path(here, remote_file), local_file, overwrite = TRUE)
+}
+fetch_data("home-cam", "", "2026-12-18")
+stopifnot(nrow(read.csv("clean.csv")) == 2)
+fetch_data("home-cam", "", "2026-01-02")
+stopifnot(nrow(read.csv("clean.csv")) == 0)
 cat("ผ่านทั้งหมด\n")
