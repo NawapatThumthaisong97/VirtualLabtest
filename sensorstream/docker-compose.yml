@@ -1,0 +1,24 @@
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.1.4-alpine
+    restart: unless-stopped
+    # Phase 1 ทุกอย่างอยู่ในเครื่องเดียว จึงเปิดพอร์ตแค่ localhost
+    ports:
+      - "127.0.0.1:1883:1883"
+    environment:
+      MQTT_USER: ${MQTT_USER:?ตั้งใน .env}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:?ตั้งใน .env}
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto-data:/mosquitto/data
+    # สร้างไฟล์รหัสผ่านจาก .env ทุกครั้งที่เริ่ม จะได้ไม่มี hash อยู่ใน repo
+    command:
+      - sh
+      - -c
+      - |
+        mosquitto_passwd -b -c /tmp/passwd "$$MQTT_USER" "$$MQTT_PASSWORD"
+        chown mosquitto:mosquitto /tmp/passwd
+        exec mosquitto -c /mosquitto/config/mosquitto.conf
+
+volumes:
+  mosquitto-data:
