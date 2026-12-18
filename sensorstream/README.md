@@ -58,6 +58,24 @@ docker compose --profile edge up -d --build
 - ACL: กล้องส่งได้แค่ `sensors/<ชื่อ user>/bear` ส่วน bridge อ่านได้อย่างเดียว
 - CSV อยู่ที่ `~/sensorstream/data/raw/` บน VM
 
+## S3 (Phase 2)
+
+bucket `sensorstream-<account>` ใน us-east-1 ปิดสาธารณะ `raw/` ลบเองใน 7 วัน `FaaSrLog/` 30 วัน
+user `sensorstream-edge` เข้าได้แค่ bucket นี้ ใช้บน VM เท่านั้น
+
+```bash
+cd terraform
+terraform init -backend-config="profile=sensorstream"
+AWS_PROFILE=sensorstream terraform plan
+AWS_PROFILE=sensorstream terraform apply
+
+# access key สร้างนอก Terraform ไม่ให้ secret ไปค้างใน state แล้วเอาไปใส่ .env บน VM
+# (S3_BUCKET, S3_REGION, S3_ACCESS_KEY, S3_SECRET_KEY)
+aws iam create-access-key --user-name sensorstream-edge --profile sensorstream
+```
+
+profile `sensorstream` คือ IAM user `sensorstream-deployer` ที่จัดการได้แค่ของที่ชื่อขึ้นต้นด้วย `sensorstream`
+
 ## ผลลัพธ์
 
 ดูที่ `data/out/report.html` และ `data/out/summary.json` (ย้อนหลังรายวันที่ `data/out/history/`)
