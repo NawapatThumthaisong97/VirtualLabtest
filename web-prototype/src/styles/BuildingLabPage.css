@@ -1,0 +1,10 @@
+/* From the <helmet> of BuildingLabPage.dc.html */
+body{margin:0}
+@keyframes vl-walk{to{background-position:-1525px 0}}
+@keyframes vl-blink{to{background-position:-672px 0}}
+.vl-det{width:152.5px;height:130px;background:url(/images/sprite-detective-walk.png) 0 0/1525px 130px no-repeat;image-rendering:pixelated}
+.vl-det.walk{animation:vl-walk 900ms steps(10) infinite}
+.vl-srv{width:168px;height:130px;background:url(/images/sprite-server-blink.png) 0 0/672px 130px no-repeat;image-rendering:pixelated;animation:vl-blink 1400ms steps(4) infinite}
+@media (prefers-reduced-motion: reduce){.vl-det.walk,.vl-srv{animation:none}}
+a{color:#111;text-decoration:none}a:hover{color:#0A6CC2}
+.vl-copy:hover{background:#F1F1F1 !important}
