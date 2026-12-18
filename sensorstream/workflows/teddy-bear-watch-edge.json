@@ -1,5 +1,5 @@
 {
-  "WorkflowName": "teddy-bear-watch",
+  "WorkflowName": "sensorstream-bear",
   "FunctionInvoke": "fetch-data",
   "InvocationIDFromDate": "%Y%m%d%H%M",
   "DefaultDataStore": "S3",
@@ -20,7 +20,7 @@
     },
     "summarize": {
       "FunctionName": "summarize",
-      "FaaSServer": "OW",
+      "FaaSServer": "AWS",
       "Type": "R",
       "Arguments": {
         "device": "home-cam",
@@ -32,7 +32,7 @@
     },
     "report": {
       "FunctionName": "report",
-      "FaaSServer": "OW",
+      "FaaSServer": "AWS",
       "Type": "R",
       "InvokeNext": []
     }
@@ -42,6 +42,11 @@
       "FaaSType": "OpenWhisk",
       "Endpoint": "http://172.17.0.1:3233",
       "Namespace": "guest",
+      "UseSecretStore": false
+    },
+    "AWS": {
+      "FaaSType": "Lambda",
+      "Region": "us-east-1",
       "UseSecretStore": false
     }
   },
@@ -54,8 +59,8 @@
   },
   "ActionContainers": {
     "fetch-data": "faasr/openwhisk-r:2.1.0",
-    "summarize": "faasr/openwhisk-r:2.1.0",
-    "report": "faasr/openwhisk-r:2.1.0"
+    "summarize": "568318158381.dkr.ecr.us-east-1.amazonaws.com/sensorstream-faasr-lambda",
+    "report": "568318158381.dkr.ecr.us-east-1.amazonaws.com/sensorstream-faasr-lambda"
   },
   "FunctionGitRepo": {
     "fetch_data": "https://github.com/NawapatThumthaisong97/VirtualLabtest/blob/e29c22117f0bff2821182cb29f72ba80cccdb997/sensorstream/functions/fetch_data.R",
