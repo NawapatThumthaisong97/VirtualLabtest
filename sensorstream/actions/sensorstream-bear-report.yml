@@ -1,0 +1,41 @@
+# วางไว้ที่ .github/workflows/ ของ repo Petewresker/sensorstream-faasr (ชื่อไฟล์ต้องเป็น <WorkflowName>-<action>.yml)
+# เขียนตามแบบที่ FaaSr REGISTER สร้าง แต่:
+# - ใช้แค่ secret ที่ report ต้องใช้ (S3 กับ GH_PAT) key ตัวอื่นไม่ต้องมีใน repo
+# - compute server GH ตั้ง UseSecretStore true ฟังก์ชันก่อนหน้าจึงไม่ส่ง key มาใน OVERWRITTEN
+#   (repo นี้ public ค่าใน env ของ job ใครก็เปิด log ดูได้ ส่วนค่าจาก secrets GitHub ปิดเป็น *** ให้)
+# - ล็อก image ด้วย digest, GITHUB_TOKEN ไม่มีสิทธิ์อะไร, จำกัดเวลา และรันทีละรอบ
+name: sensorstream-bear-report
+
+on:
+  workflow_dispatch:
+    inputs:
+      OVERWRITTEN:
+        description: "Overwritten fields"
+        required: true
+      PAYLOAD_URL:
+        description: "URL to payload"
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: sensorstream-bear-report
+  cancel-in-progress: false
+
+jobs:
+  run_docker_image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # faasr/github-actions-r:2.1.0 (FaaSr-Backend f17f58f เหมือน image บน VM และ Lambda)
+    container: ghcr.io/faasr/github-actions-r@sha256:dd40dc9dd7dba3e69283ffe3cce0c13ffc5da9699f2d14aabaee6b689a978bdb
+    env:
+      S3_AccessKey: ${{ secrets.S3_AccessKey }}
+      S3_SecretKey: ${{ secrets.S3_SecretKey }}
+      GH_PAT: ${{ secrets.GH_PAT }}
+      OVERWRITTEN: ${{ github.event.inputs.OVERWRITTEN }}
+      PAYLOAD_URL: ${{ github.event.inputs.PAYLOAD_URL }}
+    steps:
+      - name: Run Python entrypoint
+        run: |
+          cd /action
+          python3 faasr_entry.py
