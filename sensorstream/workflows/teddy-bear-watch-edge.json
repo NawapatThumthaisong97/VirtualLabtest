@@ -58,8 +58,8 @@
     "report": "faasr/openwhisk-r:2.1.0"
   },
   "FunctionGitRepo": {
-    "fetch_data": "https://github.com/NawapatThumthaisong97/VirtualLabtest/blob/FUNCTIONS_SHA/sensorstream/functions/fetch_data.R",
-    "summarize": "https://github.com/NawapatThumthaisong97/VirtualLabtest/blob/FUNCTIONS_SHA/sensorstream/functions/summarize.R",
-    "report": "https://github.com/NawapatThumthaisong97/VirtualLabtest/blob/FUNCTIONS_SHA/sensorstream/functions/report.R"
+    "fetch_data": "https://github.com/NawapatThumthaisong97/VirtualLabtest/blob/e29c22117f0bff2821182cb29f72ba80cccdb997/sensorstream/functions/fetch_data.R",
+    "summarize": "https://github.com/NawapatThumthaisong97/VirtualLabtest/blob/e29c22117f0bff2821182cb29f72ba80cccdb997/sensorstream/functions/summarize.R",
+    "report": "https://github.com/NawapatThumthaisong97/VirtualLabtest/blob/e29c22117f0bff2821182cb29f72ba80cccdb997/sensorstream/functions/report.R"
   }
 }
