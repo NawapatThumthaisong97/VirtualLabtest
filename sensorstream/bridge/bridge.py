@@ -111,7 +111,7 @@ def main():
 
     # session ค้างไว้ที่ broker ข้อความที่เข้ามาตอน bridge ปิดอยู่จะถูกส่งให้ตอนกลับมา
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="bridge", clean_session=False)
-    client.username_pw_set(env["MQTT_USER"], env["MQTT_PASSWORD"])
+    client.username_pw_set("bridge", env["BRIDGE_PASSWORD"])
     client.on_connect = on_connect
     client.on_message = on_message
     client.connect(env.get("MQTT_HOST", "127.0.0.1"), int(env.get("MQTT_PORT", "1883")))

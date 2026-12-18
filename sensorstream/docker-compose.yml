@@ -2,14 +2,16 @@ services:
   mosquitto:
     image: eclipse-mosquitto:2.1.4-alpine
     restart: unless-stopped
-    # Phase 1 ทุกอย่างอยู่ในเครื่องเดียว จึงเปิดพอร์ตแค่ localhost
+    # โน้ตบุ๊กเปิดแค่ localhost / บน VM ตั้ง MQTT_BIND เป็น Tailscale IP ให้กล้องจากเครื่องอื่นส่งเข้ามาได้
     ports:
-      - "127.0.0.1:1883:1883"
+      - "${MQTT_BIND:-127.0.0.1}:1883:1883"
     environment:
       MQTT_USER: ${MQTT_USER:?ตั้งใน .env}
       MQTT_PASSWORD: ${MQTT_PASSWORD:?ตั้งใน .env}
+      BRIDGE_PASSWORD: ${BRIDGE_PASSWORD:?ตั้งใน .env}
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/acl:/mosquitto/config/acl:ro
       - mosquitto-data:/mosquitto/data
     # สร้างไฟล์รหัสผ่านจาก .env ทุกครั้งที่เริ่ม จะได้ไม่มี hash อยู่ใน repo
     command:
@@ -17,8 +19,28 @@ services:
       - -c
       - |
         mosquitto_passwd -b -c /tmp/passwd "$$MQTT_USER" "$$MQTT_PASSWORD"
+        mosquitto_passwd -b /tmp/passwd bridge "$$BRIDGE_PASSWORD"
         chown mosquitto:mosquitto /tmp/passwd
+        chmod 600 /tmp/passwd
         exec mosquitto -c /mosquitto/config/mosquitto.conf
+
+  # บน VM: docker compose --profile edge up -d (โน้ตบุ๊กรัน bridge นอก Docker ตาม README)
+  bridge:
+    profiles: [edge]
+    build: bridge
+    image: sensorstream-bridge:local
+    # เขียน data/raw ในนามเจ้าของโฟลเดอร์บนเครื่อง (vboxuser บน VM)
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
+    restart: unless-stopped
+    depends_on: [mosquitto]
+    environment:
+      MQTT_HOST: mosquitto
+      BRIDGE_PASSWORD: ${BRIDGE_PASSWORD:?ตั้งใน .env}
+      RAW_DIR: /data/raw
+      TRIGGER_COMMAND: ${TRIGGER_COMMAND:-}
+      TRIGGER_SECONDS: ${TRIGGER_SECONDS:-300}
+    volumes:
+      - ./data/raw:/data/raw
 
 volumes:
   mosquitto-data:
