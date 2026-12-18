@@ -111,21 +111,21 @@ FaaSr ไม่มี image Lambda สาธารณะ จึง build เอ�
 ```bash
 cd terraform
 # 1) สร้าง ECR ก่อน เพราะ Lambda ต้องมี image อยู่แล้ว
-AWS_PROFILE=sensorstream terraform apply -target=aws_ecr_repository.lambda -target=aws_ecr_lifecycle_policy.lambda
+AWS_PROFILE=sensorstream terraform apply -var lambda_image_tag= -target=aws_ecr_repository.lambda -target=aws_ecr_lifecycle_policy.lambda
 # 2) build บน ThinkPad แล้ว push (ECR เป็น IMMUTABLE ใช้ tag ซ้ำไม่ได้)
 ../lambda/build.sh 2.1.0-1
 # 3) GH_PAT ที่ FaaSr บน Lambda อ่านทุกครั้ง (ชื่อตายตัว) พิมพ์เองไม่ขึ้นจอ ไม่ค้างใน state
 read -rs GH_PAT && aws secretsmanager create-secret --profile sensorstream --region us-east-1 \
   --name GH_PAT --secret-string "$GH_PAT" --query Name && unset GH_PAT
-# 4) สร้าง role, log group, Lambda และให้ sensorstream-edge สั่ง Lambda ได้
-AWS_PROFILE=sensorstream terraform apply -var lambda_image_tag=2.1.0-1
+# 4) ตั้ง default ของ lambda_image_tag ใน lambda.tf เป็น tag นั้น แล้วสร้าง role, log group, Lambda
+AWS_PROFILE=sensorstream terraform apply
 ```
 
 - key ของ `sensorstream-edge` ใช้ทั้ง S3 และสั่ง Lambda ถูกเติมใน `start_workflow.py` ที่เดียว ไม่อยู่ใน repo
 - Lambda ใช้ role ของตัวเองแค่อ่าน `GH_PAT` กับเขียน log (เก็บ 14 วัน)
 - ล้มแล้วไม่ลองซ้ำ (รอบถัดไปสรุปใหม่ทั้งวันอยู่แล้ว)
 - ถอยกลับ: เปลี่ยน `FaaSServer` ของ `summarize`/`report` เป็น `OW` เลื่อน SHA ใน `PAYLOAD_URL` แล้ว `terraform destroy` ส่วน Lambda ได้
-- ลด RAM: ดู `Max Memory Used` ใน CloudWatch แล้ว `terraform apply -var lambda_memory_mb=...`
+- RAM ตั้ง 512 MB (ใช้จริงราว 260 MB) ปรับได้ที่ `lambda_memory_mb` ดู `Max Memory Used` ใน CloudWatch
 
 ## ผลลัพธ์
 

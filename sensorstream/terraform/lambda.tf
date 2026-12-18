@@ -1,21 +1,21 @@
 # summarize กับ report รันบน Lambda: image R ของ FaaSr ที่ build เองแล้ว push ขึ้น ECR (ดู lambda/build.sh)
 #
 # สร้างสองจังหวะ เพราะ Lambda ต้องมี image อยู่ใน ECR ก่อน
-#   1) terraform apply -target=aws_ecr_repository.lambda   (ยังไม่ตั้ง lambda_image_tag)
-#   2) ../lambda/build.sh <tag> แล้ว terraform apply -var lambda_image_tag=<tag>
+#   1) terraform apply -var lambda_image_tag= -target=aws_ecr_repository.lambda
+#   2) ../lambda/build.sh <tag> แล้วแก้ default ของ lambda_image_tag เป็น <tag> แล้ว terraform apply
 #
 # secret GH_PAT ใน Secrets Manager สร้างด้วย AWS CLI แยก ไม่ให้ค่าไปค้างใน state (ดู README)
 
 variable "lambda_image_tag" {
-  description = "tag ของ image ใน ECR ที่ push แล้ว เว้นว่างไว้ตอนสร้าง ECR ครั้งแรก"
+  description = "tag ของ image ใน ECR ที่ Lambda ใช้ ตั้งเป็นค่าว่างตอนสร้าง ECR ครั้งแรก"
   type        = string
-  default     = ""
+  default     = "2.1.0-1"
 }
 
 variable "lambda_memory_mb" {
-  description = "RAM ของ Lambda เริ่มที่ 1024 แล้วลดตามที่ใช้จริงใน CloudWatch"
+  description = "RAM ของ Lambda ใช้จริงราว 260 MB (วัดจาก CloudWatch 2026-12-18)"
   type        = number
-  default     = 1024
+  default     = 512
 }
 
 locals {
