@@ -9,7 +9,7 @@
 variable "lambda_image_tag" {
   description = "tag ของ image ใน ECR ที่ Lambda ใช้ ตั้งเป็นค่าว่างตอนสร้าง ECR ครั้งแรก"
   type        = string
-  default     = "2.1.0-1"
+  default     = "2.1.0-2"
 }
 
 variable "lambda_memory_mb" {

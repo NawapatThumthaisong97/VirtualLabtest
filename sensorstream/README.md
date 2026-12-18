@@ -113,7 +113,7 @@ cd terraform
 # 1) สร้าง ECR ก่อน เพราะ Lambda ต้องมี image อยู่แล้ว
 AWS_PROFILE=sensorstream terraform apply -var lambda_image_tag= -target=aws_ecr_repository.lambda -target=aws_ecr_lifecycle_policy.lambda
 # 2) build บน ThinkPad แล้ว push (ECR เป็น IMMUTABLE ใช้ tag ซ้ำไม่ได้)
-../lambda/build.sh 2.1.0-1
+../lambda/build.sh 2.1.0-2
 # 3) GH_PAT ที่ FaaSr บน Lambda อ่านทุกครั้ง (ชื่อตายตัว) พิมพ์เองไม่ขึ้นจอ ไม่ค้างใน state
 read -rs GH_PAT && aws secretsmanager create-secret --profile sensorstream --region us-east-1 \
   --name GH_PAT --secret-string "$GH_PAT" --query Name && unset GH_PAT
