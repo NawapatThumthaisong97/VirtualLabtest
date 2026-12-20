@@ -59,6 +59,25 @@ class TestRequest:
         item = bs.create_request(db, people[0], request_body(world))
         assert (item.status, item.course_name, item.room) == ("pending", world.course.name, "LC-123")
 
+    def test_course_creator(self, db, world, people):
+        """Created the course in the web app (not enrolled as instructor) -> can book, read the calendar, get mail"""
+        creator = User(email=f"creator-{uuid.uuid4().hex[:6]}@dome.tu.ac.th", name="Creator", role=UserRole.INSTRUCTOR)
+        db.add(creator)
+        db.flush()
+        with pytest.raises(ForbiddenError):
+            bs.create_request(db, creator, request_body(world))
+        world.course.created_by = creator.id
+        db.commit()
+        assert bs.create_request(db, creator, request_body(world)).status == "pending"
+        assert bs.get_course_options(db, creator, world.course.id, ROOMS).rooms
+        assert creator.id in {u.id for u in bs._instructors(db, world.course.id)}
+
+    def test_admin_creator_gets_no_mail(self, db, world, people):
+        """Course created by an admin -> the admin is not treated as its instructor"""
+        world.course.created_by = people[1].id
+        db.commit()
+        assert [u.id for u in bs._instructors(db, world.course.id)] == [people[0].id]
+
     def test_student_forbidden(self, db, world, people):
         """Not an instructor of the course -> 403"""
         with pytest.raises(ForbiddenError):

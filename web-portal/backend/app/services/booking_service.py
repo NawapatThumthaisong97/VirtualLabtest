@@ -11,7 +11,7 @@ from typing import Optional
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import true
+from sqlalchemy import and_, or_, true
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
 
@@ -25,7 +25,7 @@ from app.models.courses import Course
 from app.models.enrollment import Enrollment, RoleInCourse
 from app.models.lab import Lab, RunTarget
 from app.models.lab_image import ImageStatus, LabImage
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.schemas.booking_schema import (
     BookingCreate,
     BookingItem,
@@ -58,10 +58,17 @@ def _role(user: User) -> str:
 
 
 def _instructors(db: DbSession, course_id: UUID) -> list[User]:
+    """อาจารย์ของวิชา = ผู้สอนที่ลงทะเบียนไว้ หรือคนที่สร้างวิชา
+
+    วิชาที่สร้างจากหน้าเว็บไม่ได้ enroll ผู้สร้างเป็นผู้สอน จึงต้องนับ created_by ด้วย (กฎเดียวกับ lab / image)
+    ผู้สร้างที่เป็น admin ไม่นับ จะได้ไม่ได้รับเมลแทนอาจารย์
+    """
+    enrolled = db.query(Enrollment.user_id).filter(
+        Enrollment.course_id == course_id, Enrollment.role_in_course == RoleInCourse.INSTRUCTOR)
+    creator = db.query(Course.created_by).filter(Course.id == course_id)
     return (
         db.query(User)
-        .join(Enrollment, Enrollment.user_id == User.id)
-        .filter(Enrollment.course_id == course_id, Enrollment.role_in_course == RoleInCourse.INSTRUCTOR)
+        .filter(or_(User.id.in_(enrolled), and_(User.id.in_(creator), User.role == UserRole.INSTRUCTOR)))
         .all()
     )
 
