@@ -75,17 +75,23 @@ def slug_from_name(name: str) -> str:
     return slug or "stack"
 
 
+def _slug_used(db: DbSession, slug: str) -> bool:
+    """stack ที่ลบแล้วไม่นับ (ชื่อกลับมาใช้ได้)"""
+    return db.query(SensorstreamStack.id).filter(SensorstreamStack.slug == slug,
+                                                 SensorstreamStack.status != "deleted").first() is not None
+
+
 def _free_slug(db: DbSession, wanted: Optional[str], name: str) -> str:
     if wanted:
-        if wanted in RESERVED_SLUGS or db.query(SensorstreamStack.id).filter_by(slug=wanted).first():
+        if wanted in RESERVED_SLUGS or _slug_used(db, wanted):
             raise SlugTakenError(f"Slug '{wanted}' is already used")
         return wanted
     base = slug_from_name(name)
-    if base not in RESERVED_SLUGS and not db.query(SensorstreamStack.id).filter_by(slug=base).first():
+    if base not in RESERVED_SLUGS and not _slug_used(db, base):
         return base
     for _ in range(10):
         candidate = f"{base[:15].rstrip('-')}-{secrets.token_hex(2)}"
-        if not db.query(SensorstreamStack.id).filter_by(slug=candidate).first():
+        if not _slug_used(db, candidate):
             return candidate
     raise SlugTakenError("Could not find a free slug, please choose one")
 

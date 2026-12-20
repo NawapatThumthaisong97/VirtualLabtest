@@ -48,6 +48,14 @@ class TestTables:
         with pytest.raises(IntegrityError):
             self.make_stack(db, "same")
 
+    def test_slug_reuse_after_delete(self, db):
+        """A deleted stack frees its slug (migration 20261221_01)"""
+        _, old = self.make_stack(db, "again")
+        old.status = "deleted"
+        db.flush()
+        _, new = self.make_stack(db, "again")
+        assert new.id != old.id
+
     def test_bad_status(self, db):
         """Status outside the life cycle is rejected"""
         _, stack = self.make_stack(db)
@@ -84,5 +92,9 @@ def test_migration_matches_models():
         for c in table.constraints:
             if c.name:
                 assert f'"{c.name}"' in source, c.name
+    reuse = (REPO / "web-portal/backend/migrations/versions/20261221_01_sensorstream_slug_reuse.py").read_text()
+    names = {i.name for i in m.SensorstreamStack.__table__.indexes}
+    assert "uq_sensorstream_stacks_slug_live" in names and '"uq_sensorstream_stacks_slug_live"' in reuse
+    assert "status <> 'deleted'" in reuse
     for values in (m.STACK_STATUSES, m.RESOURCE_KINDS, m.JOB_KINDS, m.JOB_STATUSES):
         assert ", ".join(repr(v) for v in values) in source

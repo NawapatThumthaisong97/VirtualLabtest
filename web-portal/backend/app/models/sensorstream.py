@@ -5,7 +5,7 @@ stack 1 ตัว = workflow FaaSr 1 ตัว ของบน cloud ทุก�
 import uuid
 
 from sqlalchemy import (
-    CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint,
+    CheckConstraint, Column, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import relationship
@@ -31,7 +31,8 @@ class SensorstreamStack(Base):
     owner_id = Column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False, index=True)
     name = Column(String(80), nullable=False)
     # ใช้ในชื่อของจริงทุกชิ้น เปลี่ยนไม่ได้หลังสร้าง (ชื่อ Lambda ยาวได้ 64 ตัว จึงจำกัด 20)
-    slug = Column(String(20), nullable=False, unique=True)
+    # unique เฉพาะ stack ที่ยังไม่ลบ: ลบแล้วชื่อเดิมใช้ใหม่ได้ (migration 20261221_01)
+    slug = Column(String(20), nullable=False)
     status = Column(String(16), nullable=False, default="draft", server_default="draft")
     latest_revision = Column(Integer, nullable=False, default=0, server_default="0")
     deployed_revision = Column(Integer, nullable=True)
@@ -43,6 +44,7 @@ class SensorstreamStack(Base):
     __table_args__ = (
         CheckConstraint(_in("status", STACK_STATUSES), name="ck_sensorstream_stacks_status"),
         CheckConstraint("slug ~ '^[a-z0-9][a-z0-9-]{0,19}$'", name="ck_sensorstream_stacks_slug"),
+        Index("uq_sensorstream_stacks_slug_live", "slug", unique=True, postgresql_where=text("status <> 'deleted'")),
     )
 
 
