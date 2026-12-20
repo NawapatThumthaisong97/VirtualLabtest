@@ -1,11 +1,20 @@
 # อ่าน CSV ดิบของวัน ตัดแถวเสียและแถวซ้ำ แล้วส่ง clean.csv ให้ขั้นต่อไป
-fetch_data <- function(device, raw_dir, date = "") {
+# raw_dir ว่าง = อ่านจาก raw/<วันที่>.csv ใน S3 (ที่ bridge อัปไว้) / มีค่า = อ่านจากโฟลเดอร์ในเครื่อง (FaaSr local)
+fetch_data <- function(device, raw_dir = "", date = "") {
   if (!nzchar(date)) {
     # ถอยไป 5 นาที รอบแรกหลังเที่ยงคืนจะได้เก็บช่วงท้ายของเมื่อวานให้ครบ
     date <- format(Sys.time() - 300, "%Y-%m-%d", tz = "Asia/Bangkok")
   }
   columns <- c("ts", "device", "bear", "conf", "x", "y", "moved")
   path <- file.path(raw_dir, paste0(date, ".csv"))
+  if (!nzchar(raw_dir)) {
+    path <- paste0("raw-", date, ".csv")
+    got <- tryCatch({
+      faasr_get_file(remote_folder = "raw", remote_file = paste0(date, ".csv"), local_file = path)
+      TRUE
+    }, error = function(e) FALSE)
+    if (!got) faasr_log(sprintf("fetch_data: ไม่มี raw/%s.csv ใน S3", date))
+  }
   rows <- if (file.exists(path)) {
     read.csv(path, colClasses = "character", fill = TRUE)
   } else {

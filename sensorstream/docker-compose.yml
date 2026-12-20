@@ -39,8 +39,34 @@ services:
       RAW_DIR: /data/raw
       TRIGGER_COMMAND: ${TRIGGER_COMMAND:-}
       TRIGGER_SECONDS: ${TRIGGER_SECONDS:-300}
+      # ใช้ตอน TRIGGER_COMMAND=python /app/start_workflow.py
+      WORKFLOW_FILE: /app/workflow.json
+      PAYLOAD_URL: ${PAYLOAD_URL:-}
+      OW_APIKEY: ${OW_APIKEY:-}
+      GH_PAT: ${GH_PAT:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_REGION: ${S3_REGION:-}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-}
     volumes:
       - ./data/raw:/data/raw
+      - ./workflows/teddy-bear-watch-edge.json:/app/workflow.json:ro
+
+  # OpenWhisk standalone (เก็บ action ใน RAM รีสตาร์ตแล้วหาย start_workflow.py ลงทะเบียนให้ใหม่ทุกรอบ)
+  # key เริ่มต้นของ guest เป็นค่าสาธารณะ จึงเปิดพอร์ตแค่ docker0 ให้ container ในเครื่องนี้เรียกได้เท่านั้น
+  # ชื่อ service ห้ามมีคำว่า openwhisk: ตอนเริ่ม standalone ลบ container ที่ชื่อมีคำนี้ ซึ่งรวมตัวมันเองด้วย
+  ow:
+    profiles: [edge]
+    image: openwhisk/standalone:7ef091c
+    restart: unless-stopped
+    # ต้องอยู่ network เดียวกับ container ของ action ที่มันสร้าง (bridge ปกติของ Docker)
+    network_mode: bridge
+    hostname: openwhisk
+    ports:
+      - "172.17.0.1:3233:3233"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: ["--no-ui"]
 
 volumes:
   mosquitto-data:
