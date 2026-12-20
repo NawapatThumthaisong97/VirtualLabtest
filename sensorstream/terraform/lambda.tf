@@ -77,9 +77,10 @@ resource "aws_iam_role_policy" "lambda" {
     Version = "2012-10-17"
     Statement = [
       {
+        # ทุก stack (Lambda ที่ backend สร้างชื่อ sensorstream-<slug>-<action> ใช้ role นี้ร่วมกัน)
         Effect   = "Allow"
         Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
-        Resource = [for g in aws_cloudwatch_log_group.lambda : "${g.arn}:*"]
+        Resource = "arn:aws:logs:us-east-1:${data.aws_caller_identity.current.account_id}:log-group:/aws/lambda/sensorstream-*:*"
       },
       {
         # FaaSr บน Lambda อ่าน secret ชื่อ GH_PAT ทุกครั้ง (ชื่อตายตัวในโค้ด FaaSr)
