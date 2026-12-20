@@ -131,10 +131,10 @@ class AwsBilling(CamelModel):
     used_pct: float
     alert: Literal["none", "warn", "over"] = Field(..., description="warn = ถึง AWS_BUDGET_ALERT_PCT, over = เกิน budget")
     source: Literal["estimate", "mixed", "cost-explorer"] = Field(
-        ..., description="estimate = ชั่วโมง × hourlyPriceUsd, cost-explorer = ยอดจริงจาก AWS, mixed = ยอดจริงถึงเมื่อวาน + ประมาณวันนี้"
+        ..., description="estimate = ชั่วโมง × ราคาเครื่องของแต่ละ lab, cost-explorer = ยอดจริงจาก AWS, mixed = ยอดจริงถึงเมื่อวาน + ประมาณวันนี้"
     )
     reconciled_at: Optional[datetime] = Field(None, description="ดึงยอดจาก Cost Explorer ล่าสุดเมื่อไหร่")
-    hourly_price_usd: float
+    hourly_price_usd: float = Field(..., description="ราคาเครื่องของ lab ค่าเริ่มต้น (2 CPU / 4 GB)")
     instances_running: int
     session_hours: float
 

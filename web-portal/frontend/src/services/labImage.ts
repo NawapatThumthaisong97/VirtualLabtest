@@ -40,6 +40,16 @@ export interface ScanSummary {
 }
 
 /** `GET /api/lab-image?courseId=` — LabImageResponse */
+/** เครื่อง AWS ที่ lab ใช้ในคาบ online — ราคามาจาก backend (docs/UI_REDESIGN.md D4) */
+export interface LabMachine {
+  instanceType: string;
+  region: string;
+  diskGb: number;
+  usdPerHour: number;
+  /** เปิดเครื่องรอก่อนเริ่มคาบกี่นาที */
+  prelaunchMinutes: number;
+}
+
 export interface LabImage {
   id: string;
   courseId: string;
@@ -65,6 +75,8 @@ export interface LabImage {
   scanStartedAt: string | null;
   scanFinishedAt: string | null;
   createdAt: string;
+  /** null = ไม่มีเครื่องไหนใหญ่พอกับที่ตั้งไว้ */
+  machine?: LabMachine | null;
 }
 
 /** `POST /api/lab-image` — LabImageUploadRequest */
