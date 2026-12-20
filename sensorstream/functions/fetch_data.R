@@ -1,6 +1,7 @@
 # อ่าน CSV ดิบของวัน ตัดแถวเสียและแถวซ้ำ แล้วส่ง clean.csv ให้ขั้นต่อไป
-# raw_dir ว่าง = อ่านจาก raw/<วันที่>.csv ใน S3 (ที่ bridge อัปไว้) / มีค่า = อ่านจากโฟลเดอร์ในเครื่อง (FaaSr local)
-fetch_data <- function(device, raw_dir = "", date = "") {
+# prefix = โฟลเดอร์ของ stack ใน S3 (ว่าง = ที่เดิม)
+# raw_dir ว่าง = อ่านจาก <prefix>/raw/<วันที่>.csv ใน S3 (ที่ bridge อัปไว้) / มีค่า = อ่านจากโฟลเดอร์ในเครื่อง (FaaSr local)
+fetch_data <- function(device, raw_dir = "", date = "", prefix = "") {
   if (!nzchar(date)) {
     # ถอยไป 5 นาที รอบแรกหลังเที่ยงคืนจะได้เก็บช่วงท้ายของเมื่อวานให้ครบ
     date <- format(Sys.time() - 300, "%Y-%m-%d", tz = "Asia/Bangkok")
@@ -10,10 +11,10 @@ fetch_data <- function(device, raw_dir = "", date = "") {
   if (!nzchar(raw_dir)) {
     path <- paste0("raw-", date, ".csv")
     got <- tryCatch({
-      faasr_get_file(remote_folder = "raw", remote_file = paste0(date, ".csv"), local_file = path)
+      faasr_get_file(remote_folder = stack_path(prefix, "raw"), remote_file = paste0(date, ".csv"), local_file = path)
       TRUE
     }, error = function(e) FALSE)
-    if (!got) faasr_log(sprintf("fetch_data: ไม่มี raw/%s.csv ใน S3", date))
+    if (!got) faasr_log(sprintf("fetch_data: ไม่มี %s/%s.csv ใน S3", stack_path(prefix, "raw"), date))
   }
   rows <- if (file.exists(path)) {
     read.csv(path, colClasses = "character", fill = TRUE)
@@ -29,7 +30,12 @@ fetch_data <- function(device, raw_dir = "", date = "") {
 
   write.csv(clean, "clean.csv", row.names = FALSE, quote = FALSE, na = "")
   writeLines(date, "date.txt")
-  faasr_put_file(local_file = "clean.csv", remote_folder = "clean", remote_file = "clean.csv")
-  faasr_put_file(local_file = "date.txt", remote_folder = "clean", remote_file = "date.txt")
+  faasr_put_file(local_file = "clean.csv", remote_folder = stack_path(prefix, "clean"), remote_file = "clean.csv")
+  faasr_put_file(local_file = "date.txt", remote_folder = stack_path(prefix, "clean"), remote_file = "date.txt")
   faasr_log(sprintf("fetch_data %s: ใช้ %d แถว ทิ้ง %d แถวเสีย", date, nrow(clean), sum(!ok)))
+}
+
+# โฟลเดอร์ใน S3 ของ stack นี้: prefix ว่าง = ที่เดิม (stack เดียว), มีค่า = stacks/<slug>/<folder>
+stack_path <- function(prefix, folder = "") {
+  gsub("^/+|/+$", "", gsub("/+", "/", paste(prefix, folder, sep = "/")))
 }

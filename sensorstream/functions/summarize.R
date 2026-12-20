@@ -1,14 +1,14 @@
 # สรุปว่าตุ๊กตาอยู่กี่ % ขยับกี่ครั้ง และหายช่วงไหน
-summarize <- function(device, interval_seconds = 5) {
-  faasr_get_file(remote_folder = "clean", remote_file = "clean.csv", local_file = "clean.csv")
-  faasr_get_file(remote_folder = "clean", remote_file = "date.txt", local_file = "date.txt")
+summarize <- function(device, interval_seconds = 5, prefix = "") {
+  faasr_get_file(remote_folder = stack_path(prefix, "clean"), remote_file = "clean.csv", local_file = "clean.csv")
+  faasr_get_file(remote_folder = stack_path(prefix, "clean"), remote_file = "date.txt", local_file = "date.txt")
   rows <- read.csv("clean.csv", colClasses = "character")
   date <- readLines("date.txt")
 
   result <- c(list(date = date, device = device), summarize_rows(rows, interval_seconds))
   jsonlite::write_json(result, "summary.json", auto_unbox = TRUE, pretty = TRUE, null = "null", digits = NA)
-  faasr_put_file(local_file = "summary.json", remote_file = "summary.json")
-  faasr_put_file(local_file = "summary.json", remote_folder = "history", remote_file = paste0(date, ".json"))
+  faasr_put_file(local_file = "summary.json", remote_folder = stack_path(prefix), remote_file = "summary.json")
+  faasr_put_file(local_file = "summary.json", remote_folder = stack_path(prefix, "history"), remote_file = paste0(date, ".json"))
   faasr_log(sprintf("summarize %s: หาย %d ช่วง", date, length(result$missing)))
 }
 
@@ -51,4 +51,9 @@ summarize_rows <- function(rows, interval = 5, max_gap = 30, min_misses = 3) {
     present_pct = round(100 * sum(seconds[present]) / sum(seconds), 1),
     moves = sum(rows$moved == "1"), missing = missing, no_data = no_data
   )
+}
+
+# โฟลเดอร์ใน S3 ของ stack นี้: prefix ว่าง = ที่เดิม (stack เดียว), มีค่า = stacks/<slug>/<folder>
+stack_path <- function(prefix, folder = "") {
+  gsub("^/+|/+$", "", gsub("/+", "/", paste(prefix, folder, sep = "/")))
 }
