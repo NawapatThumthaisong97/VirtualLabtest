@@ -4,7 +4,7 @@
  * หน้า admin มี layout ของตัวเอง
  */
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import Navigation from './Navigation.tsx';
 import Sidebar from './shell/Sidebar';
@@ -60,9 +60,13 @@ function setMetadata() {
   metaColorScheme.setAttribute('content', APP_METADATA.colorScheme);
 }
 
+const DRAWER_ONLY = /^\/sensorstream\/designer(\/|$)/;
+
 export default function RootLayout() {
   const { user } = useAuth();
-  const isDesktop = useIsDesktop();
+  // Stream designer ต้องใช้พื้นที่เต็มจอ: sidebar เป็น drawer แบบมือถือแม้จอกว้าง
+  const drawerOnly = DRAWER_ONLY.test(useLocation().pathname);
+  const isDesktop = useIsDesktop() && !drawerOnly;
   const [pinned, setPinned] = usePersistedFlag('vlab.sidebar', true);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);

@@ -13,6 +13,16 @@ export type NavItem = {
 
 export type NavSection = { id: string; label: string; items: NavItem[] };
 
+const SENSOR: NavSection = {
+  id: 'sensor-service',
+  label: 'Sensor service',
+  items: [
+    { label: 'Stream Design', to: '/sensorstream/designer', match: /^\/sensorstream\/designer(\/|$)/ },
+    // หน้ารายละเอียด stack เปิดมาจากรายการ จึงนับเป็น Your stack
+    { label: 'Your stack', to: '/sensorstream/stacks', match: /^\/sensorstream\/stacks(\/|$)/ },
+  ],
+};
+
 const STUDENT: NavSection[] = [
   {
     id: 'lab-service',
@@ -23,6 +33,7 @@ const STUDENT: NavSection[] = [
       { label: 'Lab list', to: '/courses', match: /^\/(courses|labs)(\/|$)/ },
     ],
   },
+  SENSOR,
   {
     id: 'guide',
     label: 'Document Guide',
@@ -41,6 +52,7 @@ const STAFF: NavSection[] = [
       { label: 'Courses management', to: '/instructor/courses', match: /^\/instructor\/courses(\/|$)/ },
     ],
   },
+  SENSOR,
   {
     id: 'guide',
     label: 'Document Guide',

@@ -25,6 +25,9 @@ import AdminDashboardPage from '../pages/AdminDashboard.tsx';
 import ClassSchedulePage from '../pages/ClassSchedule.tsx';
 import LogExplorerPage from '../pages/LogExplorerPage.tsx';
 import SecurityPage from '../pages/SecurityPage.tsx';
+import StreamDesignerPage from '../pages/sensorstream/StreamDesigner.tsx';
+import YourStackPage from '../pages/sensorstream/YourStack.tsx';
+import StackDetailPage from '../pages/sensorstream/StackDetail.tsx';
 
 export const router = createBrowserRouter([
   // Public auth pages: no navbar, no footer
@@ -40,6 +43,17 @@ export const router = createBrowserRouter([
   {
     element: <ProtectedRoute />,
     children: [
+      // Sensorstream: ทุก role ที่ login แล้ว (stack เป็นของแต่ละคน backend เช็กเจ้าของเอง)
+      {
+        element: <RootLayout />,
+        children: [
+          // หน้า designer ใช้ sidebar แบบ drawer (DRAWER_ONLY ใน Layout)
+          { path: '/sensorstream/designer/:stackId?', element: <StreamDesignerPage /> },
+          { path: '/sensorstream/stacks', element: <YourStackPage /> },
+          { path: '/sensorstream/stacks/:stackId', element: <StackDetailPage /> },
+          { path: '/sensorstream', element: <Navigate to="/sensorstream/stacks" replace /> },
+        ],
+      },
       // หน้าแรก: นักศึกษาได้ Get start, อาจารย์ / admin ไป Building Lab (docs/UI_REDESIGN.md D7)
       {
         element: <ProtectedRoute allowedRoles={['student']} redirectTo="/instructor/build" />,
