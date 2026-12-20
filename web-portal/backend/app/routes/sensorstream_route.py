@@ -2,7 +2,8 @@
 Sensorstream Routes — backend ของหน้า Stream Designer (docs/SENSORSTREAM_API.md ข้อ 2)
 
 PR 4-2a: มีครบทุกเส้นให้หน้าเว็บต่อได้ / PR 4-2b: catalog + สร้าง / ดู / บันทึก stack / PR 4-3: validate + faasr-json / PR 4-6: deploy + job + ออกรหัสอุปกรณ์
-เส้นอื่นตอบ 501 code "not_ready" พร้อมบอกว่าจะมาใน PR ไหน
+PR 4-7: pause / resume / stop / ลบ + รอบที่รัน / ผลลัพธ์
+เส้นที่เหลือ (สั่งรันทันที, รายการอุปกรณ์ / setup, admin) ตอบ 501 code "not_ready" ทำหลัง Phase 4
 """
 from uuid import UUID
 
@@ -18,9 +19,12 @@ from app.models.user import User
 from app.schemas.response import ApiResponse
 from app.schemas.sensorstream_schema import (
     Catalog, CatalogDevice, CatalogFunction, StackCreate, StackDetail, StackItem, StackSave,
-    DeviceCredentials, JobItem, ValidateRequest, ValidationResult,
+    DeleteRequest, DeviceCredentials, JobItem, ValidateRequest, ValidationResult,
 )
-from app.services import sensorstream_catalog, sensorstream_deploy as deploys, sensorstream_stack_service as stacks
+from app.services import (
+    sensorstream_catalog, sensorstream_deploy as deploys, sensorstream_lifecycle as lifecycle,
+    sensorstream_stack_service as stacks,
+)
 
 router = APIRouter(prefix="/v1/sensorstream", dependencies=[Depends(get_current_user)])
 admin_read = APIRouter(prefix="/v1/admin/sensorstream",
@@ -114,26 +118,30 @@ def deploy(stack_id: UUID, db: Session = Depends(get_db), user: User = Depends(g
     return ok("Deploy queued", deploys.request_deploy(db, user, stack_id))
 
 
-@router.post(STACK + "/pause")
-def pause(stack_id: UUID):
-    not_ready("4-7")
+@router.post(STACK + "/pause", response_model=ApiResponse[StackItem], response_model_by_alias=True)
+def pause(stack_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """หยุดสั่ง workflow อุปกรณ์ยังส่งข้อมูลได้"""
+    return ok("Stack paused", lifecycle.change_state(db, user, stack_id, "pause"))
 
 
-@router.post(STACK + "/resume")
-def resume(stack_id: UUID):
-    not_ready("4-7")
+@router.post(STACK + "/resume", response_model=ApiResponse[StackItem], response_model_by_alias=True)
+def resume(stack_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """กลับมาสั่งทุกรอบ (จาก paused / stopped)"""
+    return ok("Stack resumed", lifecycle.change_state(db, user, stack_id, "resume"))
 
 
-@router.post(STACK + "/stop")
-def stop(stack_id: UUID):
+@router.post(STACK + "/stop", response_model=ApiResponse[StackItem], response_model_by_alias=True)
+def stop(stack_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """pause + ปิดรหัส MQTT ของอุปกรณ์"""
-    not_ready("4-7")
+    return ok("Stack stopped", lifecycle.change_state(db, user, stack_id, "stop"))
 
 
-@router.delete(STACK, status_code=http_status.HTTP_202_ACCEPTED)
-def delete_stack(stack_id: UUID):
-    """ลบทุกชิ้น ต้องส่ง confirmName ตรงกับชื่อ stack"""
-    not_ready("4-7")
+@router.delete(STACK, status_code=http_status.HTTP_202_ACCEPTED,
+               response_model=ApiResponse[JobItem], response_model_by_alias=True)
+def delete_stack(stack_id: UUID, body: DeleteRequest, db: Session = Depends(get_db),
+                 user: User = Depends(get_current_user)):
+    """ลบทุกชิ้น ต้องส่ง confirmName ตรงกับชื่อ stack ทำเบื้องหลัง ดูความคืบหน้าที่ jobs/{jobId}"""
+    return ok("Delete queued", lifecycle.request_delete(db, user, stack_id, body.confirm_name))
 
 
 @router.get(STACK + "/jobs/{job_id}", response_model=ApiResponse[JobItem], response_model_by_alias=True)

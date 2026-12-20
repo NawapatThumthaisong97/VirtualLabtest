@@ -19,6 +19,15 @@ class CloudError(RuntimeError):
     """ของจริงตอบผิด ข้อความต้องไม่มี key / token"""
 
 
+def _safe_prefix(prefix: str) -> str:
+    """อ่าน / ลบได้แค่ของ stack (stacks/<slug>/, FaaSrLog/sensorstream-<slug>/) ห้าม raw/ และของ bear"""
+    ok = (prefix.startswith(("stacks/", "FaaSrLog/sensorstream-")) and ".." not in prefix
+          and not prefix.startswith(("stacks/bear/", "FaaSrLog/sensorstream-bear/")))
+    if not ok:
+        raise CloudError(f"Refusing to touch S3 path {prefix!r}")
+    return prefix
+
+
 class SensorstreamCloud:
     def __init__(self):
         import boto3
@@ -91,6 +100,47 @@ class SensorstreamCloud:
     def put_control(self, body: bytes) -> None:
         self.s3.put_object(Bucket=settings.SENSORSTREAM_S3_BUCKET, Key=settings.SENSORSTREAM_CONTROL_KEY, Body=body,
                            ContentType="application/json")
+
+    def list_prefixes(self, prefix: str) -> list[str]:
+        """ชื่อโฟลเดอร์ชั้นถัดไปใต้ prefix (ไม่มี prefix นำหน้า ไม่มี / ท้าย)"""
+        names = []
+        for page in self.s3.get_paginator("list_objects_v2").paginate(
+                Bucket=settings.SENSORSTREAM_S3_BUCKET, Prefix=_safe_prefix(prefix), Delimiter="/"):
+            names += [p["Prefix"][len(prefix):].rstrip("/") for p in page.get("CommonPrefixes", [])]
+        return names
+
+    def list_keys(self, prefix: str) -> list[str]:
+        keys = []
+        for page in self.s3.get_paginator("list_objects_v2").paginate(
+                Bucket=settings.SENSORSTREAM_S3_BUCKET, Prefix=_safe_prefix(prefix)):
+            keys += [o["Key"] for o in page.get("Contents", [])]
+        return keys
+
+    def get_object(self, key: str, tail_bytes: Optional[int] = None) -> Optional[bytes]:
+        """ไม่มีไฟล์ = None, tail_bytes = อ่านแค่ท้ายไฟล์ (log ยาว)"""
+        _safe_prefix(key)
+        kw = {"Range": f"bytes=-{tail_bytes}"} if tail_bytes else {}
+        try:
+            return self.s3.get_object(Bucket=settings.SENSORSTREAM_S3_BUCKET, Key=key, **kw)["Body"].read()
+        except self.s3.exceptions.NoSuchKey:
+            return None
+        except self.s3.exceptions.ClientError as e:
+            if e.response.get("Error", {}).get("Code") == "InvalidRange":   # ไฟล์ว่าง
+                return b""
+            raise
+
+    def delete_prefix(self, prefix: str) -> int:
+        """ลบทุกไฟล์ใต้โฟลเดอร์ของ stack คืนจำนวนที่ลบ (ไม่มีแล้ว = 0)"""
+        if not prefix.endswith("/") or prefix.count("/") < 2:   # stacks/capy ไม่มี / จะโดน stacks/capybara ด้วย
+            raise CloudError(f"Refusing to delete S3 path {prefix!r}")
+        keys = self.list_keys(prefix)
+        for i in range(0, len(keys), 1000):
+            res = self.s3.delete_objects(Bucket=settings.SENSORSTREAM_S3_BUCKET, Delete={
+                "Objects": [{"Key": k} for k in keys[i:i + 1000]], "Quiet": True})
+            if res.get("Errors"):
+                raise CloudError(f"S3 delete {prefix}: {len(res['Errors'])} objects failed "
+                                 f"({res['Errors'][0].get('Code')})")
+        return len(keys)
 
     # ---------- GitHub ----------
 

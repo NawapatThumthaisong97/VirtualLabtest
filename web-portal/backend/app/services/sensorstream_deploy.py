@@ -26,7 +26,7 @@ from app.models.sensorstream import (
 from app.models.user import User
 from app.schemas.sensorstream_schema import DeviceCredentials, Graph, JobItem
 from app.services import sensorstream_faasr
-from app.services.sensorstream_stack_service import LOCKED, StackInvalidError, StackLockedError, _get
+from app.services.sensorstream_stack_service import LOCKED, StackInvalidError, StackLockedError, _get, _is_admin
 
 STEPS = ["validate", "record", "devices", "lambda", "actions", "workflow_json", "control"]
 CONTROL_LOCK_KEY = 880_005
@@ -155,9 +155,10 @@ def request_deploy(db: DbSession, user: User, stack_id: UUID) -> JobItem:
 
 
 def get_job(db: DbSession, user: User, stack_id: UUID, job_id: UUID) -> JobItem:
-    stack = _get(db, user, stack_id, edit=False)
+    """ดู job ของ stack ที่ลบแล้วได้ (หน้าเว็บ poll job ลบจนเห็นว่าเสร็จ)"""
+    stack = db.get(SensorstreamStack, stack_id)
     job = db.get(SensorstreamJob, job_id)
-    if not job or job.stack_id != stack.id:
+    if not stack or not job or job.stack_id != stack.id or (stack.owner_id != user.id and not _is_admin(user)):
         raise NotFoundError("Job not found")
     return _job_item(job)
 

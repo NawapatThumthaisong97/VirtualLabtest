@@ -153,3 +153,25 @@ class DeviceCredentials(CamelModel):
     mqtt_user: str
     password: str
     topic: str
+
+
+# ---------- วงจรชีวิต + ผลลัพธ์ (PR 4-7) ----------
+
+class DeleteRequest(CamelModel):
+    """พิมพ์ชื่อ stack ให้ตรงก่อนลบ (กันกดพลาด)"""
+    confirm_name: str = Field(..., max_length=80)
+
+
+class RunAction(CamelModel):
+    """action หนึ่งตัวในรอบ: done = มีไฟล์ .done ของ FaaSr, log ผ่านการ mask แล้ว (เฉพาะตอนดูทีละรอบ)"""
+    name: str
+    done: bool
+    log: Optional[str] = None
+
+
+class RunItem(CamelModel):
+    """status: succeeded = ครบทุก action / running / failed = ไม่ครบเกิน 15 นาที"""
+    invocation_id: str
+    started_at: Optional[datetime] = None
+    status: Literal["succeeded", "running", "failed"]
+    actions: list[RunAction]

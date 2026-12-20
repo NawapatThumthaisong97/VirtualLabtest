@@ -53,6 +53,7 @@ from app.models import (
     Announcement,
 )
 from app.exceptions.domain import (
+    BadGatewayError,
     ConflictError,
     DomainError,
     ForbiddenError,
@@ -291,6 +292,7 @@ STATUS_MAP = {
     ValidationError: status.HTTP_400_BAD_REQUEST,
     InternalServerError: status.HTTP_500_INTERNAL_SERVER_ERROR,
     NotReadyError: status.HTTP_501_NOT_IMPLEMENTED,
+    BadGatewayError: status.HTTP_502_BAD_GATEWAY,
 }
 
 

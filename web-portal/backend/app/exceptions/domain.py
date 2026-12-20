@@ -141,6 +141,13 @@ class NotReadyError(DomainError):
     code = "not_ready"
 
 
+# ---------- 502 ----------
+class BadGatewayError(DomainError):
+    """บริการภายนอก (AWS / GitHub) ตอบผิด ข้อความห้ามมี key / token"""
+
+    code = "bad_gateway"
+
+
 # ---------- 500 ----------
 class InternalServerError(DomainError):
     """Internal server error"""

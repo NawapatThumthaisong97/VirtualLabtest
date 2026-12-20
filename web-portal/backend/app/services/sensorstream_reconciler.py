@@ -10,7 +10,7 @@ from sqlalchemy import text
 
 from app.configs.db import SessionLocal, engine
 from app.models.sensorstream import SensorstreamJob
-from app.services import sensorstream_deploy
+from app.services import sensorstream_deploy, sensorstream_lifecycle
 from app.utils.logger import logger
 
 ADVISORY_LOCK_KEY = 880_004
@@ -28,8 +28,10 @@ def run_pending(db, cloud_factory=sensorstream_deploy.get_cloud) -> Optional[str
         return None
     if job.kind == "deploy":
         sensorstream_deploy.run_job(db, job, cloud_factory())
-    else:  # ลบ stack มาใน PR 4-7
-        job.status, job.error = "failed", f"{job.kind} is not supported yet"
+    elif job.kind == "delete":
+        sensorstream_lifecycle.run_delete_job(db, job, cloud_factory())
+    else:
+        job.status, job.error = "failed", f"{job.kind} is not supported"
         db.commit()
     return f"{job.id} {job.status}"
 
