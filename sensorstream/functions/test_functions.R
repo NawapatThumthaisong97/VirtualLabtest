@@ -57,4 +57,25 @@ fetch_data("home-cam", "", "2026-12-18")
 stopifnot(nrow(read.csv("clean.csv")) == 2)
 fetch_data("home-cam", "", "2026-01-02")
 stopifnot(nrow(read.csv("clean.csv")) == 0)
+# prefix: ว่าง = path เดิม, มีค่า = ทุกไฟล์อยู่ใต้ stacks/<slug>/ ไม่ทับ stack อื่น
+stopifnot(stack_path("") == "", stack_path("", "raw") == "raw",
+          stack_path("stacks/cap", "raw") == "stacks/cap/raw", stack_path("stacks/cap/", "") == "stacks/cap")
+puts <- character(); gets <- character()
+faasr_put_file <- function(local_file, remote_file, remote_folder = ".", ...) {
+  puts <<- c(puts, file.path(remote_folder, remote_file))
+}
+faasr_get_file <- function(local_file, remote_file, remote_folder = ".", ...) {
+  gets <<- c(gets, file.path(remote_folder, remote_file))
+  src <- switch(remote_file, "2026-12-18.csv" = file.path(here, remote_file), "clean.csv" = "clean.csv",
+                "date.txt" = "date.txt", "summary.json" = "summary.json", stop("NoSuchKey"))
+  if (normalizePath(src, mustWork = FALSE) != normalizePath(local_file, mustWork = FALSE)) file.copy(src, local_file, overwrite = TRUE)
+}
+fetch_data("home-cam", "", "2026-12-18", prefix = "stacks/cap"); summarize("home-cam", prefix = "stacks/cap"); report(prefix = "stacks/cap")
+stopifnot(identical(gets, c("stacks/cap/raw/2026-12-18.csv", "stacks/cap/clean/clean.csv", "stacks/cap/clean/date.txt", "stacks/cap/summary.json")))
+stopifnot(identical(puts, c("stacks/cap/clean/clean.csv", "stacks/cap/clean/date.txt", "stacks/cap/summary.json",
+                            "stacks/cap/history/2026-12-18.json", "stacks/cap/report.html")))
+puts <- character(); gets <- character()
+fetch_data("home-cam", "", "2026-12-18"); summarize("home-cam"); report()
+# file.path("", x) ใน R ได้ "/x" ส่วน FaaSr ตัด / หน้าออกเอง จึงเทียบหลังตัด
+stopifnot(identical(sub("^/", "", puts), c("clean/clean.csv", "clean/date.txt", "summary.json", "history/2026-12-18.json", "report.html")))
 cat("ผ่านทั้งหมด\n")

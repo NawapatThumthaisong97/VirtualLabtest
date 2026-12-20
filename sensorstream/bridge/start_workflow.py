@@ -90,23 +90,37 @@ class OpenWhisk:
         return self.request("POST", f"{name}?blocking=false&result=false", params)
 
 
+def raw_key(env, name):
+    """ที่เก็บ CSV ใน bucket: raw/<วัน>.csv หรือ stacks/<slug>/raw/<วัน>.csv (ตรงกับ fetch_data.R)"""
+    prefix = env.get("S3_PREFIX", "").strip("/")
+    return f"{prefix}/raw/{name}" if prefix else f"raw/{name}"
+
+
+def load_workflow(env):
+    """หลาย stack: bridge ส่ง JSON มาทาง WORKFLOW_JSON / แบบเดิม: อ่านจาก WORKFLOW_FILE"""
+    if env.get("WORKFLOW_JSON"):
+        return json.loads(env["WORKFLOW_JSON"])
+    return json.loads(Path(env["WORKFLOW_FILE"]).read_text())
+
+
 def upload_csv(env, date):
     import boto3
 
     path = Path(env.get("RAW_DIR", "data/raw")) / f"{date}.csv"
     if not path.exists():
-        log.info("ยังไม่มี %s ข้ามการอัป", path.name)
+        log.info("ยังไม่มี %s ข้ามการอัป", path)
         return
     s3 = boto3.client("s3", region_name=env["S3_REGION"],
                       aws_access_key_id=env["S3_ACCESS_KEY"], aws_secret_access_key=env["S3_SECRET_KEY"])
-    s3.upload_file(str(path), env["S3_BUCKET"], f"raw/{path.name}")
-    log.info("อัป raw/%s แล้ว", path.name)
+    key = raw_key(env, path.name)
+    s3.upload_file(str(path), env["S3_BUCKET"], key)
+    log.info("อัป %s แล้ว", key)
 
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S", stream=sys.stdout)
     env = os.environ
-    workflow = json.loads(Path(env["WORKFLOW_FILE"]).read_text())
+    workflow = load_workflow(env)
     entry = workflow["FunctionInvoke"]
     server = workflow["ComputeServers"][workflow["ActionList"][entry]["FaaSServer"]]
 

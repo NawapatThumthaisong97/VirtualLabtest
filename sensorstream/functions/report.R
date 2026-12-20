@@ -1,8 +1,8 @@
 # ทำหน้า HTML จาก summary.json
-report <- function() {
-  faasr_get_file(remote_file = "summary.json", local_file = "summary.json")
+report <- function(prefix = "") {
+  faasr_get_file(remote_folder = stack_path(prefix), remote_file = "summary.json", local_file = "summary.json")
   writeLines(report_html(jsonlite::read_json("summary.json")), "report.html", useBytes = TRUE)
-  faasr_put_file(local_file = "report.html", remote_file = "report.html")
+  faasr_put_file(local_file = "report.html", remote_folder = stack_path(prefix), remote_file = "report.html")
   faasr_log("report: เขียน report.html แล้ว")
 }
 
@@ -33,4 +33,9 @@ report_html <- function(s) {
     "<h2>ช่วงที่หาย</h2>", ranges(s$missing, "ไม่หายเลย"),
     "<h2>ช่วงที่ไม่มีข้อมูล</h2>", ranges(s$no_data, "ไม่มี"), "</body></html>"
   )
+}
+
+# โฟลเดอร์ใน S3 ของ stack นี้: prefix ว่าง = ที่เดิม (stack เดียว), มีค่า = stacks/<slug>/<folder>
+stack_path <- function(prefix, folder = "") {
+  gsub("^/+|/+$", "", gsub("/+", "/", paste(prefix, folder, sep = "/")))
 }
