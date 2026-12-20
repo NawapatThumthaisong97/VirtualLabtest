@@ -167,6 +167,9 @@ class Settings(BaseSettings):
     # Default Run Target
     DEFAULT_RUN_TARGET: str = "aws"
     DEV_DEFAULT_NODE: Optional[str] = None
+    # Sensorstream (docs/SENSORSTREAM_API.md) stack ที่ยังไม่ลบต่อคน (admin ไม่จำกัด)
+    SENSORSTREAM_MAX_STACKS: int = 3
+
     # Lab image scan (docs/LAB_IMAGE_SCAN_ARCHITECTURE.md) ปิดไว้เป็นค่าเริ่มต้น
     # เปิดแล้ว backend จะรัน scan reconciler (ต้องมี K8S_ENABLED ด้วย)
     LAB_IMAGE_SCAN_ENABLED: bool = False

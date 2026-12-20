@@ -27,10 +27,6 @@ STACK = f"{S}/stacks/{uuid.uuid4()}"
 
 # ทุกเส้นใน docs/SENSORSTREAM_API.md ข้อ 2 ที่ยังไม่ทำ → (method, path, PR ที่จะทำ)
 PENDING = [
-    ("get", f"{S}/stacks", "4-2b"),
-    ("post", f"{S}/stacks", "4-2b"),
-    ("get", STACK, "4-2b"),
-    ("put", STACK, "4-2b"),
     ("post", f"{S}/validate", "4-3"),
     ("post", f"{STACK}/validate", "4-3"),
     ("get", f"{STACK}/faasr-json", "4-3"),
@@ -141,7 +137,7 @@ class TestRoutes:
         assert r.json()["error"]["code"] == "not_ready"
         assert pr in r.json()["message"]
 
-    @pytest.mark.parametrize("method,path", [("get", f"{S}/catalog"), ("get", f"{S}/stacks"), ("post", f"{STACK}/deploy")])
+    @pytest.mark.parametrize("method,path", [("get", f"{S}/catalog"), ("get", f"{S}/stacks"), ("post", f"{S}/stacks"), ("post", f"{STACK}/deploy")])
     def test_requires_login(self, client, method, path):
         """No token = 401"""
         assert client.request(method.upper(), path).status_code == 401

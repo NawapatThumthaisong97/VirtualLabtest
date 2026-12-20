@@ -1,5 +1,9 @@
 """Sensorstream schemas (docs/SENSORSTREAM_API.md ข้อ 2) ตอบเป็น camelCase"""
+from datetime import datetime
 from typing import Any, Literal, Optional
+from uuid import UUID
+
+from pydantic import Field
 
 from app.schemas.base import CamelModel
 
@@ -46,3 +50,60 @@ class CatalogDevice(CamelModel):
 class Catalog(CamelModel):
     functions: list[CatalogFunction]
     devices: list[CatalogDevice]
+
+
+# ---------- stack (PR 4-2b) ----------
+
+# ชนิดการ์ดในหน้า Stream Designer (design-reference/StreamDesignerPage)
+NodeKind = Literal["device", "broker", "bridge", "trigger", "github", "lambda", "openwhisk", "datastore"]
+MAX_NODES = 50
+MAX_EDGES = 100
+
+
+class GraphNode(CamelModel):
+    id: str = Field(min_length=1, max_length=40)
+    kind: NodeKind
+    x: float = 0
+    y: float = 0
+    name: str = Field("", max_length=80)
+    props: dict[str, Any] = Field(default_factory=dict)
+
+
+class GraphEdge(CamelModel):
+    id: str = Field(min_length=1, max_length=40)
+    from_: str = Field(alias="from")
+    to: str
+
+
+class Graph(CamelModel):
+    nodes: list[GraphNode] = Field(default_factory=list, max_length=MAX_NODES)
+    edges: list[GraphEdge] = Field(default_factory=list, max_length=MAX_EDGES)
+
+
+class StackCreate(CamelModel):
+    name: str = Field(min_length=1, max_length=80)
+    slug: Optional[str] = Field(None, pattern=r"^[a-z0-9][a-z0-9-]{0,19}$")   # ไม่ใส่ = สร้างจากชื่อ
+    graph: Graph = Field(default_factory=Graph)
+
+
+class StackSave(CamelModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=80)
+    graph: Graph
+    # revision ที่หน้าเว็บแก้ต่อจาก ไม่ตรงกับล่าสุด = มีคนบันทึกทับไปแล้ว (409)
+    base_revision: Optional[int] = None
+
+
+class StackItem(CamelModel):
+    id: UUID
+    name: str
+    slug: str
+    status: str
+    latest_revision: int
+    deployed_revision: Optional[int] = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class StackDetail(StackItem):
+    owner_id: UUID
+    graph: Graph

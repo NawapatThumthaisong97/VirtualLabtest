@@ -1,19 +1,25 @@
 """
 Sensorstream Routes — backend ของหน้า Stream Designer (docs/SENSORSTREAM_API.md ข้อ 2)
 
-PR 4-2a: มีครบทุกเส้นให้หน้าเว็บต่อได้ ใช้งานได้จริงแค่ catalog
+PR 4-2a: มีครบทุกเส้นให้หน้าเว็บต่อได้ / PR 4-2b: catalog + สร้าง / ดู / บันทึก stack ใช้ได้จริง
 เส้นอื่นตอบ 501 code "not_ready" พร้อมบอกว่าจะมาใน PR ไหน
 """
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status as http_status
+from sqlalchemy.orm import Session
+
+from app.configs.db import get_db
 
 from app.exceptions.domain import NotReadyError
 from app.middlewares.auth import get_current_user
 from app.middlewares.rbac import verify_permission
+from app.models.user import User
 from app.schemas.response import ApiResponse
-from app.schemas.sensorstream_schema import Catalog, CatalogDevice, CatalogFunction
-from app.services import sensorstream_catalog
+from app.schemas.sensorstream_schema import (
+    Catalog, CatalogDevice, CatalogFunction, StackCreate, StackDetail, StackItem, StackSave,
+)
+from app.services import sensorstream_catalog, sensorstream_stack_service as stacks
 
 router = APIRouter(prefix="/v1/sensorstream", dependencies=[Depends(get_current_user)])
 admin_read = APIRouter(prefix="/v1/admin/sensorstream",
@@ -54,28 +60,30 @@ def catalog_devices():
 
 # ---------- 2.2 stack ----------
 
-@router.get("/stacks")
-def list_stacks():
-    """stack ของฉัน + สถานะ"""
-    not_ready("4-2b")
+@router.get("/stacks", response_model=ApiResponse[list[StackItem]], response_model_by_alias=True)
+def list_stacks(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """stack ของฉัน + สถานะ (ไม่รวมที่ลบแล้ว)"""
+    return ok("Stacks retrieved", stacks.list_stacks(db, user))
 
 
-@router.post("/stacks", status_code=http_status.HTTP_201_CREATED)
-def create_stack():
-    """สร้าง stack จากกราฟ (draft)"""
-    not_ready("4-2b")
+@router.post("/stacks", status_code=http_status.HTTP_201_CREATED,
+             response_model=ApiResponse[StackDetail], response_model_by_alias=True)
+def create_stack(body: StackCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """สร้าง stack (draft) + revision 1 ไม่ใส่ slug = สร้างจากชื่อ"""
+    return ok("Stack created", stacks.create_stack(db, user, body))
 
 
-@router.get(STACK)
-def get_stack(stack_id: UUID):
-    """กราฟ + สถานะ + revision ที่ deploy อยู่"""
-    not_ready("4-2b")
+@router.get(STACK, response_model=ApiResponse[StackDetail], response_model_by_alias=True)
+def get_stack(stack_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """กราฟล่าสุด + สถานะ + revision ที่ deploy อยู่"""
+    return ok("Stack retrieved", stacks.get_stack(db, user, stack_id))
 
 
-@router.put(STACK)
-def save_stack(stack_id: UUID):
-    """บันทึกกราฟเป็น revision ใหม่"""
-    not_ready("4-2b")
+@router.put(STACK, response_model=ApiResponse[StackDetail], response_model_by_alias=True)
+def save_stack(stack_id: UUID, body: StackSave, db: Session = Depends(get_db),
+               user: User = Depends(get_current_user)):
+    """บันทึกกราฟเป็น revision ใหม่ (ส่ง baseRevision มาด้วยกันบันทึกทับกัน)"""
+    return ok("Stack saved", stacks.save_stack(db, user, stack_id, body))
 
 
 @router.post("/validate")
