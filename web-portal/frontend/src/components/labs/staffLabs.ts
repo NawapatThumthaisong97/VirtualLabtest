@@ -12,7 +12,7 @@ export interface CourseLabs {
   students: number;
 }
 
-const courseLabsQuery = (course: Courses) =>
+export const courseLabsQuery = (course: Courses) =>
   queryOptions({
     queryKey: ['staff-labs', course.id],
     queryFn: async (): Promise<CourseLabs> => {

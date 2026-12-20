@@ -48,14 +48,16 @@ interface Props {
   label: (event: CalendarEventItem) => string;
   /** lab ที่กดจองมาจากหน้า lab */
   initialLab?: string;
+  /** วิชาที่กดจองมาจากหน้าวิชา */
+  initialCourse?: string;
   onCancel: () => void;
   onSent: (booking: BookingItem, when: string) => void;
 }
 
-export default function BookingFlow({ groups, events, eventsLoading, eventsFailed, month, onMonth, label, initialLab, onCancel, onSent }: Props) {
+export default function BookingFlow({ groups, events, eventsLoading, eventsFailed, month, onMonth, label, initialLab, initialCourse, onCancel, onSent }: Props) {
   const initial = groups.find((g) => g.labs.some((l) => l.id === initialLab));
   const [step, setStep] = useState(0);
-  const [courseId, setCourseId] = useState(initial?.course.id ?? '');
+  const [courseId, setCourseId] = useState(initial?.course.id ?? groups.find((g) => g.course.id === initialCourse)?.course.id ?? '');
   const [pickedLab, setPickedLab] = useState(initial ? initialLab! : '');
   const [mode, setMode] = useState<ClassMode | null>(null);
   const [pickedRoom, setPickedRoom] = useState('');

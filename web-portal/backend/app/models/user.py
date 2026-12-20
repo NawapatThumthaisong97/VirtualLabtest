@@ -26,6 +26,8 @@ class User(Base):
     created_at = Column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+    # null = อาจารย์เพิ่มเข้าวิชาไว้ แต่เจ้าตัวยังไม่เคย login
+    first_login_at = Column(DateTime(timezone=True), nullable=True)
 
     enrollments = relationship("Enrollment", back_populates="user")
     created_courses = relationship(

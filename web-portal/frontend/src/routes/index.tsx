@@ -7,7 +7,6 @@ import RootLayout from '../components/Layout.tsx';
 import ProtectedRoute from '../components/ProtectedRoute.tsx';
 import { staffHomeFor } from '../utils/homePath';
 import ImagesPage from '../pages/Images.tsx';
-import CoursesPage from '../pages/Courses.tsx';
 import GetStartPage from '../pages/student/GetStart.tsx';
 import ChooseCoursePage from '../pages/student/ChooseCourse.tsx';
 import PickLabPage from '../pages/student/PickLab.tsx';
@@ -17,10 +16,11 @@ import LoginPage from '../pages/Login.tsx';
 import SSOCallbackPage from '../pages/SSOCallback.tsx';
 import SchedulePage from '../pages/instructor/Schedule.tsx';
 import LabListPage from '../pages/instructor/LabList.tsx';
+import CourseListPage from '../pages/instructor/CourseList.tsx';
+import CourseDetailPage from '../pages/instructor/CourseDetail.tsx';
 import BuildingLabPage from '../pages/instructor/BuildingLab.tsx';
 import BuildingDocsPage from '../pages/instructor/BuildingDocs.tsx';
 import InstructorPage from '../pages/Instructor.tsx';
-import InstructorCoursePage from '../pages/InstructorCourse.tsx';
 import InstructorSchedulePage from '../pages/InstructorSchedule.tsx';
 import AdminMonitorPage from '../pages/AdminMonitor.tsx';
 import AdminDashboardPage from '../pages/AdminDashboard.tsx';
@@ -123,19 +123,12 @@ export const router = createBrowserRouter([
                 element: <InstructorPage />,
               },
               {
-                // Instructor Console: การ์ดวิชาที่สอน 
                 path: '/instructor/courses',
-                element: (
-                  <CoursesPage
-                    title="Instructor Console"
-                    linkTo={(course) => `/instructor/courses/${course.id}`}
-                    canCreate
-                  />
-                ),
+                element: <CourseListPage />,
               },
               {
                 path: '/instructor/courses/:courseId',
-                element: <InstructorCoursePage />,
+                element: <CourseDetailPage />,
               },
               {
                 // ปฏิทินห้องแลป + ส่งคำขอจองคาบ (docs/INSTRUCTOR_SCHEDULE.md)

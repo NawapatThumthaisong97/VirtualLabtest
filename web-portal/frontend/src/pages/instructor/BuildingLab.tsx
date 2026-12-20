@@ -135,7 +135,7 @@ export default function BuildingLabPage() {
   const timer = useRef(0);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  const [courseId, setCourseId] = useState('');
+  const [courseId, setCourseId] = useState(() => params.get('course') ?? '');
   const [title, setTitle] = useState('');
   const [edited, setEdited] = useState<LabSettings | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -221,7 +221,8 @@ export default function BuildingLabPage() {
     window.clearTimeout(timer.current);
     setBig(false);
     setExpanded(false);
-    setCourseId('');
+    // มาจากปุ่มสร้าง lab ในหน้าวิชา = เลือกวิชานั้นไว้ให้
+    setCourseId(params.get('course') ?? '');
     setTitle('');
     setEdited(null);
     setFile(null);

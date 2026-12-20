@@ -116,4 +116,9 @@ describe('page', () => {
     await waitFor(() => expect(button(/SE301/).getAttribute('aria-pressed')).toBe('true'));
     expect((screen.getByLabelText(/Labs associated with SE301/) as HTMLSelectElement).value).toBe('l1');
   });
+
+  it('a link from the course page opens booking with that course chosen', async () => {
+    open('/instructor/schedule?course=c1');
+    expect(await screen.findByText('Labs associated with SE301')).toBeTruthy();
+  });
 });

@@ -67,6 +67,7 @@ class CourseService:
         Raises:
             ConflictError: ถ้ามี course ที่ซ้ำกัน (เช่น code ซ้ำ)
         """
+        code = course.code
         try:
             saved_course = self.course_repository.save(course)
             self.course_repository.db.commit()
@@ -76,13 +77,18 @@ class CourseService:
             # ตรวจสอบว่า error เกิดจาก unique constraint ของ code หรือไม่
             error_msg = str(e.orig) if hasattr(e, 'orig') else str(e)
             if 'code' in error_msg or 'courses_code_key' in error_msg:
-                raise ConflictError(
-                    f"Course with code '{course.code}' already exists"
-                ) from e
+                raise ConflictError(self._code_taken(code)) from e
             raise ConflictError("Course data conflicts with existing record") from e
         except Exception as e:
             self.course_repository.db.rollback()
             raise InternalServerError(f"Failed to create course: {str(e)}") from e
+
+    def _code_taken(self, code: str) -> str:
+        """รหัสวิชาซ้ำกับวิชาที่ archive ไว้ได้ ซึ่งอาจารย์มองไม่เห็นในรายการ ต้องบอกให้รู้"""
+        db = self.course_repository.db
+        if db.query(Course.id).filter(Course.code == code, Course.deleted_at.isnot(None)).first():
+            return f"Course code '{code}' is used by an archived course. Restore that course or use another code"
+        return f"Course with code '{code}' already exists"
 
     def get_all_courses(self) -> list[Course]:
         """ดึงข้อมูล course ทั้งหมด"""
