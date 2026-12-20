@@ -129,3 +129,27 @@ class ValidationResult(CamelModel):
     issues: list[ValidationIssue]
     interval_seconds: Optional[int] = None
     faasr_json: Optional[dict[str, Any]] = None
+
+
+# ---------- deploy (PR 4-6) ----------
+
+class JobItem(CamelModel):
+    """steps = [{name, status: pending/running/done/failed, startedAt, finishedAt, error, ...}]"""
+    id: UUID
+    stack_id: UUID
+    kind: str
+    revision: Optional[int] = None
+    status: str
+    steps: list[dict[str, Any]]
+    error: Optional[str] = None
+    started_at: Optional[datetime] = None
+    finished_at: Optional[datetime] = None
+    created_at: datetime
+
+
+class DeviceCredentials(CamelModel):
+    """แสดงครั้งเดียว backend เก็บแค่ hash"""
+    device: str
+    mqtt_user: str
+    password: str
+    topic: str

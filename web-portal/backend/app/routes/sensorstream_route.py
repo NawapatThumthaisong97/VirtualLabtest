@@ -1,7 +1,7 @@
 """
 Sensorstream Routes — backend ของหน้า Stream Designer (docs/SENSORSTREAM_API.md ข้อ 2)
 
-PR 4-2a: มีครบทุกเส้นให้หน้าเว็บต่อได้ / PR 4-2b: catalog + สร้าง / ดู / บันทึก stack / PR 4-3: validate + faasr-json
+PR 4-2a: มีครบทุกเส้นให้หน้าเว็บต่อได้ / PR 4-2b: catalog + สร้าง / ดู / บันทึก stack / PR 4-3: validate + faasr-json / PR 4-6: deploy + job + ออกรหัสอุปกรณ์
 เส้นอื่นตอบ 501 code "not_ready" พร้อมบอกว่าจะมาใน PR ไหน
 """
 from uuid import UUID
@@ -18,9 +18,9 @@ from app.models.user import User
 from app.schemas.response import ApiResponse
 from app.schemas.sensorstream_schema import (
     Catalog, CatalogDevice, CatalogFunction, StackCreate, StackDetail, StackItem, StackSave,
-    ValidateRequest, ValidationResult,
+    DeviceCredentials, JobItem, ValidateRequest, ValidationResult,
 )
-from app.services import sensorstream_catalog, sensorstream_stack_service as stacks
+from app.services import sensorstream_catalog, sensorstream_deploy as deploys, sensorstream_stack_service as stacks
 
 router = APIRouter(prefix="/v1/sensorstream", dependencies=[Depends(get_current_user)])
 admin_read = APIRouter(prefix="/v1/admin/sensorstream",
@@ -107,10 +107,11 @@ def faasr_json(stack_id: UUID, db: Session = Depends(get_db), user: User = Depen
 
 # ---------- 2.3 วงจรชีวิต ----------
 
-@router.post(STACK + "/deploy", status_code=http_status.HTTP_202_ACCEPTED)
-def deploy(stack_id: UUID):
-    """สร้าง/อัปเดตของทุกชิ้น ตอบ job id"""
-    not_ready("4-6")
+@router.post(STACK + "/deploy", status_code=http_status.HTTP_202_ACCEPTED,
+             response_model=ApiResponse[JobItem], response_model_by_alias=True)
+def deploy(stack_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """สร้าง/อัปเดตของทุกชิ้นจาก revision ล่าสุด ทำเบื้องหลัง ดูความคืบหน้าที่ jobs/{jobId}"""
+    return ok("Deploy queued", deploys.request_deploy(db, user, stack_id))
 
 
 @router.post(STACK + "/pause")
@@ -135,10 +136,10 @@ def delete_stack(stack_id: UUID):
     not_ready("4-7")
 
 
-@router.get(STACK + "/jobs/{job_id}")
-def get_job(stack_id: UUID, job_id: UUID):
+@router.get(STACK + "/jobs/{job_id}", response_model=ApiResponse[JobItem], response_model_by_alias=True)
+def get_job(stack_id: UUID, job_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """ความคืบหน้าของ deploy / ลบ ทีละขั้น"""
-    not_ready("4-6")
+    return ok("Job retrieved", deploys.get_job(db, user, stack_id, job_id))
 
 
 # ---------- 2.4 รอบการทำงานและผลลัพธ์ ----------
@@ -180,10 +181,12 @@ def list_devices(stack_id: UUID):
     not_ready("4-7")
 
 
-@router.post(STACK + "/devices/{name}/credentials")
-def issue_credentials(stack_id: UUID, name: str):
-    """ออกรหัส MQTT ใหม่ แสดงครั้งเดียว"""
-    not_ready("4-7")
+@router.post(STACK + "/devices/{name}/credentials", response_model=ApiResponse[DeviceCredentials],
+             response_model_by_alias=True)
+def issue_credentials(stack_id: UUID, name: str, db: Session = Depends(get_db),
+                      user: User = Depends(get_current_user)):
+    """ออกรหัส MQTT ใหม่ แสดงครั้งเดียว (เก็บแค่ hash) รหัสเดิมใช้ไม่ได้อีก"""
+    return ok("Credentials issued", deploys.issue_credentials(db, user, stack_id, name))
 
 
 @router.get(STACK + "/devices/{name}/setup")
