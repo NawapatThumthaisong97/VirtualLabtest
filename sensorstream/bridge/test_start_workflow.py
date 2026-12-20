@@ -14,16 +14,23 @@ class StartWorkflow(unittest.TestCase):
         self.assertEqual(workflow_date(datetime(2026, 12, 17, 17, 2, tzinfo=timezone.utc)), "2026-12-17")
         self.assertEqual(workflow_date(datetime(2026, 12, 17, 17, 6, tzinfo=timezone.utc)), "2026-12-18")
 
-    def test_registers_every_openwhisk_action(self):
+    def test_registers_only_openwhisk_actions(self):
         names = [n for n, _ in ow_actions(WORKFLOW, 512, 300000)]
-        self.assertEqual(names, ["teddy-bear-watch-fetch-data", "teddy-bear-watch-summarize", "teddy-bear-watch-report"])
+        self.assertEqual(names, ["sensorstream-bear-fetch-data"])
         self.assertEqual(action_name(WORKFLOW, WORKFLOW["FunctionInvoke"]), names[0])
+
+    def test_lambda_names_match_terraform_prefix(self):
+        lambdas = [action_name(WORKFLOW, a) for a, spec in WORKFLOW["ActionList"].items()
+                   if WORKFLOW["ComputeServers"][spec["FaaSServer"]]["FaaSType"] == "Lambda"]
+        self.assertEqual(lambdas, ["sensorstream-bear-summarize", "sensorstream-bear-report"])
 
     def test_secrets_only_in_overwritten(self):
         o = overwritten(WORKFLOW, ENV)
         self.assertEqual(o["ComputeServers"]["OW"]["APIkey"], "u:k")
         self.assertEqual(o["DataStores"]["S3"]["SecretKey"], "SK")
+        self.assertEqual((o["ComputeServers"]["AWS"]["AccessKey"], o["ComputeServers"]["AWS"]["SecretKey"]), ("AK", "SK"))
         self.assertNotIn("APIkey", WORKFLOW["ComputeServers"]["OW"])
+        self.assertNotIn("SecretKey", WORKFLOW["ComputeServers"]["AWS"])
         self.assertNotIn("SecretKey", WORKFLOW["DataStores"]["S3"])
 
 

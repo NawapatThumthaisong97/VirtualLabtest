@@ -78,10 +78,10 @@ profile `sensorstream` คือ IAM user `sensorstream-deployer` ที่จ�
 
 ## OpenWhisk (Phase 2)
 
-ฟังก์ชันทั้งสามรันบน OpenWhisk standalone ใน VM ทุก 5 นาที bridge เรียก `start_workflow.py` ซึ่ง:
+workflow รันทุก 5 นาที `fetch-data` อยู่บน OpenWhisk standalone ใน VM ส่วนอีกสองตัวอยู่บน Lambda (หัวข้อถัดไป) bridge เรียก `start_workflow.py` ซึ่ง:
 1. อัป CSV ของวันขึ้น `raw/` ใน S3
-2. ลงทะเบียน action ทั้งสามใหม่ (standalone เก็บไว้ใน RAM รีสตาร์ตแล้วหาย)
-3. สั่ง `teddy-bear-watch-fetch-data` แล้ว FaaSr เรียกตัวถัดไปเอง ผลอยู่ใน S3 (`summary.json`, `report.html`)
+2. ลงทะเบียน action ของ OpenWhisk ใหม่ (standalone เก็บไว้ใน RAM รีสตาร์ตแล้วหาย)
+3. สั่ง `sensorstream-bear-fetch-data` แล้ว FaaSr เรียกตัวถัดไปเอง ผลอยู่ใน S3 (`summary.json`, `report.html`)
 
 FaaSr ใน action โหลด workflow กับโค้ด R จาก GitHub ทุกรอบ:
 - `PAYLOAD_URL` ใน `.env` และ `FunctionGitRepo` ใน `workflows/teddy-bear-watch-edge.json` ชี้ commit SHA
@@ -100,8 +100,32 @@ docker compose --profile edge up -d --build
 
 - OpenWhisk เปิดพอร์ตแค่ `172.17.0.1` (docker0) เพราะ key ของ guest เป็นค่าสาธารณะ
 - OpenWhisk ขึ้นสถานะ `action developer error` ทุกครั้ง เพราะตัวรันของ FaaSr ไม่ส่งค่ากลับ ให้ดูผลจริงที่
-  `FaaSrLog/teddy-bear-watch/<เวลา>/<InvocationID>/function_completions/*.done` ใน S3
+  `FaaSrLog/sensorstream-bear/<เวลา>/<InvocationID>/function_completions/*.done` ใน S3
 - รอบหนึ่งใช้ราว 80 วินาที (action ละ 25 วินาที ส่วนใหญ่คือเปิด container R)
+
+## Lambda (Phase 3)
+
+`summarize` กับ `report` รันบน Lambda (`sensorstream-bear-summarize`, `sensorstream-bear-report`)
+FaaSr ไม่มี image Lambda สาธารณะ จึง build เองจาก `lambda/Dockerfile` (ล็อกให้ตรงกับ `faasr/openwhisk-r:2.1.0`)
+
+```bash
+cd terraform
+# 1) สร้าง ECR ก่อน เพราะ Lambda ต้องมี image อยู่แล้ว
+AWS_PROFILE=sensorstream terraform apply -var lambda_image_tag= -target=aws_ecr_repository.lambda -target=aws_ecr_lifecycle_policy.lambda
+# 2) build บน ThinkPad แล้ว push (ECR เป็น IMMUTABLE ใช้ tag ซ้ำไม่ได้)
+../lambda/build.sh 2.1.0-1
+# 3) GH_PAT ที่ FaaSr บน Lambda อ่านทุกครั้ง (ชื่อตายตัว) พิมพ์เองไม่ขึ้นจอ ไม่ค้างใน state
+read -rs GH_PAT && aws secretsmanager create-secret --profile sensorstream --region us-east-1 \
+  --name GH_PAT --secret-string "$GH_PAT" --query Name && unset GH_PAT
+# 4) ตั้ง default ของ lambda_image_tag ใน lambda.tf เป็น tag นั้น แล้วสร้าง role, log group, Lambda
+AWS_PROFILE=sensorstream terraform apply
+```
+
+- key ของ `sensorstream-edge` ใช้ทั้ง S3 และสั่ง Lambda ถูกเติมใน `start_workflow.py` ที่เดียว ไม่อยู่ใน repo
+- Lambda ใช้ role ของตัวเองแค่อ่าน `GH_PAT` กับเขียน log (เก็บ 14 วัน)
+- ล้มแล้วไม่ลองซ้ำ (รอบถัดไปสรุปใหม่ทั้งวันอยู่แล้ว)
+- ถอยกลับ: เปลี่ยน `FaaSServer` ของ `summarize`/`report` เป็น `OW` เลื่อน SHA ใน `PAYLOAD_URL` แล้ว `terraform destroy` ส่วน Lambda ได้
+- RAM ตั้ง 512 MB (ใช้จริงราว 260 MB) ปรับได้ที่ `lambda_memory_mb` ดู `Max Memory Used` ใน CloudWatch
 
 ## ผลลัพธ์
 
