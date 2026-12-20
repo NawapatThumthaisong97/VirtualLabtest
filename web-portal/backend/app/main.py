@@ -59,6 +59,7 @@ from app.exceptions.domain import (
     NotFoundError,
     UnauthorizedError,
     ValidationError,
+    NotReadyError,
 )
 from app.middlewares.admin_auth import AdminAuth
 from app.routes import api_router
@@ -281,6 +282,7 @@ STATUS_MAP = {
     UnauthorizedError: status.HTTP_401_UNAUTHORIZED,
     ValidationError: status.HTTP_400_BAD_REQUEST,
     InternalServerError: status.HTTP_500_INTERNAL_SERVER_ERROR,
+    NotReadyError: status.HTTP_501_NOT_IMPLEMENTED,
 }
 
 

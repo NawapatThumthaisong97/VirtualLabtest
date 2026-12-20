@@ -17,6 +17,7 @@ from .activity_route import router as activity_router
 from .admin_monitor_route import router as admin_monitor_router
 from .booking_route import router as booking_router, admin_router as booking_admin_router
 from .lab_gateway_route import router as lab_gateway_router
+from .sensorstream_route import router as sensorstream_router, admin_read as sensorstream_admin_read, admin_write as sensorstream_admin_write
 
 # สร้าง main router
 api_router = APIRouter()
@@ -38,5 +39,9 @@ api_router.include_router(booking_router, tags=["Booking"])
 api_router.include_router(booking_admin_router, prefix="/v1/admin", tags=["Booking"])
 # Traefik บน vlab-ts-router ดึงตาราง route (docs/AWS_LAB_GATEWAY.md ข้อ 4.5)
 api_router.include_router(lab_gateway_router, tags=["Lab Gateway"])
+# หน้า Stream Designer (docs/SENSORSTREAM_API.md)
+api_router.include_router(sensorstream_router, tags=["Sensorstream"])
+api_router.include_router(sensorstream_admin_read, tags=["Sensorstream"])
+api_router.include_router(sensorstream_admin_write, tags=["Sensorstream"])
 
 __all__ = ["api_router"]

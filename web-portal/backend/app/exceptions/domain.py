@@ -134,6 +134,13 @@ class LabImageNotReadyError(ValidationError):
     code = "lab_image_not_ready"
 
 
+# ---------- 501 ----------
+class NotReadyError(DomainError):
+    """route มีแล้วแต่ยังไม่ได้ทำ (ให้หน้าเว็บต่อได้ก่อน) message บอกว่าจะมาใน PR ไหน"""
+
+    code = "not_ready"
+
+
 # ---------- 500 ----------
 class InternalServerError(DomainError):
     """Internal server error"""
