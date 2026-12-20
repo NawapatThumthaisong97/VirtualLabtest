@@ -212,7 +212,7 @@ class LabImageService:
         self._ensure_can_upload(user, image.course_id)
 
         if self.lab_image_repository.has_class_slots(image.id):
-            raise ConflictError("ลบไม่ได้: image นี้ถูกใช้ในคาบเรียน (class slot) อยู่")
+            raise ConflictError("A class (past or upcoming) uses this image, so it can't be deleted.")
 
         repository, tag, archive_key = image.repository, image.tag, image.archive_key
         try:

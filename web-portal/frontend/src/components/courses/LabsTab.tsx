@@ -1,27 +1,13 @@
 import { Link } from 'react-router-dom';
 import { cn } from '../../lib/utils';
-import type { LabImage } from '../../services/labImage';
-import { describeImageState } from '../instructor/ScanStatusBadge';
 import { LabPlaceIcon, placeOf } from '../labs/parts';
 import type { CourseLabs } from '../labs/staffLabs';
 import { focusRing } from '../student/ui';
+import CourseImages from './CourseImages';
 import Plus from './Plus';
+import ScanBadge from './ScanBadge';
 
 const PLACE = { online: 'Online', onsite: 'On-site' };
-
-function ScanBadge({ image }: { image: LabImage | undefined }) {
-  const passed = image?.scanStatus === 'passed';
-  return (
-    <span className={cn('inline-flex items-center gap-1.5 rounded-xl px-2.5 py-0.5 text-xs leading-[18px] font-bold whitespace-nowrap', passed ? 'bg-[#E6F4EA] text-[#1E6B34]' : 'bg-[#F1F1F1] text-[#444]')}>
-      {passed && (
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M5 12l5 5 9-10" />
-        </svg>
-      )}
-      {passed ? 'Trivy passed' : image ? describeImageState(image).label : 'No image'}
-    </span>
-  );
-}
 
 export default function LabsTab({ group }: { group: CourseLabs }) {
   return (
@@ -54,6 +40,7 @@ export default function LabsTab({ group }: { group: CourseLabs }) {
         <Plus />
         Build a new lab for this course
       </Link>
+      <CourseImages group={group} />
     </div>
   );
 }

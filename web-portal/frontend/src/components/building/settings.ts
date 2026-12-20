@@ -1,5 +1,4 @@
 /** ค่าที่ใช้เปิด lab — เติมให้หมดแล้ว อาจารย์แก้ในหัวข้อ Advanced เฉพาะตอนที่ไม่พอ */
-import { ENV_KEY_PATTERN, parsePorts } from '../instructor/LabImageForm';
 import type { CreateLabImagePayload, LabImage } from '../../services/labImage';
 
 export interface LabSettings {
@@ -15,6 +14,21 @@ export interface LabSettings {
 
 /** ports / workdir / entrypoint ว่าง = ใช้ค่าที่ตั้งไว้ใน image (เติมหลังสแกนผ่าน) */
 export const LAB_DEFAULTS: LabSettings = { cpu: '2', memory: '4', disk: '50', lifespan: '120', ports: '', workdir: '', entrypoint: '', env: '' };
+
+const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** "8080, 5173 8443" เป็น [8080, 5173, 8443] หรือข้อความ error */
+function parsePorts(raw: string): number[] | string {
+  const ports: number[] = [];
+  for (const part of raw.split(/[\s,]+/).filter(Boolean)) {
+    if (!/^\d+$/.test(part)) return `"${part}" is not a port number`;
+    const port = Number(part);
+    if (port < 1 || port > 65535) return `${port} is out of range (1-65535)`;
+    if (ports.includes(port)) return `${port} is listed twice`;
+    ports.push(port);
+  }
+  return ports;
+}
 
 type ImageConfig = Omit<CreateLabImagePayload, 'courseId' | 'repository' | 'tag' | 'fileSizeBytes' | 'description'>;
 

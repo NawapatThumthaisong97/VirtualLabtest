@@ -11,13 +11,13 @@ import { labPreviewService } from '../../services/labPreview';
 import { classDate, fullDay, isClassNow } from '../../utils/labTime';
 import ConfirmModal from '../ConfirmModal';
 import LabPreviewModal from '../instructor/LabPreviewModal';
-import { needsPublishWarning } from '../instructor/LabsTab';
 import { fieldInput } from '../building/styles';
 import { Chevron, focusRing } from '../student/ui';
 import { CostTile, estimateNote, formula, hoursLabel, MachinePrice, onlineCost, usd } from './cost';
 import EditLabDialog from './EditLabDialog';
 import { classMinutes } from './LabCard';
 import { LabPlaceIcon, placeOf, Tags } from './parts';
+import { needsPublishWarning } from './publish';
 import type { CourseLabs } from './staffLabs';
 
 const ghost = cn('min-h-[38px] rounded-md border border-[#C8C8C8] bg-white px-3.5 text-sm font-semibold hover:bg-[#F1F1F1] disabled:opacity-50', focusRing);

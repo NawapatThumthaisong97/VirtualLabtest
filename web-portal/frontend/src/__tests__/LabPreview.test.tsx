@@ -13,7 +13,7 @@ vi.mock('../services/labPreview', () => ({
 }));
 
 import LabPreviewModal, { formatCountdown, secondsLeft } from '../components/instructor/LabPreviewModal';
-import { needsPublishWarning } from '../components/instructor/LabsTab';
+import { needsPublishWarning } from '../components/labs/publish';
 import type { LabImage } from '../services/labImage';
 
 const image = (status: LabImage['status'] = 'approved') =>
