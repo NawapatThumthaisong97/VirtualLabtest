@@ -8,7 +8,13 @@ import { Activity, LogOut, Menu, Search, User } from 'lucide-react';
 import logo from '../assets/virtual-lab-logo-white.svg';
 import { useAuth } from '../contexts/AuthContext';
 
-export default function Navigation() {
+type NavigationProps = {
+  menuOpen: boolean;
+  menuId: string;
+  onToggleMenu: () => void;
+};
+
+export default function Navigation({ menuOpen, menuId, onToggleMenu }: NavigationProps) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -38,7 +44,10 @@ export default function Navigation() {
         <button
           type="button"
           aria-label="Menu"
-          className="flex cursor-pointer items-center text-white"
+          aria-expanded={menuOpen}
+          aria-controls={menuOpen ? menuId : undefined}
+          onClick={onToggleMenu}
+          className="-m-2.5 flex h-10 w-10 cursor-pointer items-center justify-center text-white"
         >
           <Menu size={20} strokeWidth={2} />
         </button>
@@ -48,7 +57,7 @@ export default function Navigation() {
       </div>
 
       {/* Center: search */}
-      <div className="flex max-w-[420px] flex-1 items-center gap-2 rounded-lg bg-white/[0.08] px-3 py-2">
+      <div className="hidden max-w-[420px] flex-1 items-center sm:flex gap-2 rounded-lg bg-white/[0.08] px-3 py-2">
         <Search size={15} strokeWidth={2} className="text-white/50" />
         <span className="flex-1 text-[13px] text-white/50">Search labs, courses...</span>
         <span className="rounded border border-white/20 px-[5px] py-px text-[11px] text-white/35">
@@ -81,7 +90,7 @@ export default function Navigation() {
               <div className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-white/90">
                 <User size={15} strokeWidth={2} />
               </div>
-              <span className="text-[13px] font-medium max-w-[180px] truncate">
+              <span className="hidden max-w-[180px] truncate text-[13px] font-medium sm:inline">
                 {user.name || user.email}
               </span>
             </button>

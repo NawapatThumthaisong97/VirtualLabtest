@@ -36,7 +36,7 @@ export const router = createBrowserRouter([
   {
     element: <ProtectedRoute />,
     children: [
-      // Marketing / browsing pages: navbar + footer
+      // Marketing / browsing pages: navbar + sidebar
       {
         element: <RootLayout />,
         children: [
@@ -69,7 +69,7 @@ export const router = createBrowserRouter([
           },
         ],
       },
-      // Instructor pages: navbar + footer, restricted to instructor & admin
+      // Instructor pages: navbar + sidebar, restricted to instructor & admin
       {
         element: <ProtectedRoute allowedRoles={['instructor', 'admin']} />,
         children: [
@@ -141,13 +141,13 @@ export const router = createBrowserRouter([
           },
         ],
       },
-      // Lab workspace pages: navbar only, no footer
+      // Lab workspace pages: navbar + sidebar
       // หน้าแลปของนักศึกษา — อาจารย์ / admin เด้งไปหน้าของตัวเอง (ดูเอกสารผ่านปุ่ม Instruction ในหน้าวิชาแทน)
       {
         element: <ProtectedRoute allowedRoles={['student']} redirectTo={staffHomeFor} />,
         children: [
           {
-            element: <RootLayout showFooter={false} />,
+            element: <RootLayout />,
             children: [
               {
                 path: '/labs/:labId',

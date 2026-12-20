@@ -7,7 +7,7 @@
  * Two tabs: Instruction (the document, always readable) and Dashboard (container
  * ports). Pressing "Start Lab work" jumps to Dashboard, which shows the loader
  * until the session is ready.
- * Navbar/Footer come from RootLayout, so this file renders page content only.
+ * Navbar / sidebar come from RootLayout, so this file renders page content only.
  */
 import { useState } from 'react';
 import type { ReactNode } from 'react';
