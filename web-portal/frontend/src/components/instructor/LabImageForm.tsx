@@ -48,7 +48,7 @@ export const countAdvancedFilled = (values: Pick<LabImageFormValues, (typeof ADV
 // กติกาเดียวกับ backend (lab_image_schema.RepositoryName / ImageTag)
 const NAME_PATTERN = /^[a-z0-9]+(?:(?:\.|_|__|-+)[a-z0-9]+)*(?:\/[a-z0-9]+(?:(?:\.|_|__|-+)[a-z0-9]+)*)*$/
 const TAG_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/
-const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
+export const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
 const RESOURCE_PATTERN = /^\d+(\.\d+)?\+?$/
 
 const formatBytes = (bytes: number): string => {
@@ -64,7 +64,7 @@ const formatBytes = (bytes: number): string => {
 }
 
 /** "8080, 5173 8443" -> [8080, 5173, 8443] หรือข้อความ error */
-const parsePorts = (raw: string): number[] | string => {
+export const parsePorts = (raw: string): number[] | string => {
   const parts = raw.split(/[\s,]+/).filter(Boolean)
   const ports: number[] = []
   for (const part of parts) {

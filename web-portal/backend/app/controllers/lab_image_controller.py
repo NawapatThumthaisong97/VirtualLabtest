@@ -21,6 +21,12 @@ class LabImageController:
             for image in self.service.list_course_images(course_id, user)
         ]
 
+    def confirm_upload(self, image_id: UUID, user: User) -> LabImageResponse:
+        return LabImageResponse.model_validate(self.service.confirm_upload(image_id, user))
+
+    def rescan(self, image_id: UUID, user: User) -> LabImageResponse:
+        return LabImageResponse.model_validate(self.service.rescan(image_id, user))
+
     def delete_image(self, image_id: UUID, user: User) -> int:
         return self.service.delete_image(image_id, user)
 

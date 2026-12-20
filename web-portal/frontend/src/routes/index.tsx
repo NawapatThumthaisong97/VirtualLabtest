@@ -15,6 +15,8 @@ import LabPage from '../pages/student/Lab.tsx';
 import GuidePage from '../pages/student/Guide.tsx';
 import LoginPage from '../pages/Login.tsx';
 import SSOCallbackPage from '../pages/SSOCallback.tsx';
+import BuildingLabPage from '../pages/instructor/BuildingLab.tsx';
+import BuildingDocsPage from '../pages/instructor/BuildingDocs.tsx';
 import InstructorPage from '../pages/Instructor.tsx';
 import InstructorCoursePage from '../pages/InstructorCourse.tsx';
 import InstructorSchedulePage from '../pages/InstructorSchedule.tsx';
@@ -47,9 +49,9 @@ export const router = createBrowserRouter([
           },
         ],
       },
-      // หน้าแรก: นักศึกษาได้ Get start, อาจารย์ / admin ไปหน้าจัดการวิชาจนกว่าจะมี Building Lab (docs/UI_REDESIGN.md PR 7)
+      // หน้าแรก: นักศึกษาได้ Get start, อาจารย์ / admin ไป Building Lab (docs/UI_REDESIGN.md D7)
       {
-        element: <ProtectedRoute allowedRoles={['student']} redirectTo="/instructor/courses" />,
+        element: <ProtectedRoute allowedRoles={['student']} redirectTo="/instructor/build" />,
         children: [
           {
             element: <RootLayout />,
@@ -96,6 +98,15 @@ export const router = createBrowserRouter([
           {
             element: <RootLayout />,
             children: [
+              {
+                // route เดียว: ได้ labId ตอนเริ่มอัปแล้วหน้าไม่ถูกสร้างใหม่ animation จึงไม่ขาด
+                path: '/instructor/build/:labId?',
+                element: <BuildingLabPage />,
+              },
+              {
+                path: '/instructor/docs',
+                element: <BuildingDocsPage />,
+              },
               {
                 path: '/instructor',
                 element: <InstructorPage />,
