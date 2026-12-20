@@ -5,24 +5,49 @@ services:
     # โน้ตบุ๊กเปิดแค่ localhost / บน VM ตั้ง MQTT_BIND เป็น Tailscale IP ให้กล้องจากเครื่องอื่นส่งเข้ามาได้
     ports:
       - "${MQTT_BIND:-127.0.0.1}:1883:1883"
-    environment:
-      MQTT_USER: ${MQTT_USER:?ตั้งใน .env}
-      MQTT_PASSWORD: ${MQTT_PASSWORD:?ตั้งใน .env}
-      BRIDGE_PASSWORD: ${BRIDGE_PASSWORD:?ตั้งใน .env}
+    depends_on: [edge-agent]
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - ./mosquitto/acl:/mosquitto/config/acl:ro
       - mosquitto-data:/mosquitto/data
-    # สร้างไฟล์รหัสผ่านจาก .env ทุกครั้งที่เริ่ม จะได้ไม่มี hash อยู่ใน repo
+      - edge-control:/control:ro
+    # รหัสผ่านมาจาก edge-agent (/control/passwd) พอ generation เปลี่ยนก็ส่ง HUP ให้โหลดใหม่
+    # HUP ไม่ตัดกล้องที่ต่ออยู่ ตัวที่ถูกถอดสิทธิ์จะเข้าไม่ได้ตอนต่อใหม่
     command:
       - sh
       - -c
       - |
-        mosquitto_passwd -b -c /tmp/passwd "$$MQTT_USER" "$$MQTT_PASSWORD"
-        mosquitto_passwd -b /tmp/passwd bridge "$$BRIDGE_PASSWORD"
-        chown mosquitto:mosquitto /tmp/passwd
-        chmod 600 /tmp/passwd
-        exec mosquitto -c /mosquitto/config/mosquitto.conf
+        until [ -s /control/passwd ]; do echo "waiting for edge-agent"; sleep 1; done
+        mosquitto -c /mosquitto/config/mosquitto.conf & pid=$$!
+        trap 'kill -TERM $$pid; wait $$pid; exit 0' TERM INT
+        last=$$(cat /control/generation 2>/dev/null)
+        while kill -0 $$pid 2>/dev/null; do
+          sleep 5 & wait $$!
+          now=$$(cat /control/generation 2>/dev/null)
+          if [ "$$now" != "$$last" ]; then echo "reload auth ($$now)"; kill -HUP $$pid; last=$$now; fi
+        done
+        wait $$pid
+
+  # เขียน /control/passwd + stacks.json จาก control/stacks.json บน S3 (ไม่มีไฟล์ = ใช้ .env แบบเดิม)
+  edge-agent:
+    build: edge_agent
+    image: sensorstream-edge-agent:local
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      MQTT_USER: ${MQTT_USER:?ตั้งใน .env}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:?ตั้งใน .env}
+      BRIDGE_PASSWORD: ${BRIDGE_PASSWORD:?ตั้งใน .env}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_REGION: ${S3_REGION:-}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-}
+      CONTROL_KEY: ${CONTROL_KEY:-control/stacks.json}
+      POLL_SECONDS: ${CONTROL_POLL_SECONDS:-30}
+    volumes:
+      - edge-control:/control
 
   # บน VM: docker compose --profile edge up -d (โน้ตบุ๊กรัน bridge นอก Docker ตาม README)
   bridge:
@@ -71,3 +96,4 @@ services:
 
 volumes:
   mosquitto-data:
+  edge-control:
