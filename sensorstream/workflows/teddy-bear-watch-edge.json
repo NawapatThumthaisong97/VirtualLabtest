@@ -1,0 +1,77 @@
+{
+  "WorkflowName": "sensorstream-bear",
+  "FunctionInvoke": "fetch-data",
+  "InvocationIDFromDate": "%Y%m%d%H%M",
+  "DefaultDataStore": "S3",
+  "LoggingDataStore": "S3",
+  "FaaSrLog": "FaaSrLog",
+  "ActionList": {
+    "fetch-data": {
+      "FunctionName": "fetch_data",
+      "FaaSServer": "OW",
+      "Type": "R",
+      "Arguments": {
+        "device": "home-cam",
+        "raw_dir": ""
+      },
+      "InvokeNext": [
+        "summarize"
+      ]
+    },
+    "summarize": {
+      "FunctionName": "summarize",
+      "FaaSServer": "AWS",
+      "Type": "R",
+      "Arguments": {
+        "device": "home-cam",
+        "interval_seconds": 5
+      },
+      "InvokeNext": [
+        "report"
+      ]
+    },
+    "report": {
+      "FunctionName": "report",
+      "FaaSServer": "GH",
+      "Type": "R",
+      "InvokeNext": []
+    }
+  },
+  "ComputeServers": {
+    "OW": {
+      "FaaSType": "OpenWhisk",
+      "Endpoint": "http://172.17.0.1:3233",
+      "Namespace": "guest",
+      "UseSecretStore": false
+    },
+    "AWS": {
+      "FaaSType": "Lambda",
+      "Region": "us-east-1",
+      "UseSecretStore": false
+    },
+    "GH": {
+      "FaaSType": "GitHubActions",
+      "UserName": "Petewresker",
+      "ActionRepoName": "sensorstream-faasr",
+      "Branch": "main",
+      "UseSecretStore": true
+    }
+  },
+  "DataStores": {
+    "S3": {
+      "Bucket": "sensorstream-568318158381",
+      "Region": "us-east-1",
+      "Writable": "TRUE"
+    }
+  },
+  "ActionContainers": {
+    "fetch-data": "faasr/openwhisk-r:2.1.0",
+    "summarize": "568318158381.dkr.ecr.us-east-1.amazonaws.com/sensorstream-faasr-lambda",
+    "report": "ghcr.io/faasr/github-actions-r:2.1.0"
+  },
+  "FunctionGitRepo": {
+    "fetch_data": "https://github.com/NawapatThumthaisong97/VirtualLabtest/blob/e29c22117f0bff2821182cb29f72ba80cccdb997/sensorstream/functions/fetch_data.R",
+    "summarize": "https://github.com/NawapatThumthaisong97/VirtualLabtest/blob/e29c22117f0bff2821182cb29f72ba80cccdb997/sensorstream/functions/summarize.R",
+    "report": "https://github.com/NawapatThumthaisong97/VirtualLabtest/blob/e29c22117f0bff2821182cb29f72ba80cccdb997/sensorstream/functions/report.R"
+  }
+}
