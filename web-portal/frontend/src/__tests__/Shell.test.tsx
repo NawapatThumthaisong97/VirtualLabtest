@@ -52,6 +52,7 @@ describe('App shell', () => {
     ['/instructor/schedule', 'instructor', 'Schedule Lab'],
     ['/instructor/labs/l1', 'instructor', 'Lab list'],
     ['/instructor/docs', 'instructor', 'Building Docs'],
+    ['/sensorstream', 'student', 'Stream Design'],
     ['/sensorstream/stacks', 'student', 'Your stack'],
     ['/sensorstream/stacks/s1', 'instructor', 'Your stack'],
     ['/instructor/courses', 'instructor', 'Courses management'],

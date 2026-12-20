@@ -17,7 +17,8 @@ const SENSOR: NavSection = {
   id: 'sensor-service',
   label: 'Sensor service',
   items: [
-    { label: 'Stream Design', to: '/sensorstream/designer', match: /^\/sensorstream\/designer(\/|$)/ },
+    // หน้าแรก Sensorstream แล้วกด Let's start เข้า designer จึงนับ designer เป็นเมนูนี้ด้วย
+    { label: 'Stream Design', to: '/sensorstream', match: /^\/sensorstream(\/?$|\/designer(\/|$))/ },
     // หน้ารายละเอียด stack เปิดมาจากรายการ จึงนับเป็น Your stack
     { label: 'Your stack', to: '/sensorstream/stacks', match: /^\/sensorstream\/stacks(\/|$)/ },
   ],

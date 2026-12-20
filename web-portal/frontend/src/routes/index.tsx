@@ -25,6 +25,7 @@ import AdminDashboardPage from '../pages/AdminDashboard.tsx';
 import ClassSchedulePage from '../pages/ClassSchedule.tsx';
 import LogExplorerPage from '../pages/LogExplorerPage.tsx';
 import SecurityPage from '../pages/SecurityPage.tsx';
+import SensorstreamHomePage from '../pages/sensorstream/SensorstreamHome.tsx';
 import StreamDesignerPage from '../pages/sensorstream/StreamDesigner.tsx';
 import YourStackPage from '../pages/sensorstream/YourStack.tsx';
 import StackDetailPage from '../pages/sensorstream/StackDetail.tsx';
@@ -51,7 +52,7 @@ export const router = createBrowserRouter([
           { path: '/sensorstream/designer/:stackId?', element: <StreamDesignerPage /> },
           { path: '/sensorstream/stacks', element: <YourStackPage /> },
           { path: '/sensorstream/stacks/:stackId', element: <StackDetailPage /> },
-          { path: '/sensorstream', element: <Navigate to="/sensorstream/stacks" replace /> },
+          { path: '/sensorstream', element: <SensorstreamHomePage /> },
         ],
       },
       // หน้าแรก: นักศึกษาได้ Get start, อาจารย์ / admin ไป Building Lab (docs/UI_REDESIGN.md D7)

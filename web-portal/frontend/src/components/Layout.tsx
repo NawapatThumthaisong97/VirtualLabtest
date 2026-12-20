@@ -3,7 +3,7 @@
  * แถบหัวดำ + sidebar ตาม role (docs/UI_REDESIGN.md PR 2) ใช้กับหน้านักศึกษาและอาจารย์ทุกหน้า
  * หน้า admin มี layout ของตัวเอง
  */
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import Navigation from './Navigation.tsx';
@@ -60,6 +60,9 @@ function setMetadata() {
   metaColorScheme.setAttribute('content', APP_METADATA.colorScheme);
 }
 
+/** ส่งให้หน้าลูกผ่าน useOutletContext */
+export type ShellContext = { setNavFaded: (faded: boolean) => void };
+
 const DRAWER_ONLY = /^\/sensorstream\/designer(\/|$)/;
 
 export default function RootLayout() {
@@ -69,6 +72,9 @@ export default function RootLayout() {
   const isDesktop = useIsDesktop() && !drawerOnly;
   const [pinned, setPinned] = usePersistedFlag('vlab.sidebar', true);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // หน้าลูกสั่งให้ sidebar จางได้ (หน้า Sensorstream ตอนกด Let's start ตาม prototype)
+  const [navFaded, setNavFaded] = useState(false);
+  const shell = useMemo<ShellContext>(() => ({ setNavFaded }), []);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
   useEffect(() => {
@@ -83,9 +89,13 @@ export default function RootLayout() {
     <div className="flex min-h-screen flex-col" style={SHELL_FONT}>
       <Navigation menuOpen={open} menuId={SIDEBAR_ID} onToggleMenu={toggle} />
       <div className="flex flex-1">
-        {open && <Sidebar id={SIDEBAR_ID} sections={sections} drawer={!isDesktop} onClose={closeDrawer} />}
+        {open && (
+          <div className="flex flex-none" style={{ opacity: navFaded ? 0 : 1, transition: 'opacity 400ms ease' }}>
+            <Sidebar id={SIDEBAR_ID} sections={sections} drawer={!isDesktop} onClose={closeDrawer} />
+          </div>
+        )}
         <main className="min-w-0 flex-1">
-          <Outlet />
+          <Outlet context={shell} />
         </main>
       </div>
     </div>

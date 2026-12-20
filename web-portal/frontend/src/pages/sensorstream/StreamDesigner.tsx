@@ -2,8 +2,8 @@
  * Stream designer: วาง / ลาก / ต่อการ์ด แล้ว Save, Validate, Deploy กับ backend จริง
  * หน้าตาตาม prototype (canvas Main.dc.html) ตรวจกราฟด้วย POST /validate ของ backend ไม่เดาเอง
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   apiError, sensorstream, type CatalogFunction, type Graph, type GraphEdge, type GraphNode, type JobItem,
@@ -95,9 +95,24 @@ function FieldView({ f }: { f: Field }) {
 export default function StreamDesignerPage() {
   const { stackId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const qc = useQueryClient();
   const toast = useToastStore();
-
+  const fromHome = !!(location.state as { fromHome?: boolean } | null)?.fromHome;
+  const [shown, setShown] = useState(!fromHome || reduceMotion());
+  const [closing, setClosing] = useState(false);
+  useEffect(() => {
+    if (shown) return;
+    const id = window.setTimeout(() => setShown(true), 40);
+    return () => window.clearTimeout(id);
+  }, [shown]);
+  const backHome = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (stackId || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    if (reduceMotion()) { navigate('/sensorstream', { state: { returning: true } }); return; }
+    setClosing(true);
+    window.setTimeout(() => navigate('/sensorstream', { state: { returning: true } }), 420);
+  };
 
   const catalogQ = useQuery({ queryKey: ['sensorstream', 'catalog'], queryFn: sensorstream.catalog, staleTime: Infinity });
   const stackQ = useQuery({ queryKey: ['sensorstream', 'stack', stackId], queryFn: () => sensorstream.getStack(stackId!), enabled: !!stackId });
@@ -439,7 +454,9 @@ export default function StreamDesignerPage() {
   };
 
   return (
-    <div style={{ height: 'calc(100vh - 56px)', minHeight: 640, overflow: 'hidden', display: 'flex', position: 'relative', color: '#111', background: '#FFFFFF' }}>
+    <div style={{ height: 'calc(100vh - 56px)', minHeight: 640, overflow: 'hidden', display: 'flex', position: 'relative', color: '#111', background: '#FFFFFF',
+      opacity: shown && !closing ? 1 : 0, transform: shown && !closing ? 'none' : 'translateY(18px)',
+      transition: 'opacity 450ms ease, transform 550ms cubic-bezier(0.65, 0, 0.35, 1)' }}>
       <aside aria-label="Components" style={{ flex: 'none', width: 270, boxSizing: 'border-box', overflowY: 'auto', overscrollBehavior: 'contain', background: '#FFFFFF', borderRight: '10px solid #DADADA' }}>
         <div style={{ padding: '28px 20px', display: 'flex', flexDirection: 'column', gap: 12 }}>
           <span style={{ fontSize: 14, fontWeight: 700 }}>Components</span>
@@ -459,7 +476,7 @@ export default function StreamDesignerPage() {
         <section style={{ padding: '24px 32px 28px', display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <Link to={stack ? `/sensorstream/stacks/${stack.id}` : '/sensorstream/stacks'} className={css.back} aria-label="Back to your stacks" title="Back to your stacks" style={{ width: 36, height: 40, flex: 'none', marginLeft: -8, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#111' }}>
+              <Link to={stack ? `/sensorstream/stacks/${stack.id}` : '/sensorstream'} onClick={backHome} className={css.back} aria-label={stack ? 'Back to the stack' : 'Back to Sensorstream'} title={stack ? 'Back to the stack' : 'Back to Sensorstream'} style={{ width: 36, height: 40, flex: 'none', marginLeft: -8, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#111' }}>
                 <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
               </Link>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
