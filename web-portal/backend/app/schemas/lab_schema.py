@@ -7,6 +7,16 @@ from app.models.lab import LabStatus, RunTarget
 from app.models.lab_progress import ProgressStatus
 
 
+class LabClassTime(CamelModel):
+    """คาบของ lab ที่กำลังเรียนอยู่ หรือคาบถัดไป — มีไว้บอกเวลาเท่านั้น ไม่ได้ล็อกปุ่ม Start"""
+
+    starts_at: datetime
+    ends_at: datetime
+    room: str | None
+    # คาบ online (เรียนจากบ้าน) = slot ที่รันบน AWS
+    online: bool
+
+
 # Fetch information GET methods
 class LabResponse(CamelModel):
     id: UUID
@@ -23,6 +33,8 @@ class LabResponse(CamelModel):
     # ความคืบหน้าของ "คนที่เรียก API" ไม่ใช่ของ lab — คนละคนเรียกได้คนละค่า
     # None = ยังไม่มีแถวใน lab_progress (ยังไม่เคยเปิดทำ)
     progress_status: ProgressStatus | None = None
+    # มีเฉพาะ GET — None = ไม่มีคาบที่ยังไม่จบ
+    next_class: LabClassTime | None = None
 
 
 class CourseBrief(CamelModel):

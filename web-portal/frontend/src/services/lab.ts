@@ -51,6 +51,14 @@ export interface CourseBrief {
   name: string;
 }
 
+/** คาบของ lab ที่กำลังเรียนหรือคาบถัดไป — ไว้แสดงเวลา ไม่ได้ล็อกปุ่ม Start */
+export interface LabClassTime {
+  startsAt: string;
+  endsAt: string;
+  room: string | null;
+  online: boolean;
+}
+
 /** `GET /api/labs/:labId` — matches LabDetailResponse on the backend (หน้า lab ของนักศึกษา) */
 export interface LabDetail {
   id: string;
@@ -61,6 +69,9 @@ export interface LabDetail {
   orderNo: number;
   dueAt: string | null;
   status: LabStatus;
+  /** null = lab แบบอ่านอย่างเดียว ไม่มีอะไรให้ Start */
+  imageId: string | null;
+  nextClass: LabClassTime | null;
   course: CourseBrief;
 }
 
@@ -78,6 +89,7 @@ export interface LabSummary {
   status: LabStatus;
   imageId?: string | null;
   progressStatus: ProgressStatus | null;
+  nextClass?: LabClassTime | null;
 }
 
 export interface ApiResponse<T> {
@@ -190,7 +202,7 @@ export const labService = {
     await apiClient.delete(`/labs/${labId}`);
   },
 
-  // ---------- หน้านักศึกษา (CourseDetail / LabDetail) ----------
+  // ---------- หน้านักศึกษา (pages/student) ----------
 
   listByCourse: async (courseId: string): Promise<LabSummary[]> => {
     const response = await apiClient.get('/labs', { params: { courseId } });

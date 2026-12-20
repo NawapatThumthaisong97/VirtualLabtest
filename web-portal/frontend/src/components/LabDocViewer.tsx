@@ -31,7 +31,14 @@ export function DocMessage({ children }: { children: ReactNode }) {
   );
 }
 
-export default function LabDocViewer({ buffer }: { buffer: ArrayBuffer }) {
+type LabDocViewerProps = {
+  buffer: ArrayBuffer;
+  /** 1 = เต็มความกว้างคอลัมน์ */
+  zoom?: number;
+  onPageCount?: (pages: number) => void;
+};
+
+export default function LabDocViewer({ buffer, zoom = 1, onPageCount }: LabDocViewerProps) {
   // react-pdf จะโหลดไฟล์ใหม่ทุกครั้งที่ prop `file` เปลี่ยน reference
   // ถ้าสร้าง object ใหม่ทุก render มันจะวนโหลดไม่จบ — memo ต่อ mount
   const file = useMemo(() => ({ data: copyPdfBytes(buffer) }), [buffer]);
@@ -57,19 +64,22 @@ export default function LabDocViewer({ buffer }: { buffer: ArrayBuffer }) {
     <div ref={docRef}>
       <Document
         file={file}
-        onLoadSuccess={({ numPages }) => setPageCount(numPages)}
+        onLoadSuccess={({ numPages }) => {
+          setPageCount(numPages);
+          onPageCount?.(numPages);
+        }}
         externalLinkTarget="_blank"
-        loading={<DocMessage>กำลังโหลดเอกสาร...</DocMessage>}
-        error={<DocMessage>เปิดเอกสารไม่สำเร็จ ลองรีเฟรชหน้าอีกครั้ง</DocMessage>}
-        noData={<DocMessage>ยังไม่มีเอกสารสำหรับ lab นี้</DocMessage>}
+        loading={<DocMessage>Loading the lab sheet…</DocMessage>}
+        error={<DocMessage>Could not open the lab sheet. Refresh the page to try again.</DocMessage>}
+        noData={<DocMessage>No lab sheet yet</DocMessage>}
         className="flex flex-col"
       >
         {pageWidth > 0 &&
           Array.from({ length: pageCount }, (_, i) => (
-            <div key={i} className={i > 0 ? 'mt-7 border-t border-[#F0EEE7] pt-7' : ''}>
+            <div key={i} className={i > 0 ? 'mt-5 w-fit bg-white shadow-md' : 'w-fit bg-white shadow-md'}>
               <Page
                 pageNumber={i + 1}
-                width={pageWidth}
+                width={pageWidth * zoom}
                 loading=""
                 renderAnnotationLayer={false}
                 renderTextLayer={false}
