@@ -27,14 +27,9 @@ STACK = f"{S}/stacks/{uuid.uuid4()}"
 
 # ทุกเส้นใน docs/SENSORSTREAM_API.md ข้อ 2 ที่ยังไม่ทำ → (method, path, PR ที่จะทำ)
 PENDING = [
-    ("post", f"{STACK}/runs", "4-7"),
-    ("get", f"{STACK}/runs", "4-7"),
-    ("get", f"{STACK}/runs/abc123", "4-7"),
-    ("get", f"{STACK}/results/summary", "4-7"),
-    ("get", f"{STACK}/results/report", "4-7"),
-    ("get", f"{STACK}/results/history?date=2026-12-20", "4-7"),
-    ("get", f"{STACK}/devices", "4-7"),
-    ("get", f"{STACK}/devices/home-cam/setup", "4-7"),
+    ("post", f"{STACK}/runs", "after Phase 4"),
+    ("get", f"{STACK}/devices", "after Phase 4"),
+    ("get", f"{STACK}/devices/home-cam/setup", "after Phase 4"),
 ]
 
 

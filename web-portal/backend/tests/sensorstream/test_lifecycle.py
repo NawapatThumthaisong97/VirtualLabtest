@@ -46,8 +46,6 @@ class FakeStore(FakeCloud):
 def cloud(monkeypatch):
     fake = FakeStore()
     monkeypatch.setattr(deploy, "get_cloud", lambda: fake)
-    from app.services import sensorstream_lifecycle
-    monkeypatch.setattr(sensorstream_lifecycle, "get_cloud", lambda: fake)
     monkeypatch.setattr(settings, "SENSORSTREAM_ENABLED", True)
     monkeypatch.setattr(settings, "SENSORSTREAM_AWS_ACCESS_KEY_ID", "AKIATEST")
     monkeypatch.setattr(settings, "SENSORSTREAM_AWS_SECRET_ACCESS_KEY", "secret-test")

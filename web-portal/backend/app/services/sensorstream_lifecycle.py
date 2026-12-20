@@ -17,9 +17,8 @@ from app.models.sensorstream import SensorstreamDevice, SensorstreamJob, Sensors
 from app.models.user import User
 from app.schemas.sensorstream_schema import JobItem, StackItem
 from app.services import sensorstream_faasr
-from app.services.sensorstream_deploy import (
-    JobBusyError, _job_item, _now, _step, get_cloud, require_enabled, write_control,
-)
+from app.services import sensorstream_deploy
+from app.services.sensorstream_deploy import JobBusyError, _job_item, _now, _step, require_enabled, write_control
 from app.services.sensorstream_stack_service import StackLockedError, _get
 from app.utils.logger import logger
 
@@ -62,7 +61,7 @@ def change_state(db: DbSession, user: User, stack_id: UUID, action: str) -> Stac
     stack.status = target
     db.flush()
     try:
-        write_control(db, get_cloud())
+        write_control(db, sensorstream_deploy.get_cloud())
     except Exception as e:  # noqa: BLE001  S3 ล่ม = ไม่เปลี่ยนอะไรเลย
         db.rollback()
         logger.warning(f"[sensorstream] {action} {stack_id} could not write control: {type(e).__name__}: {e}")

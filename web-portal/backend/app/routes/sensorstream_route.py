@@ -7,7 +7,7 @@ PR 4-7: pause / resume / stop / ลบ + รอบที่รัน / ผลล
 """
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status as http_status
+from fastapi import APIRouter, Depends, Query, Response, status as http_status
 from sqlalchemy.orm import Session
 
 from app.configs.db import get_db
@@ -19,11 +19,11 @@ from app.models.user import User
 from app.schemas.response import ApiResponse
 from app.schemas.sensorstream_schema import (
     Catalog, CatalogDevice, CatalogFunction, StackCreate, StackDetail, StackItem, StackSave,
-    DeleteRequest, DeviceCredentials, JobItem, ValidateRequest, ValidationResult,
+    DeleteRequest, DeviceCredentials, JobItem, RunItem, ValidateRequest, ValidationResult,
 )
 from app.services import (
     sensorstream_catalog, sensorstream_deploy as deploys, sensorstream_lifecycle as lifecycle,
-    sensorstream_stack_service as stacks,
+    sensorstream_results as results, sensorstream_stack_service as stacks,
 )
 
 router = APIRouter(prefix="/v1/sensorstream", dependencies=[Depends(get_current_user)])
@@ -33,14 +33,15 @@ admin_write = APIRouter(prefix="/v1/admin/sensorstream",
                         dependencies=[Depends(verify_permission("monitoring:write:all"))])
 
 STACK = "/stacks/{stack_id}"
+LATER = "after Phase 4"
 
 
 def ok(message: str, data) -> dict:
     return {"success": True, "message": message, "data": data}
 
 
-def not_ready(pr: str):
-    raise NotReadyError(f"Not implemented yet (PR {pr})")
+def not_ready(when: str):
+    raise NotReadyError(f"Not implemented yet ({when})")
 
 
 # ---------- 2.1 ของสำเร็จรูป ----------
@@ -154,39 +155,51 @@ def get_job(stack_id: UUID, job_id: UUID, db: Session = Depends(get_db), user: U
 
 @router.post(STACK + "/runs", status_code=http_status.HTTP_202_ACCEPTED)
 def run_now(stack_id: UUID):
-    not_ready("4-7")
+    not_ready(LATER)
 
 
-@router.get(STACK + "/runs")
-def list_runs(stack_id: UUID, limit: int = Query(20, ge=1, le=100)):
-    not_ready("4-7")
+@router.get(STACK + "/runs", response_model=ApiResponse[list[RunItem]], response_model_by_alias=True)
+def list_runs(stack_id: UUID, limit: int = Query(20, ge=1, le=100), db: Session = Depends(get_db),
+              user: User = Depends(get_current_user)):
+    """รอบล่าสุดก่อน สถานะรวมจากไฟล์ .done ของ FaaSr"""
+    return ok("Runs retrieved", results.list_runs(db, user, stack_id, limit))
 
 
-@router.get(STACK + "/runs/{invocation_id}")
-def get_run(stack_id: UUID, invocation_id: str):
-    not_ready("4-7")
+@router.get(STACK + "/runs/{invocation_id}", response_model=ApiResponse[RunItem], response_model_by_alias=True)
+def get_run(stack_id: UUID, invocation_id: str, db: Session = Depends(get_db),
+            user: User = Depends(get_current_user)):
+    """ทีละ action: done ไหม + log (mask แล้ว ท้ายไฟล์ 20 KB)"""
+    return ok("Run retrieved", results.get_run(db, user, stack_id, invocation_id))
 
 
-@router.get(STACK + "/results/summary")
-def result_summary(stack_id: UUID):
-    not_ready("4-7")
+@router.get(STACK + "/results/summary", response_model=ApiResponse[dict])
+def result_summary(stack_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """summary.json ล่าสุด (ชื่อฟิลด์ตามที่ summarize เขียน)"""
+    return ok("Summary retrieved", results.summary(db, user, stack_id))
 
 
-@router.get(STACK + "/results/report")
-def result_report(stack_id: UUID):
-    not_ready("4-7")
+@router.get(STACK + "/results/report", response_class=Response)
+def result_report(stack_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """report.html ล่าสุด แสดงใน iframe sandbox (ห้ามรันสคริปต์ / ห้ามแตะ origin ของเว็บ)"""
+    return Response(results.report(db, user, stack_id), media_type="text/html; charset=utf-8", headers={
+        "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
+    })
 
 
-@router.get(STACK + "/results/history")
-def result_history(stack_id: UUID, date: str = Query(..., pattern=r"^\d{4}-\d{2}-\d{2}$")):
-    not_ready("4-7")
+@router.get(STACK + "/results/history", response_model=ApiResponse[dict])
+def result_history(stack_id: UUID, date: str = Query(..., pattern=r"^\d{4}-\d{2}-\d{2}$"),
+                   db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """สรุปของวันนั้น"""
+    return ok("History retrieved", results.history(db, user, stack_id, date))
 
 
 # ---------- 2.5 อุปกรณ์ ----------
 
 @router.get(STACK + "/devices")
 def list_devices(stack_id: UUID):
-    not_ready("4-7")
+    not_ready(LATER)
 
 
 @router.post(STACK + "/devices/{name}/credentials", response_model=ApiResponse[DeviceCredentials],
@@ -200,7 +213,7 @@ def issue_credentials(stack_id: UUID, name: str, db: Session = Depends(get_db),
 @router.get(STACK + "/devices/{name}/setup")
 def device_setup(stack_id: UUID, name: str):
     """.env + คำสั่งรันกล้อง (ไม่มีรหัส)"""
-    not_ready("4-7")
+    not_ready(LATER)
 
 
 # ---------- 2.6 admin ----------
@@ -208,9 +221,9 @@ def device_setup(stack_id: UUID, name: str):
 @admin_read.get("/stacks")
 def admin_list_stacks():
     """ทุก stack ทุกคน"""
-    not_ready("4-7")
+    not_ready(LATER)
 
 
 @admin_write.post(STACK + "/pause")
 def admin_pause(stack_id: UUID):
-    not_ready("4-7")
+    not_ready(LATER)
