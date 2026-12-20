@@ -27,9 +27,6 @@ STACK = f"{S}/stacks/{uuid.uuid4()}"
 
 # ทุกเส้นใน docs/SENSORSTREAM_API.md ข้อ 2 ที่ยังไม่ทำ → (method, path, PR ที่จะทำ)
 PENDING = [
-    ("post", f"{S}/validate", "4-3"),
-    ("post", f"{STACK}/validate", "4-3"),
-    ("get", f"{STACK}/faasr-json", "4-3"),
     ("post", f"{STACK}/deploy", "4-6"),
     ("post", f"{STACK}/pause", "4-7"),
     ("post", f"{STACK}/resume", "4-7"),

@@ -1,7 +1,7 @@
 """
 Sensorstream Routes — backend ของหน้า Stream Designer (docs/SENSORSTREAM_API.md ข้อ 2)
 
-PR 4-2a: มีครบทุกเส้นให้หน้าเว็บต่อได้ / PR 4-2b: catalog + สร้าง / ดู / บันทึก stack ใช้ได้จริง
+PR 4-2a: มีครบทุกเส้นให้หน้าเว็บต่อได้ / PR 4-2b: catalog + สร้าง / ดู / บันทึก stack / PR 4-3: validate + faasr-json
 เส้นอื่นตอบ 501 code "not_ready" พร้อมบอกว่าจะมาใน PR ไหน
 """
 from uuid import UUID
@@ -18,6 +18,7 @@ from app.models.user import User
 from app.schemas.response import ApiResponse
 from app.schemas.sensorstream_schema import (
     Catalog, CatalogDevice, CatalogFunction, StackCreate, StackDetail, StackItem, StackSave,
+    ValidateRequest, ValidationResult,
 )
 from app.services import sensorstream_catalog, sensorstream_stack_service as stacks
 
@@ -86,22 +87,22 @@ def save_stack(stack_id: UUID, body: StackSave, db: Session = Depends(get_db),
     return ok("Stack saved", stacks.save_stack(db, user, stack_id, body))
 
 
-@router.post("/validate")
-def validate_graph():
-    """ตรวจกราฟที่ยังไม่บันทึก"""
-    not_ready("4-3")
+@router.post("/validate", response_model=ApiResponse[ValidationResult], response_model_by_alias=True)
+def validate_graph(body: ValidateRequest):
+    """ตรวจกราฟที่ยังไม่บันทึก คืนปัญหาทีละการ์ด/เส้น + JSON ของ FaaSr ถ้าผ่าน"""
+    return ok("Graph checked", stacks.validate_graph(body))
 
 
-@router.post(STACK + "/validate")
-def validate_stack(stack_id: UUID):
-    """ตรวจ revision ล่าสุด"""
-    not_ready("4-3")
+@router.post(STACK + "/validate", response_model=ApiResponse[ValidationResult], response_model_by_alias=True)
+def validate_stack(stack_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """ตรวจ revision ล่าสุด ผ่านแล้วเก็บ JSON ไว้กับ revision"""
+    return ok("Stack checked", stacks.validate_stack(db, user, stack_id))
 
 
-@router.get(STACK + "/faasr-json")
-def faasr_json(stack_id: UUID):
+@router.get(STACK + "/faasr-json", response_model=ApiResponse[dict], response_model_by_alias=True)
+def faasr_json(stack_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """JSON ของ FaaSr ที่จะ deploy (ไม่มี key)"""
-    not_ready("4-3")
+    return ok("FaaSr JSON built", stacks.faasr_json(db, user, stack_id))
 
 
 # ---------- 2.3 วงจรชีวิต ----------

@@ -1,0 +1,2 @@
+# schema ของ FaaSr ที่ backend ใช้ตรวจ (root .gitignore กัน *.json ไว้)
+!*.json

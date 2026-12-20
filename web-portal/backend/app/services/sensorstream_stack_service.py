@@ -15,7 +15,10 @@ from app.configs.settings import settings
 from app.exceptions.domain import ConflictError, NotFoundError, ValidationError
 from app.models.sensorstream import SensorstreamRevision, SensorstreamStack
 from app.models.user import User, UserRole
-from app.schemas.sensorstream_schema import Graph, StackCreate, StackDetail, StackItem, StackSave
+from app.schemas.sensorstream_schema import (
+    Graph, StackCreate, StackDetail, StackItem, StackSave, ValidateRequest, ValidationResult,
+)
+from app.services import sensorstream_faasr
 
 # ชื่อที่ของจริงใช้อยู่แล้ว (Phase 3 ทำมือ: sensorstream-bear-*)
 RESERVED_SLUGS = {"bear", "bridge", "control", "admin"}
@@ -162,3 +165,41 @@ def save_stack(db: DbSession, user: User, stack_id: UUID, body: StackSave) -> St
         raise RevisionConflictError("Stack was saved elsewhere at the same time, reload before saving")
     db.refresh(stack)
     return _detail(db, stack)
+
+
+# ---------- validate / faasr-json (PR 4-3) ----------
+
+class StackInvalidError(ValidationError):
+    code = "stack_invalid"
+
+
+def _validate(slug: str, graph: Graph) -> ValidationResult:
+    check_graph(graph)
+    payload, issues, interval = sensorstream_faasr.build(slug, graph)
+    return ValidationResult(valid=not issues, issues=issues, interval_seconds=interval, faasr_json=payload)
+
+
+def validate_graph(body: ValidateRequest) -> ValidationResult:
+    """ตรวจกราฟที่ยังไม่บันทึก (ปุ่ม Validate ระหว่างลาก)"""
+    return _validate(body.slug or "draft", body.graph)
+
+
+def validate_stack(db: DbSession, user: User, stack_id: UUID) -> ValidationResult:
+    """ตรวจ revision ล่าสุด ผ่าน = เก็บ JSON ไว้กับ revision นั้น (deploy ใช้ตัวนี้)"""
+    stack = _get(db, user, stack_id, edit=False)
+    rev = db.query(SensorstreamRevision).filter_by(stack_id=stack.id, revision=stack.latest_revision).first()
+    result = _validate(stack.slug, Graph.model_validate(rev.graph if rev else {}))
+    if rev and stack.owner_id == user.id:
+        rev.faasr_json = result.faasr_json
+        db.commit()
+    return result
+
+
+def faasr_json(db: DbSession, user: User, stack_id: UUID) -> dict:
+    """JSON ของ FaaSr ที่จะ deploy (ไม่มี key) กราฟยังมีปัญหา = 400 พร้อมข้อแรก"""
+    stack = _get(db, user, stack_id, edit=False)
+    result = _validate(stack.slug, _graph_of(db, stack))
+    if not result.valid:
+        first = result.issues[0]
+        raise StackInvalidError(f"Fix the stack first ({len(result.issues)} issues): {first.message}")
+    return result.faasr_json

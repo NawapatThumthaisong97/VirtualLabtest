@@ -169,6 +169,18 @@ class Settings(BaseSettings):
     DEV_DEFAULT_NODE: Optional[str] = None
     # Sensorstream (docs/SENSORSTREAM_API.md) stack ที่ยังไม่ลบต่อคน (admin ไม่จำกัด)
     SENSORSTREAM_MAX_STACKS: int = 3
+    # ของที่ JSON ของ FaaSr ชี้ไป (ไม่มี key) ค่าเริ่มต้น = ของที่ Phase 3 รันผ่านแล้ว (sensorstream/workflows/)
+    SENSORSTREAM_S3_BUCKET: str = "sensorstream-568318158381"
+    SENSORSTREAM_S3_REGION: str = "us-east-1"
+    SENSORSTREAM_LAMBDA_REGION: str = "us-east-1"
+    SENSORSTREAM_LAMBDA_IMAGE: str = "568318158381.dkr.ecr.us-east-1.amazonaws.com/sensorstream-faasr-lambda"
+    SENSORSTREAM_OW_ENDPOINT: str = "http://172.17.0.1:3233"
+    SENSORSTREAM_GH_USER: str = "Petewresker"
+    SENSORSTREAM_GH_REPO: str = "sensorstream-faasr"
+    SENSORSTREAM_GH_BRANCH: str = "main"
+    # โค้ด R ที่ FaaSr ดึงไปรัน ปักไว้ที่ commit (ต้องเป็นตัวที่รับ prefix แล้ว PR 4-1)
+    SENSORSTREAM_FUNCTIONS_REPO: str = "https://github.com/NawapatThumthaisong97/VirtualLabtest"
+    SENSORSTREAM_FUNCTIONS_REF: str = "7c641fb543b9767aa1207d7d58c40861503d7e96"
 
     # Lab image scan (docs/LAB_IMAGE_SCAN_ARCHITECTURE.md) ปิดไว้เป็นค่าเริ่มต้น
     # เปิดแล้ว backend จะรัน scan reconciler (ต้องมี K8S_ENABLED ด้วย)

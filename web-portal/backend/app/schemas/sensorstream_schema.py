@@ -107,3 +107,25 @@ class StackItem(CamelModel):
 class StackDetail(StackItem):
     owner_id: UUID
     graph: Graph
+
+
+# ---------- validate (PR 4-3) ----------
+
+class ValidationIssue(CamelModel):
+    """ปัญหาหนึ่งข้อ nodeId / edgeId = การ์ดหรือเส้นที่ต้องแก้ (ไม่มี = ทั้ง stack)"""
+    code: str
+    message: str
+    node_id: Optional[str] = None
+    edge_id: Optional[str] = None
+
+
+class ValidateRequest(CamelModel):
+    graph: Graph
+    slug: Optional[str] = Field(None, pattern=r"^[a-z0-9][a-z0-9-]{0,19}$")   # ไม่ใส่ = ใช้ "draft" ตรวจความยาวชื่อ
+
+
+class ValidationResult(CamelModel):
+    valid: bool
+    issues: list[ValidationIssue]
+    interval_seconds: Optional[int] = None
+    faasr_json: Optional[dict[str, Any]] = None
