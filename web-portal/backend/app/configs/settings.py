@@ -182,6 +182,25 @@ class Settings(BaseSettings):
     SENSORSTREAM_FUNCTIONS_REPO: str = "https://github.com/NawapatThumthaisong97/VirtualLabtest"
     SENSORSTREAM_FUNCTIONS_REF: str = "7c641fb543b9767aa1207d7d58c40861503d7e96"
 
+    # Deploy (PR 4-6, docs/SENSORSTREAM_DEPLOY.md) ปิดไว้ = deploy / ออกรหัสตอบ 503 ไม่แตะ cloud
+    SENSORSTREAM_ENABLED: bool = False
+    # key ของ IAM user sensorstream-backend (ไม่ใช่ key ของ R2 / AWS ตัวอื่นของเว็บ)
+    SENSORSTREAM_AWS_ACCESS_KEY_ID: str = ""
+    SENSORSTREAM_AWS_SECRET_ACCESS_KEY: str = ""
+    # token sensorstream-backend: Contents + Workflows write บน sensorstream-stacks / sensorstream-faasr
+    SENSORSTREAM_GH_TOKEN: str = ""
+    SENSORSTREAM_STACKS_REPO: str = "Petewresker/sensorstream-stacks"
+    SENSORSTREAM_LAMBDA_IMAGE_TAG: str = "2.1.0-2"
+    SENSORSTREAM_LAMBDA_ROLE_ARN: str = "arn:aws:iam::568318158381:role/sensorstream-lambda"
+    SENSORSTREAM_LAMBDA_MEMORY_MB: int = 512
+    # image ของ GitHub Actions ล็อกด้วย digest (เหมือน sensorstream/actions/sensorstream-bear-report.yml)
+    SENSORSTREAM_ACTIONS_IMAGE: str = (
+        "ghcr.io/faasr/github-actions-r@sha256:dd40dc9dd7dba3e69283ffe3cce0c13ffc5da9699f2d14aabaee6b689a978bdb"
+    )
+    SENSORSTREAM_CONTROL_KEY: str = "control/stacks.json"
+    # ทุกกี่วินาทีให้ reconciler หยิบ job deploy ที่รออยู่ (0 = ปิด)
+    SENSORSTREAM_RECONCILE_INTERVAL_SECONDS: int = 5
+
     # Lab image scan (docs/LAB_IMAGE_SCAN_ARCHITECTURE.md) ปิดไว้เป็นค่าเริ่มต้น
     # เปิดแล้ว backend จะรัน scan reconciler (ต้องมี K8S_ENABLED ด้วย)
     LAB_IMAGE_SCAN_ENABLED: bool = False
