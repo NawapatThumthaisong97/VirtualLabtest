@@ -78,7 +78,7 @@ profile `sensorstream` คือ IAM user `sensorstream-deployer` ที่จ�
 
 ## OpenWhisk (Phase 2)
 
-workflow รันทุก 5 นาที `fetch-data` อยู่บน OpenWhisk standalone ใน VM ส่วนอีกสองตัวอยู่บน Lambda (หัวข้อถัดไป) bridge เรียก `start_workflow.py` ซึ่ง:
+workflow รันทุก 5 นาที `fetch-data` อยู่บน OpenWhisk standalone ใน VM, `summarize` บน Lambda, `report` บน GitHub Actions (หัวข้อถัดไป) bridge เรียก `start_workflow.py` ซึ่ง:
 1. อัป CSV ของวันขึ้น `raw/` ใน S3
 2. ลงทะเบียน action ของ OpenWhisk ใหม่ (standalone เก็บไว้ใน RAM รีสตาร์ตแล้วหาย)
 3. สั่ง `sensorstream-bear-fetch-data` แล้ว FaaSr เรียกตัวถัดไปเอง ผลอยู่ใน S3 (`summary.json`, `report.html`)
@@ -105,7 +105,7 @@ docker compose --profile edge up -d --build
 
 ## Lambda (Phase 3)
 
-`summarize` กับ `report` รันบน Lambda (`sensorstream-bear-summarize`, `sensorstream-bear-report`)
+`summarize` รันบน Lambda `sensorstream-bear-summarize`
 FaaSr ไม่มี image Lambda สาธารณะ จึง build เองจาก `lambda/Dockerfile` (ล็อกให้ตรงกับ `faasr/openwhisk-r:2.1.0`)
 
 ```bash
@@ -113,7 +113,7 @@ cd terraform
 # 1) สร้าง ECR ก่อน เพราะ Lambda ต้องมี image อยู่แล้ว
 AWS_PROFILE=sensorstream terraform apply -var lambda_image_tag= -target=aws_ecr_repository.lambda -target=aws_ecr_lifecycle_policy.lambda
 # 2) build บน ThinkPad แล้ว push (ECR เป็น IMMUTABLE ใช้ tag ซ้ำไม่ได้)
-../lambda/build.sh 2.1.0-1
+../lambda/build.sh 2.1.0-2
 # 3) GH_PAT ที่ FaaSr บน Lambda อ่านทุกครั้ง (ชื่อตายตัว) พิมพ์เองไม่ขึ้นจอ ไม่ค้างใน state
 read -rs GH_PAT && aws secretsmanager create-secret --profile sensorstream --region us-east-1 \
   --name GH_PAT --secret-string "$GH_PAT" --query Name && unset GH_PAT
@@ -124,8 +124,22 @@ AWS_PROFILE=sensorstream terraform apply
 - key ของ `sensorstream-edge` ใช้ทั้ง S3 และสั่ง Lambda ถูกเติมใน `start_workflow.py` ที่เดียว ไม่อยู่ใน repo
 - Lambda ใช้ role ของตัวเองแค่อ่าน `GH_PAT` กับเขียน log (เก็บ 14 วัน)
 - ล้มแล้วไม่ลองซ้ำ (รอบถัดไปสรุปใหม่ทั้งวันอยู่แล้ว)
-- ถอยกลับ: เปลี่ยน `FaaSServer` ของ `summarize`/`report` เป็น `OW` เลื่อน SHA ใน `PAYLOAD_URL` แล้ว `terraform destroy` ส่วน Lambda ได้
+- ถอยกลับ: เปลี่ยน `FaaSServer` ของ `summarize` เป็น `OW` เลื่อน SHA ใน `PAYLOAD_URL` แล้ว `terraform destroy` ส่วน Lambda ได้
 - RAM ตั้ง 512 MB (ใช้จริงราว 260 MB) ปรับได้ที่ `lambda_memory_mb` ดู `Max Memory Used` ใน CloudWatch
+
+## GitHub Actions (Phase 3)
+
+`report` รันบน GitHub Actions ของ repo public [Petewresker/sensorstream-faasr](https://github.com/Petewresker/sensorstream-faasr)
+ซึ่งมีแค่ `.github/workflows/sensorstream-bear-report.yml` (ต้นฉบับอยู่ที่ `actions/`)
+
+- repo เป็น public ใครก็เปิด log ได้ จึงตั้ง compute server `GH` เป็น `UseSecretStore: true`
+  FaaSr จะตัด key ออกจากคำสั่งรัน แล้ว job อ่าน key จาก GitHub Secrets ของ repo (log แสดงเป็น `***`)
+- secret ของ repo: `S3_AccessKey`, `S3_SecretKey` (user sensorstream-edge), `GH_PAT` (อ่าน public repo)
+  ตั้งด้วย pipe จาก `.env` บน VM ค่าไม่ขึ้นจอ:
+  `ssh <vm> 'grep ^S3_ACCESS_KEY= sensorstream/.env | cut -d= -f2-' | gh secret set S3_AccessKey -R Petewresker/sensorstream-faasr`
+- `GH_ACTIONS_TOKEN` ใน `.env` บน VM = token `sensorstream-actions` (fine-grained, Actions: write เฉพาะ repo นี้)
+  `summarize` บน Lambda ใช้สั่ง `workflow_dispatch`
+- ถอยกลับ: เปลี่ยน `FaaSServer` ของ `report` เป็น `AWS` แล้วเพิ่ม `report` กลับใน `lambda_actions`
 
 ## ผลลัพธ์
 

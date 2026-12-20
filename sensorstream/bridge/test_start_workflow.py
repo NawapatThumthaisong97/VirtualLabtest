@@ -6,7 +6,7 @@ from pathlib import Path
 from start_workflow import action_name, overwritten, ow_actions, workflow_date
 
 WORKFLOW = json.loads((Path(__file__).parent.parent / "workflows" / "teddy-bear-watch-edge.json").read_text())
-ENV = {"OW_APIKEY": "u:k", "S3_ACCESS_KEY": "AK", "S3_SECRET_KEY": "SK"}
+ENV = {"OW_APIKEY": "u:k", "S3_ACCESS_KEY": "AK", "S3_SECRET_KEY": "SK", "GH_ACTIONS_TOKEN": "GT"}
 
 
 class StartWorkflow(unittest.TestCase):
@@ -22,7 +22,15 @@ class StartWorkflow(unittest.TestCase):
     def test_lambda_names_match_terraform_prefix(self):
         lambdas = [action_name(WORKFLOW, a) for a, spec in WORKFLOW["ActionList"].items()
                    if WORKFLOW["ComputeServers"][spec["FaaSServer"]]["FaaSType"] == "Lambda"]
-        self.assertEqual(lambdas, ["sensorstream-bear-summarize", "sensorstream-bear-report"])
+        self.assertEqual(lambdas, ["sensorstream-bear-summarize"])
+
+    def test_github_actions_reads_keys_from_its_own_secrets(self):
+        # repo ของ Actions เป็น public: FaaSr ตัด key ออกจาก OVERWRITTEN ก่อนสั่งเฉพาะเมื่อ UseSecretStore เป็น true
+        gh = WORKFLOW["ComputeServers"][WORKFLOW["ActionList"]["report"]["FaaSServer"]]
+        self.assertEqual(gh["FaaSType"], "GitHubActions")
+        self.assertIs(gh["UseSecretStore"], True)
+        yml = (Path(__file__).parent.parent / "actions" / f"{action_name(WORKFLOW, 'report')}.yml").read_text()
+        self.assertIn("secrets.S3_AccessKey", yml)
 
     def test_secrets_only_in_overwritten(self):
         o = overwritten(WORKFLOW, ENV)
@@ -31,6 +39,8 @@ class StartWorkflow(unittest.TestCase):
         self.assertEqual((o["ComputeServers"]["AWS"]["AccessKey"], o["ComputeServers"]["AWS"]["SecretKey"]), ("AK", "SK"))
         self.assertNotIn("APIkey", WORKFLOW["ComputeServers"]["OW"])
         self.assertNotIn("SecretKey", WORKFLOW["ComputeServers"]["AWS"])
+        self.assertEqual(o["ComputeServers"]["GH"]["Token"], "GT")
+        self.assertNotIn("Token", WORKFLOW["ComputeServers"]["GH"])
         self.assertNotIn("SecretKey", WORKFLOW["DataStores"]["S3"])
 
 

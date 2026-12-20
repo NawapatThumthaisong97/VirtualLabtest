@@ -15,7 +15,8 @@ WORKDIR /var/task
 ADD --checksum=sha256:eede60837db5a3c603836da80f6cf9646a14e5d76096a8bd259321ffd54ba02e \
     https://raw.githubusercontent.com/FaaSr/FaaSr-Docker/0c45beb0f1c7615ba1bf870fbbd68d05e039c0d7/faas_specific/faasr_entry.py \
     ./faasr_entry.py
-RUN chmod 644 faasr_entry.py
+COPY sensorstream_entry.py ./
+RUN chmod 644 faasr_entry.py sensorstream_entry.py
 
 # FaaSr-Backend tag 2.1.0 = commit f17f58f (FaaSr_py 0.1.13)
 RUN pip install --no-cache-dir \
@@ -27,4 +28,5 @@ RUN pip install --no-cache-dir \
 ENV HOME=/tmp
 
 ENTRYPOINT ["python3", "-m", "awslambdaric"]
-CMD ["faasr_entry.handler"]
+# แยก process ต่อการเรียก กันของค้างข้ามรอบใน FaaSr (ดู sensorstream_entry.py)
+CMD ["sensorstream_entry.handler"]

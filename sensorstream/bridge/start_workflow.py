@@ -48,6 +48,7 @@ def overwritten(workflow, env):
     """ส่วนที่ทับ workflow บน GitHub: เติม key ที่ห้ามอยู่ใน repo
 
     key ทุกตัวเติมที่นี่ที่เดียว ใช้ IAM user sensorstream-edge ตัวเดียวทั้ง S3 และสั่ง Lambda
+    ส่วน GitHub Actions ใช้ token sensorstream-actions ที่สั่งรันได้แค่ repo ของมัน
     """
     servers = json.loads(json.dumps(workflow["ComputeServers"]))
     for server in servers.values():
@@ -56,6 +57,9 @@ def overwritten(workflow, env):
         elif server["FaaSType"] == "Lambda":
             server["AccessKey"] = env["S3_ACCESS_KEY"]
             server["SecretKey"] = env["S3_SECRET_KEY"]
+        elif server["FaaSType"] == "GitHubActions":
+            # ฟังก์ชันก่อนหน้าใช้สั่ง workflow_dispatch ตัว job อ่าน key ของตัวเองจาก GitHub Secrets
+            server["Token"] = env["GH_ACTIONS_TOKEN"]
     stores = json.loads(json.dumps(workflow["DataStores"]))
     for store in stores.values():
         store["AccessKey"] = env["S3_ACCESS_KEY"]

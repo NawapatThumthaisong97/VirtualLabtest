@@ -1,4 +1,4 @@
-# summarize กับ report รันบน Lambda: image R ของ FaaSr ที่ build เองแล้ว push ขึ้น ECR (ดู lambda/build.sh)
+# summarize รันบน Lambda (report ย้ายไป GitHub Actions แล้ว ดู actions/): image R ของ FaaSr ที่ build เองแล้ว push ขึ้น ECR (ดู lambda/build.sh)
 #
 # สร้างสองจังหวะ เพราะ Lambda ต้องมี image อยู่ใน ECR ก่อน
 #   1) terraform apply -var lambda_image_tag= -target=aws_ecr_repository.lambda
@@ -9,7 +9,7 @@
 variable "lambda_image_tag" {
   description = "tag ของ image ใน ECR ที่ Lambda ใช้ ตั้งเป็นค่าว่างตอนสร้าง ECR ครั้งแรก"
   type        = string
-  default     = "2.1.0-1"
+  default     = "2.1.0-2"
 }
 
 variable "lambda_memory_mb" {
@@ -20,7 +20,7 @@ variable "lambda_memory_mb" {
 
 locals {
   workflow_name    = "sensorstream-bear" # ต้องตรงกับ WorkflowName ใน workflows/*.json
-  lambda_actions   = toset(["summarize", "report"])
+  lambda_actions   = toset(["summarize"])
   lambda_functions = { for a in local.lambda_actions : a => "${local.workflow_name}-${a}" }
   lambda_enabled   = var.lambda_image_tag != ""
 }
