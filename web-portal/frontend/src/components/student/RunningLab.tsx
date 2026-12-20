@@ -53,7 +53,7 @@ export default function RunningLab({ lab, stopping, onStop }: { lab: ActiveLab; 
               >
                 <ContainerIcon />
                 <span className="flex-[1_1_140px] text-lg font-medium">{PORT_LABELS[port] ?? `Port ${port}`}</span>
-                <span className="min-w-0 font-mono text-sm break-all text-[#1F4E8C] underline">{url}</span>
+                <span className="min-w-0 text-[15px] break-all text-[#1F4E8C] underline">{url}</span>
               </a>
             ))}
           </div>

@@ -12,6 +12,16 @@
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.1);
 }
 
+.spin {
+  animation: spin 900ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @keyframes enter {
   from {
     opacity: 0;
@@ -22,6 +32,10 @@
 @media (prefers-reduced-motion: reduce) {
   .enter {
     animation: none;
+  }
+
+  .spin {
+    animation-duration: 3s;
   }
 
   .card {

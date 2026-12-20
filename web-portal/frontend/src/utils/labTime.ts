@@ -56,3 +56,9 @@ export function timeLeft(expiresAt: string | null, now = Date.now()): string {
   const left = hours ? `${hours} h ${String(rest).padStart(2, '0')} min` : `${rest} min`;
   return `${left} (stops at ${clock(expiresAt)})`;
 }
+
+/** "0:01", "2:05" — เวลาที่รอเปิดเครื่องมาแล้ว */
+export function elapsed(since: number | null, now = Date.now()): string {
+  const seconds = since === null ? 0 : Math.max(0, Math.floor((now - since) / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
