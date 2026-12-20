@@ -149,6 +149,9 @@ AWS_PROFILE=sensorstream terraform apply
 - ไม่มีไฟล์ หรือไม่ได้ตั้ง `S3_BUCKET` (โน้ตบุ๊ก) = ใช้ `MQTT_USER`/`MQTT_PASSWORD` ใน `.env` แบบเดิม
 - ไฟล์ผิดรูปแบบ = ใช้ชุดล่าสุดที่ถูกต่อ ไม่ทิ้งทั้งหมด
 - stack ที่ `stopped` ไม่มีรหัสใน passwd กล้องของ stack นั้นต่อใหม่ไม่ได้
+- bridge อ่าน `/control/stacks.json` ที่ edge-agent เขียน: CSV ไปที่ `data/raw/<slug>/<วัน>.csv`
+  สั่งรอบของแต่ละ stack ตาม `interval_seconds` ด้วย `start_workflow.py` (อัป CSV ไป `stacks/<slug>/raw/`)
+  stack `paused` ยังเก็บ CSV แต่ไม่สั่งรอบ / ระหว่างมี stack รอบแบบเดิม (`TRIGGER_COMMAND`) ไม่สั่ง
 - ถอยกลับ: ลบ `control/stacks.json` ใน bucket ภายใน 30 วินาทีกลับไปใช้ `.env`
 - รูปแบบไฟล์: `docs/SENSORSTREAM_EDGE.md`
 

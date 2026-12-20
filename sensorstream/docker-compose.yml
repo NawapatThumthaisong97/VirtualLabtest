@@ -57,11 +57,14 @@ services:
     # เขียน data/raw ในนามเจ้าของโฟลเดอร์บนเครื่อง (vboxuser บน VM)
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     restart: unless-stopped
-    depends_on: [mosquitto]
+    depends_on: [mosquitto, edge-agent]
     environment:
       MQTT_HOST: mosquitto
       BRIDGE_PASSWORD: ${BRIDGE_PASSWORD:?ตั้งใน .env}
       RAW_DIR: /data/raw
+      # หลาย stack: อ่าน stacks.json ที่ edge-agent เขียน (ไม่มี = ใช้ TRIGGER_COMMAND แบบเดิม)
+      CONTROL_DIR: /control
+      STACK_TRIGGER_COMMAND: ${STACK_TRIGGER_COMMAND:-python /app/start_workflow.py}
       TRIGGER_COMMAND: ${TRIGGER_COMMAND:-}
       TRIGGER_SECONDS: ${TRIGGER_SECONDS:-300}
       # ใช้ตอน TRIGGER_COMMAND=python /app/start_workflow.py
@@ -77,6 +80,7 @@ services:
     volumes:
       - ./data/raw:/data/raw
       - ./workflows/teddy-bear-watch-edge.json:/app/workflow.json:ro
+      - edge-control:/control:ro
 
   # OpenWhisk standalone (เก็บ action ใน RAM รีสตาร์ตแล้วหาย start_workflow.py ลงทะเบียนให้ใหม่ทุกรอบ)
   # key เริ่มต้นของ guest เป็นค่าสาธารณะ จึงเปิดพอร์ตแค่ docker0 ให้ container ในเครื่องนี้เรียกได้เท่านั้น

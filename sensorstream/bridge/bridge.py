@@ -1,4 +1,9 @@
-"""รับข้อความจากเซ็นเซอร์ทาง MQTT ต่อท้าย CSV แยกไฟล์ตามวัน (เวลาไทย) และสั่งเริ่ม workflow ตามรอบ"""
+"""รับข้อความจากเซ็นเซอร์ทาง MQTT ต่อท้าย CSV แยกไฟล์ตามวัน (เวลาไทย) และสั่งเริ่ม workflow ตามรอบ
+
+มี /control/stacks.json (edge-agent เขียนจาก control บน S3) = หลาย stack:
+  CSV ไปที่ <RAW_DIR>/<slug>/<วัน>.csv สั่งรอบของแต่ละ stack ตาม interval_seconds ข้าม stack ที่ paused
+ไม่มีไฟล์นั้น = แบบเดิมจาก .env ทุกอย่าง (TRIGGER_COMMAND / TRIGGER_SECONDS)
+"""
 
 import csv
 import json
@@ -73,19 +78,115 @@ def append(raw_dir, row):
     return path
 
 
-def trigger_loop(command, seconds, stop):
-    """สั่ง command ทุก seconds วินาที รอให้รอบก่อนจบก่อนเสมอ รอบที่เลยเวลาไปแล้วจะถูกข้าม"""
+def trigger_loop(command, seconds, stop, skip=lambda: False):
+    """สั่ง command ทุก seconds วินาที รอให้รอบก่อนจบก่อนเสมอ รอบที่เลยเวลาไปแล้วจะถูกข้าม
+    skip() เป็นจริง = ไม่สั่งรอบนั้น (มีไฟล์ control แล้ว stack เป็นคนสั่งเอง)"""
     while not stop.wait(seconds - time.time() % seconds):
-        started = time.monotonic()
-        try:
-            done = subprocess.run(command, capture_output=True, text=True, timeout=seconds)
-        except (OSError, subprocess.TimeoutExpired) as e:
-            log.error("workflow ล้มเหลว: %s", e)
+        if skip():
             continue
-        if done.returncode:
-            log.error("workflow ล้มเหลว (%s): %s", done.returncode, (done.stderr or done.stdout)[-2000:])
-        else:
-            log.info("workflow เสร็จใน %.1f วินาที", time.monotonic() - started)
+        run_once(command, None, seconds, "workflow")
+
+
+class Stacks:
+    """รายการ stack จาก <CONTROL_DIR>/stacks.json อ่านใหม่เมื่อไฟล์ generation เปลี่ยน"""
+
+    def __init__(self, control_dir):
+        self.dir = Path(control_dir) if control_dir else None
+        self.generation = None
+        self.by_slug = {}
+        self.slug_of_user = {}
+
+    @property
+    def active(self):
+        """มีไฟล์ control ที่มี stack = โหมดหลาย stack"""
+        return bool(self.by_slug)
+
+    def refresh(self):
+        """คืน True ถ้าอ่านใหม่ อ่านไม่ได้ = ใช้ชุดเดิมต่อ"""
+        if not self.dir:
+            return False
+        try:
+            generation = (self.dir / "generation").read_text().strip()
+        except OSError:
+            generation = None
+        if generation == self.generation:
+            return False
+        try:
+            stacks = json.loads((self.dir / "stacks.json").read_text())["stacks"] if generation else []
+        except (OSError, ValueError, KeyError) as e:
+            log.error("อ่าน stacks.json ไม่ได้ ใช้ชุดเดิมต่อ: %s", e)
+            return False
+        self.generation = generation
+        self.by_slug = {s["slug"]: s for s in stacks}
+        self.slug_of_user = {d["mqtt_user"]: s["slug"] for s in stacks for d in s["devices"]}
+        log.info("stack: %s", ", ".join(f"{s['slug']}={s['status']}" for s in stacks) or "ไม่มี (ใช้ .env)")
+        return True
+
+    def raw_dir_for(self, base, device):
+        """โฟลเดอร์ CSV ของข้อความนี้ None = ทิ้ง (อุปกรณ์ไม่อยู่ใน stack ไหน หรือ stack หยุดแล้ว)"""
+        if not self.active:
+            return base
+        slug = self.slug_of_user.get(device)
+        if not slug or self.by_slug[slug]["status"] == "stopped":
+            return None
+        return base / slug
+
+
+def due_stacks(stacks, last_slot, now):
+    """stack ที่ถึงรอบ (running เท่านั้น) รอบแรกที่เห็น stack รอถึงรอบถัดไปก่อน เหมือน trigger_loop"""
+    due = []
+    for slug, stack in stacks.by_slug.items():
+        interval = int(stack["interval_seconds"])
+        slot = int(now // interval)
+        if stack["status"] != "running":
+            last_slot.pop(slug, None)
+            continue
+        if slug not in last_slot:
+            last_slot[slug] = slot
+        elif slot > last_slot[slug]:
+            last_slot[slug] = slot
+            due.append(slug)
+    for slug in set(last_slot) - set(stacks.by_slug):
+        del last_slot[slug]
+    return due
+
+
+def stack_env(env, stack, raw_base):
+    """env ของ start_workflow สำหรับ stack นี้ (key มาจาก env ของ bridge เหมือนเดิม)"""
+    return {**env,
+            "WORKFLOW_JSON": json.dumps(stack["workflow"]),
+            "PAYLOAD_URL": stack["payload_url"],
+            "RAW_DIR": str(raw_base / stack["slug"]),
+            "S3_PREFIX": f"stacks/{stack['slug']}"}
+
+
+def run_once(command, env, seconds, label):
+    started = time.monotonic()
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, timeout=seconds, env=env)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        log.error("%s ล้มเหลว: %s", label, e)
+        return
+    if done.returncode:
+        log.error("%s ล้มเหลว (%s): %s", label, done.returncode, (done.stderr or done.stdout)[-2000:])
+    else:
+        log.info("%s เสร็จใน %.1f วินาที", label, time.monotonic() - started)
+
+
+def stack_loop(stacks, command, env, raw_base, stop, tick=5):
+    """ทุก tick วินาที: อ่าน control ใหม่ถ้าเปลี่ยน แล้วสั่ง stack ที่ถึงรอบ stack เดียวกันไม่ซ้อนรอบ"""
+    last_slot, running = {}, {}
+    while not stop.wait(tick):
+        stacks.refresh()
+        for slug in due_stacks(stacks, last_slot, time.time()):
+            if running.get(slug) and running[slug].is_alive():
+                log.warning("%s รอบก่อนยังไม่จบ ข้ามรอบนี้", slug)
+                continue
+            stack = stacks.by_slug[slug]
+            t = threading.Thread(target=run_once, daemon=True, args=(
+                command, stack_env(env, stack, raw_base), int(stack["interval_seconds"]), f"workflow {slug}"))
+            running[slug] = t
+            t.start()
 
 
 def main():
@@ -94,6 +195,8 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
     env = os.environ
     raw_dir = Path(env.get("RAW_DIR", "data/raw"))
+    stacks = Stacks(env.get("CONTROL_DIR"))
+    stacks.refresh()
 
     def on_connect(client, userdata, flags, reason, properties):
         log.info("MQTT: %s", reason)
@@ -106,7 +209,11 @@ def main():
         except ValueError as e:
             log.warning("ข้ามข้อความจาก %s: %s", message.topic, e)
             return
-        append(raw_dir, row)
+        target = stacks.raw_dir_for(raw_dir, row["device"])
+        if target is None:
+            log.warning("ข้ามข้อความจาก %s: ไม่อยู่ใน stack ที่รับข้อมูล", row["device"])
+            return
+        append(target, row)
         log.info("%s %s bear=%s", row["ts"], row["device"], row["bear"])
 
     # session ค้างไว้ที่ broker ข้อความที่เข้ามาตอน bridge ปิดอยู่จะถูกส่งให้ตอนกลับมา
@@ -118,9 +225,13 @@ def main():
 
     stop = threading.Event()
     command = shlex.split(env.get("TRIGGER_COMMAND", ""))
+    if stacks.dir:
+        # หลาย stack: สั่งด้วย start_workflow ต่อ stack (ยังไม่มีไฟล์ control = ไม่มี stack ไม่สั่งอะไร)
+        stack_command = shlex.split(env.get("STACK_TRIGGER_COMMAND", "python /app/start_workflow.py"))
+        threading.Thread(target=stack_loop, args=(stacks, stack_command, dict(env), raw_dir, stop), daemon=True).start()
     if command:
         seconds = int(env.get("TRIGGER_SECONDS", "300"))
-        threading.Thread(target=trigger_loop, args=(command, seconds, stop), daemon=True).start()
+        threading.Thread(target=trigger_loop, args=(command, seconds, stop, lambda: stacks.active), daemon=True).start()
     try:
         client.loop_forever()
     except KeyboardInterrupt:

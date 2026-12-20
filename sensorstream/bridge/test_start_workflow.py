@@ -3,7 +3,7 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
-from start_workflow import action_name, overwritten, ow_actions, workflow_date
+from start_workflow import action_name, load_workflow, overwritten, ow_actions, raw_key, workflow_date
 
 WORKFLOW = json.loads((Path(__file__).parent.parent / "workflows" / "teddy-bear-watch-edge.json").read_text())
 ENV = {"OW_APIKEY": "u:k", "S3_ACCESS_KEY": "AK", "S3_SECRET_KEY": "SK", "GH_ACTIONS_TOKEN": "GT"}
@@ -42,6 +42,18 @@ class StartWorkflow(unittest.TestCase):
         self.assertEqual(o["ComputeServers"]["GH"]["Token"], "GT")
         self.assertNotIn("Token", WORKFLOW["ComputeServers"]["GH"])
         self.assertNotIn("SecretKey", WORKFLOW["DataStores"]["S3"])
+
+
+    def test_raw_key_with_and_without_prefix(self):
+        self.assertEqual(raw_key({}, "2026-12-20.csv"), "raw/2026-12-20.csv")
+        self.assertEqual(raw_key({"S3_PREFIX": "stacks/capy/"}, "2026-12-20.csv"), "stacks/capy/raw/2026-12-20.csv")
+
+    def test_workflow_from_env_wins_over_file(self):
+        env = {"WORKFLOW_JSON": json.dumps({**WORKFLOW, "WorkflowName": "sensorstream-capy"}),
+               "WORKFLOW_FILE": "/does/not/exist"}
+        self.assertEqual(load_workflow(env)["WorkflowName"], "sensorstream-capy")
+        path = Path(__file__).parent.parent / "workflows" / "teddy-bear-watch-edge.json"
+        self.assertEqual(load_workflow({"WORKFLOW_FILE": str(path)}), WORKFLOW)
 
 
 if __name__ == "__main__":
