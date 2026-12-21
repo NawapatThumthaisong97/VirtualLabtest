@@ -1,0 +1,3 @@
+# ไฟล์ image และเฉลย / grader จริง ไม่ขึ้น repo (public)
+*.tar
+private/
