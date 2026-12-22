@@ -35,12 +35,12 @@ describe('App shell', () => {
 
   it('student sees only student pages', () => {
     renderAt('/', 'student');
-    expect(links()).toEqual(['Get start', 'Lab list', 'Student guide']);
+    expect(links()).toEqual(['Get start', 'Lab list', 'Stream Design', 'Your stack', 'Student guide']);
   });
 
   it('instructor sees Building Lab first, not the student lab list', () => {
     renderAt('/', 'instructor');
-    expect(links()).toEqual(['Building Lab', 'Lab list', 'Schedule Lab', 'Courses management', 'Building Docs']);
+    expect(links()).toEqual(['Building Lab', 'Lab list', 'Schedule Lab', 'Courses management', 'Stream Design', 'Your stack', 'Building Docs']);
   });
 
   it.each([
@@ -52,6 +52,9 @@ describe('App shell', () => {
     ['/instructor/schedule', 'instructor', 'Schedule Lab'],
     ['/instructor/labs/l1', 'instructor', 'Lab list'],
     ['/instructor/docs', 'instructor', 'Building Docs'],
+    ['/sensorstream', 'student', 'Stream Design'],
+    ['/sensorstream/stacks', 'student', 'Your stack'],
+    ['/sensorstream/stacks/s1', 'instructor', 'Your stack'],
     ['/instructor/courses', 'instructor', 'Courses management'],
     ['/instructor/courses/c1/schedule', 'instructor', 'Courses management'],
   ] as const)('%s highlights exactly one item', (path, role, label) => {
@@ -75,6 +78,13 @@ describe('App shell', () => {
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('link', { name: 'Lab list' })).toBeNull();
+  });
+
+  it('Stream designer keeps the sidebar as a drawer even on a wide screen', () => {
+    renderAt('/sensorstream/designer/s1', 'student');
+    expect(screen.queryByRole('navigation')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(current()).toEqual(['Stream Design']);
   });
 
   it('narrow screens start closed; picking a page or Escape closes the drawer', () => {

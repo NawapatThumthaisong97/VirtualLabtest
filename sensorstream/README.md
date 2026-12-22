@@ -13,7 +13,7 @@ camera.py → Mosquitto → bridge.py → data/raw/<วันที่>.csv
 ```bash
 cd sensorstream
 cp .env.example .env            # แล้วตั้ง MQTT_PASSWORD กับ BRIDGE_PASSWORD
-docker compose up -d            # Mosquitto ที่ 127.0.0.1:1883
+docker compose up -d --build    # Mosquitto ที่ 127.0.0.1:1883 + edge-agent
 docker build -t sensorstream-faasr-local:2.0.0 faasr-local
 python3 -m venv camera/.venv
 camera/.venv/bin/pip install -r camera/requirements.txt
@@ -141,6 +141,20 @@ AWS_PROFILE=sensorstream terraform apply
   `summarize` บน Lambda ใช้สั่ง `workflow_dispatch`
 - ถอยกลับ: เปลี่ยน `FaaSServer` ของ `report` เป็น `AWS` แล้วเพิ่ม `report` กลับใน `lambda_actions`
 
+## หลาย stack (Phase 4)
+
+`edge-agent` ดึง `control/stacks.json` จาก bucket ทุก 30 วินาที (เว็บเป็นคนเขียน) แล้วสร้าง `/control/passwd`
+ให้ Mosquitto พอ `generation` เปลี่ยน Mosquitto โหลดรหัสใหม่เอง (HUP) กล้องที่ต่ออยู่ไม่หลุด
+
+- ไม่มีไฟล์ หรือไม่ได้ตั้ง `S3_BUCKET` (โน้ตบุ๊ก) = ใช้ `MQTT_USER`/`MQTT_PASSWORD` ใน `.env` แบบเดิม
+- ไฟล์ผิดรูปแบบ = ใช้ชุดล่าสุดที่ถูกต่อ ไม่ทิ้งทั้งหมด
+- stack ที่ `stopped` ไม่มีรหัสใน passwd กล้องของ stack นั้นต่อใหม่ไม่ได้
+- bridge อ่าน `/control/stacks.json` ที่ edge-agent เขียน: CSV ไปที่ `data/raw/<slug>/<วัน>.csv`
+  สั่งรอบของแต่ละ stack ตาม `interval_seconds` ด้วย `start_workflow.py` (อัป CSV ไป `stacks/<slug>/raw/`)
+  stack `paused` ยังเก็บ CSV แต่ไม่สั่งรอบ / ระหว่างมี stack รอบแบบเดิม (`TRIGGER_COMMAND`) ไม่สั่ง
+- ถอยกลับ: ลบ `control/stacks.json` ใน bucket ภายใน 30 วินาทีกลับไปใช้ `.env`
+- รูปแบบไฟล์: `docs/SENSORSTREAM_EDGE.md`
+
 ## ผลลัพธ์
 
 ดูที่ `data/out/report.html` และ `data/out/summary.json` (ย้อนหลังรายวันที่ `data/out/history/`)
@@ -154,5 +168,6 @@ AWS_PROFILE=sensorstream terraform apply
 ```bash
 (cd camera && python3 -m unittest)
 (cd bridge && python3 -m unittest)
+(cd edge_agent && python3 -m unittest)
 ./faasr-local/run.sh test
 ```

@@ -38,6 +38,7 @@ from app.services.session_reconciler import run_reconciler
 from app.services.prewarm_scheduler import run_prewarm_scheduler
 from app.services.scan_reconciler import run_scan_reconciler
 from app.services.health_service import run_health_checker
+from app.services.sensorstream_reconciler import run_sensorstream_reconciler
 from app.models import (
     User,
     Course,
@@ -52,6 +53,7 @@ from app.models import (
     Announcement,
 )
 from app.exceptions.domain import (
+    BadGatewayError,
     ConflictError,
     DomainError,
     ForbiddenError,
@@ -59,6 +61,7 @@ from app.exceptions.domain import (
     NotFoundError,
     UnauthorizedError,
     ValidationError,
+    NotReadyError,
 )
 from app.middlewares.admin_auth import AdminAuth
 from app.routes import api_router
@@ -225,6 +228,12 @@ async def lifespan(app: FastAPI):
             run_health_checker(settings.HEALTH_CHECK_INTERVAL_SECONDS, reconciler_stop)
         )
 
+    sensorstream_task = None
+    if settings.SENSORSTREAM_ENABLED and settings.SENSORSTREAM_RECONCILE_INTERVAL_SECONDS > 0:
+        sensorstream_task = asyncio.create_task(
+            run_sensorstream_reconciler(settings.SENSORSTREAM_RECONCILE_INTERVAL_SECONDS, reconciler_stop)
+        )
+
     logger.info("Application started successfully!")
 
     yield  # Server กำลังทำงาน
@@ -238,6 +247,7 @@ async def lifespan(app: FastAPI):
         ("Prewarm scheduler", prewarm_task),
         ("Scan reconciler", scan_task),
         ("Health checker", health_task),
+        ("Sensorstream reconciler", sensorstream_task),
     ):
         if task is None:
             continue
@@ -281,6 +291,8 @@ STATUS_MAP = {
     UnauthorizedError: status.HTTP_401_UNAUTHORIZED,
     ValidationError: status.HTTP_400_BAD_REQUEST,
     InternalServerError: status.HTTP_500_INTERNAL_SERVER_ERROR,
+    NotReadyError: status.HTTP_501_NOT_IMPLEMENTED,
+    BadGatewayError: status.HTTP_502_BAD_GATEWAY,
 }
 
 

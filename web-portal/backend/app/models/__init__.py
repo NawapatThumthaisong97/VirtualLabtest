@@ -21,6 +21,9 @@ from .health_check import HealthCheck
 from .cloud_control import CloudControl
 from .aws_daily_cost import AwsDailyCost
 from .booking_request import BookingRequest
+from .sensorstream import (
+    SensorstreamDevice, SensorstreamJob, SensorstreamResource, SensorstreamRevision, SensorstreamStack,
+)
 from .billing_report import BillingReport
 from .infrastructure_log import InfrastructureLog
 
@@ -60,4 +63,9 @@ __all__ = [
     "CloudControl",
     "AwsDailyCost",
     "BookingRequest",
+    "SensorstreamStack",
+    "SensorstreamRevision",
+    "SensorstreamResource",
+    "SensorstreamJob",
+    "SensorstreamDevice",
 ]

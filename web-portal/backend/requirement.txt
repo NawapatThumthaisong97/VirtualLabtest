@@ -57,6 +57,9 @@ cachetools==5.5.0             # Caching utilities
 
 skypilot==0.12.3.post1
 
+# ตรวจ JSON ของ Sensorstream กับ FaaSr.schema.json (เดิมได้มาพร้อม skypilot ใส่ไว้ตรงๆ กันหาย)
+jsonschema==4.26.0
+
 # ต้องอยู่ในช่วงที่ skypilot 0.12.3 รองรับ (>=20.0.0, <36.0.0, ไม่เอา 32.0.0)
 # เดิมเขียนว่า kubernetes เปล่า ๆ pip เลยลงตัวล่าสุด (36.0.3) ทับข้อกำหนดของ
 # skypilot ผลคือ sky launch พังด้วย
