@@ -1,0 +1,15 @@
+[mysqld]
+# เปิดเฉพาะ loopback ภายใน Container เท่านั้น (ไม่เปิด 3306 ออกภายนอก)
+bind-address = 127.0.0.1
+mysqlx = 0
+
+# ป้องกันการอ่าน/เขียนไฟล์บน Container ผ่านคำสั่ง SQL (LOAD_FILE / INTO OUTFILE / LOAD DATA LOCAL)
+local_infile = 0
+secure_file_priv = NULL
+
+# ประหยัด RAM สำหรับ Container ขนาด 1 GB
+skip_name_resolve = 1
+innodb_buffer_pool_size = 128M
+max_connections = 50
+character-set-server = utf8mb4
+collation-server = utf8mb4_unicode_ci
