@@ -3,59 +3,25 @@
  * กด Let's start: banner หุบ + sidebar จาง + เนื้อหาเลื่อนขึ้น (760 ms) แล้วค่อยเปิด Stream designer
  * กลับจาก designer (state.returning): เริ่มแบบหุบแล้วกางออก
  */
-import { Fragment, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link, useLocation, useNavigate, useOutletContext } from 'react-router-dom';
 import type { ShellContext } from '../../components/Layout';
 import css from '../../components/sensorstream/sensorstream.module.css';
 import banner from '../../assets/sensorstream/banner-sensorstream.jpg';
+import missionImg from '../../assets/sensorstream/step1-mission.jpg';
+import dataflowImg from '../../assets/sensorstream/step2-dataflow.jpg';
+import designImg from '../../assets/sensorstream/step3-design.jpg';
+import connectImg from '../../assets/sensorstream/step4-connect.jpg';
 
 const EASE = 'cubic-bezier(0.65, 0, 0.35, 1)';
 const reduceMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-/** ไอคอนตาม prototype (Pete จะหาไอคอนใหม่มาแทน) */
-const STEPS: { title: string; icon: ReactNode }[] = [
-  {
-    title: 'Connect your sensors',
-    icon: (
-      <>
-        <rect x="7" y="7" width="10" height="13" rx="1.5" />
-        <path d="M12 7V3" />
-        <path d="M9 4.5a4.5 4.5 0 0 1 6 0" />
-        <path d="M7 2.5a7 7 0 0 1 10 0" />
-        <path d="M10 11h4M10 14h4" />
-      </>
-    ),
-  },
-  {
-    title: 'Choose processing',
-    icon: (
-      <>
-        <path d="M4 6h16" />
-        <path d="M7 12h10" />
-        <path d="M10 18h4" />
-      </>
-    ),
-  },
-  {
-    title: 'Store & forecast',
-    icon: (
-      <>
-        <ellipse cx="12" cy="5.5" rx="7" ry="2.5" />
-        <path d="M5 5.5v6c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-6" />
-        <path d="M5 11.5v6c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-6" />
-      </>
-    ),
-  },
-  {
-    title: 'Test your stream',
-    icon: (
-      <>
-        <rect x="3" y="4" width="18" height="13" rx="1.5" />
-        <path d="M8 21h8" />
-        <path d="M6 13l3-3 3 2 5-5" />
-      </>
-    ),
-  },
+/** 4 ขั้นตามที่ใช้จริง รูปจาก Pictures.zip หน้าตาเหมือน 4 ขั้นในหน้าแรกของ Lab service */
+const STEPS: { title: string; image: string }[] = [
+  { title: 'Read the mission', image: missionImg },
+  { title: 'Learn the data flow', image: dataflowImg },
+  { title: 'Design & deploy', image: designImg },
+  { title: 'Connect & see results', image: connectImg },
 ];
 
 export default function SensorstreamHomePage() {
@@ -114,7 +80,7 @@ export default function SensorstreamHomePage() {
           {STEPS.map((step, i) => (
             <Fragment key={step.title}>
               {i > 0 && (
-                <li aria-hidden="true" className="mt-[54px] flex-[0_1_48px]">
+                <li aria-hidden="true" className="mt-[54px] hidden flex-[0_1_48px] md:block">
                   <svg width="48" height="20" viewBox="0 0 48 20" fill="none" stroke="#111111" strokeWidth="2.75" strokeLinecap="round" strokeLinejoin="round" className="block w-full">
                     <path d="M3 10h40" />
                     <path d="M35 3l8 7-8 7" />
@@ -122,11 +88,7 @@ export default function SensorstreamHomePage() {
                 </li>
               )}
               <li className="flex flex-[1_1_120px] flex-col items-center gap-2 text-center">
-                <div className="box-border flex size-32 items-center justify-center rounded-[14px] border border-[#E3E3E3] bg-[#F5F5F5]">
-                  <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#111" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    {step.icon}
-                  </svg>
-                </div>
+                <img src={step.image} alt="" className="size-32 object-contain" />
                 <span className="text-[15px] font-bold">{step.title}</span>
               </li>
             </Fragment>
