@@ -3,14 +3,21 @@ FROM mysql:8.0-debian
 # Pin เวอร์ชัน Adminer (MySQL-only)
 ARG ADMINER_VERSION=6.3.2
 
-# ติดตั้ง PHP (CLI + mysqli) และ supervisord สำหรับรัน MySQL + Adminer ใน Container เดียว
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# อัปเกรดแพ็กเกจความปลอดภัยของ OS และติดตั้ง PHP (CLI + mysqli) + supervisord
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
     php-cli \
     php-mysqli \
     supervisor \
     && rm -rf /var/lib/apt/lists/*
+
+# ลบ gosu (Go binary เก่าใน base image ที่ติด CVE-2025-68121) แล้วให้ docker-entrypoint.sh ใช้ setpriv แทน
+RUN rm -f /usr/local/bin/gosu \
+    && sed -i 's/exec gosu mysql/exec setpriv --reuid="$(id -u mysql)" --regid="$(id -g mysql)" --init-groups --/' /usr/local/bin/docker-entrypoint.sh \
+    && grep -q 'exec setpriv' /usr/local/bin/docker-entrypoint.sh
 
 # ดาวน์โหลด Adminer เวอร์ชันที่ระบุ (MySQL-only) ไว้ใน Image เพื่อรันแบบ Offline ได้
 RUN mkdir -p /var/www/html \
