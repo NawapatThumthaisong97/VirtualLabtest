@@ -14,6 +14,8 @@ import {
 } from '../../components/sensorstream/kinds';
 import css from '../../components/sensorstream/sensorstream.module.css';
 import StatusBadge from '../../components/sensorstream/StatusBadge';
+import InstructionPage from '../../components/sensorstream/lab/InstructionPage';
+import DataFlowQuiz from '../../components/sensorstream/lab/DataFlowQuiz';
 import { useToastStore } from '../../hooks/useToast';
 
 const W = 190;
@@ -92,6 +94,13 @@ function FieldView({ f }: { f: Field }) {
   );
 }
 
+type Tab = 'instruction' | 'dataflow' | 'scratch';
+const TABS: { id: Tab; label: string; icon: string }[] = [
+  { id: 'instruction', label: 'Instruction', icon: 'M6 3h12v18l-6-4-6 4z' },
+  { id: 'dataflow', label: 'Data flow', icon: 'M3 12h4l3-7 4 14 3-7h4' },
+  { id: 'scratch', label: 'Scratch pad', icon: 'M4 4h7v7H4zM13 13h7v7h-7zM11 7.5h4.5V13' },
+];
+
 export default function StreamDesignerPage() {
   const { stackId } = useParams();
   const navigate = useNavigate();
@@ -101,6 +110,10 @@ export default function StreamDesignerPage() {
   const fromHome = !!(location.state as { fromHome?: boolean } | null)?.fromHome;
   const [shown, setShown] = useState(!fromHome || reduceMotion());
   const [closing, setClosing] = useState(false);
+  // stack ใหม่เริ่มที่ Instruction → Data flow → Scratch pad / เปิด stack เดิมเข้า Scratch pad เลย
+  const [tab, setTab] = useState<Tab>(stackId ? 'scratch' : 'instruction');
+  // เปลี่ยนแท็บแล้วเริ่มที่บนสุด ไม่ค้างตำแหน่งเลื่อนของแท็บก่อน
+  useEffect(() => { document.getElementById('stream')?.scrollTo(0, 0); }, [tab]);
   useEffect(() => {
     if (shown) return;
     const id = window.setTimeout(() => setShown(true), 40);
@@ -453,6 +466,12 @@ export default function StreamDesignerPage() {
     );
   };
 
+  const backLink = (
+    <Link to={stack ? `/sensorstream/stacks/${stack.id}` : '/sensorstream'} onClick={backHome} className={css.back} aria-label={stack ? 'Back to the stack' : 'Back to Sensorstream'} title={stack ? 'Back to the stack' : 'Back to Sensorstream'} style={{ width: 36, height: 40, flex: 'none', marginLeft: -8, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#111' }}>
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+      </Link>
+  );
+
   return (
     <div style={{ height: 'calc(100vh - 56px)', minHeight: 640, overflow: 'hidden', display: 'flex', position: 'relative', color: '#111', background: '#FFFFFF',
       opacity: shown && !closing ? 1 : 0, transform: shown && !closing ? 'none' : 'translateY(18px)',
@@ -473,12 +492,28 @@ export default function StreamDesignerPage() {
       </aside>
 
       <main id="stream" style={{ flex: 1, minWidth: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+        <div role="tablist" aria-label="Sensorstream lab" style={{ flex: 'none', margin: '20px 32px 0', display: 'flex', gap: 8, borderBottom: '1px solid #E4E4E4' }}>
+          {TABS.map((t) => (
+            <button key={t.id} type="button" role="tab" id={`tab-${t.id}`} aria-selected={tab === t.id} aria-controls={`panel-${t.id}`} onClick={() => setTab(t.id)} className={css.tab}
+              style={{ height: 48, padding: '0 18px', marginBottom: -1, border: 0, borderBottom: `3px solid ${tab === t.id ? '#111111' : 'transparent'}`, background: 'transparent', font: 'inherit', fontSize: 16, fontWeight: 600, color: tab === t.id ? '#111111' : '#555555', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={t.icon} /></svg>
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        <div role="tabpanel" id="panel-instruction" aria-labelledby="tab-instruction" hidden={tab !== 'instruction'}>
+          <InstructionPage back={backLink} onStart={() => setTab('dataflow')} />
+        </div>
+        <div role="tabpanel" id="panel-dataflow" aria-labelledby="tab-dataflow" hidden={tab !== 'dataflow'} style={{ padding: '32px 32px 48px' }}>
+          <DataFlowQuiz onFinish={() => setTab('scratch')} />
+        </div>
+
+        <div role="tabpanel" id="panel-scratch" aria-labelledby="tab-scratch" hidden={tab !== 'scratch'} style={{ display: tab === 'scratch' ? 'flex' : 'none', flexDirection: 'column' }}>
         <section style={{ padding: '24px 32px 28px', display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <Link to={stack ? `/sensorstream/stacks/${stack.id}` : '/sensorstream'} onClick={backHome} className={css.back} aria-label={stack ? 'Back to the stack' : 'Back to Sensorstream'} title={stack ? 'Back to the stack' : 'Back to Sensorstream'} style={{ width: 36, height: 40, flex: 'none', marginLeft: -8, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#111' }}>
-                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
-              </Link>
+              {backLink}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                 <h1 style={{ margin: 0, fontSize: 26, fontWeight: 600 }}>Design IoT stream</h1>
                 <span style={{ fontSize: 14, color: '#555' }}>Drag components to move them. Drag from a blue dot to another component to connect.</span>
@@ -659,6 +694,7 @@ export default function StreamDesignerPage() {
             </div>
           </div>
         </section>
+        </div>
       </main>
 
       {job && (
