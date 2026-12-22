@@ -20,3 +20,5 @@
 @media (prefers-reduced-motion: reduce) {
   .pal, .port { transition: none; }
 }
+.tab:hover { color: #111111 !important; }
+.tab:focus-visible { outline: 2px solid #0A6CC2; outline-offset: -2px; }
