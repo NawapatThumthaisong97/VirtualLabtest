@@ -1,0 +1,75 @@
+   [vlab-scan] validate: ok
+   [vlab-scan] scan: ok
+{
+ "verdict": "PASS",
+ "reasons": [],
+ "warnings": [
+  "image runs as root",
+  "126 HIGH vulnerabilities below the fail threshold"
+ ],
+ "image": {
+  "architecture": "amd64",
+  "user": "",
+  "exposedPorts": [
+   "3306/tcp",
+   "8080/tcp",
+   "33060/tcp"
+  ],
+  "entrypoint": [
+   "/usr/local/bin/lab-entrypoint.sh"
+  ],
+  "cmd": [],
+  "workingDir": ""
+ },
+ "counts": {
+  "CRITICAL": 3,
+  "HIGH": 123,
+  "MEDIUM": 0,
+  "LOW": 0,
+  "UNKNOWN": 0
+ },
+ "top": [
+  {
+   "id": "CVE-2025-7458",
+   "pkg": "libsqlite3-0",
+   "installed": "3.40.1-2+deb12u2",
+   "fixed": "",
+   "severity": "CRITICAL"
+  },
+  {
+   "id": "CVE-2026-6653",
+   "pkg": "libxml2",
+   "installed": "2.9.14+dfsg-1.3~deb12u6",
+   "fixed": "",
+   "severity": "CRITICAL"
+  },
+  {
+   "id": "CVE-2023-45853",
+   "pkg": "zlib1g",
+   "installed": "1:1.2.13.dfsg-1+deb12u1",
+   "fixed": "",
+   "severity": "CRITICAL"
+  },
+  {
+   "id": "CVE-2026-12064",
+   "pkg": "curl",
+   "installed": "7.88.1-10+deb12u15",
+   "fixed": "",
+   "severity": "HIGH"
+  },
+  {
+   "id": "CVE-2026-6276",
+   "pkg": "curl",
+   "installed": "7.88.1-10+deb12u15",
+   "fixed": "",
+   "severity": "HIGH"
+  }
+ ],
+ "secretTop": null,
+ "backend": [
+  [
+   "ports",
+   "8080 (อาจารย์กรอก)"
+  ]
+ ]
+}
