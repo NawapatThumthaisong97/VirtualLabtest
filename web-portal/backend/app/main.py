@@ -64,6 +64,7 @@ from app.exceptions.domain import (
     NotReadyError,
 )
 from app.middlewares.admin_auth import AdminAuth
+from app.middlewares.security_log import SecurityLogMiddleware, open_log
 from app.routes import api_router
 from app.schemas.response import ApiResponse, ErrorDetail
 from app.utils.logger import logger
@@ -279,6 +280,11 @@ app.add_middleware(
 # GZip Compression Middleware
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
+# ใส่ท้ายสุด = อยู่นอกสุด เห็น status จริงของทุก request
+if settings.SECURITY_LOG_PATH:
+    open_log(settings.SECURITY_LOG_PATH)
+    app.add_middleware(SecurityLogMiddleware)
+
 
 # Global Exception Handlers
 
@@ -322,6 +328,7 @@ async def domain_exception_handler(request, exc: DomainError):
             break
 
     logger.warning(f"[{exc.code}] {exc.message}")
+    request.state.error_code = exc.code
     
     # Generic message based on error type for top-level message
     generic_messages = {
