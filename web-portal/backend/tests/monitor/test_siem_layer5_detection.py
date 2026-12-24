@@ -141,7 +141,7 @@ class TestLayer5DetectionAndVisualizationManifests:
                 break
             time.sleep(0.4)
         assert sigma_out["sigma_scan_status"] == "completed"
-        assert sigma_out["rules_evaluated"] == 4
+        assert sigma_out["rules_evaluated"] == 21
         assert total_matches >= 1
 
         # 3. Verify Real Grafana 11.2.0 (:3000) provisioned both SIEM Dashboards
