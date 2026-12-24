@@ -8,7 +8,7 @@
 
 | กติกา | รายละเอียด |
 |-------|-----------|
-| Auth | oauth2-proxy + Google SSO กันคนนอกทั้งเว็บ — backend อ่าน identity จาก header ที่ proxy ส่งมา ไม่มี endpoint login/logout เอง |
+| Auth | Google SSO (`code` / `id_token`) หรือรหัสผ่าน backend ตรวจเองที่ `/api/auth/*` — **ห้ามเชื่อ identity จาก header** เช่น `X-Forwarded-Email` |
 | สิทธิ์ 2 ชั้น | `/api/admin/*` ต้อง `role='admin'` (ไม่ใช่ได้ 403) / ทุกเส้น sessions เช็ค ownership: `session.user_id` ต้องตรงกับคน login |
 | Launch ไม่ block | `POST /api/sessions` ตอบ **202** ทันที งานช้า (SkyPilot) เป็น background task — frontend poll เอา (Constraint 2 ใน ARCHITECTURE.md) |
 | Error format | `{detail: "..."}` ตาม exception handler ที่มีอยู่ใน backend แล้ว |

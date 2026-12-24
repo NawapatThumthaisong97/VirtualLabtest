@@ -4,6 +4,7 @@ SSO Integration & JWT Generation tests (Issue #77)
 import uuid
 from datetime import datetime, timedelta, timezone
 
+import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
@@ -11,7 +12,7 @@ from fastapi.testclient import TestClient
 from jose import jwt
 
 from app.adapters import sso_adapter as sso_adapter_module
-from app.adapters.sso_adapter import SSOUserInfo
+from app.adapters.sso_adapter import GoogleSSOAdapter, SSOUserInfo
 from app.configs.db import get_db
 from app.configs.settings import settings
 from app.exceptions.domain import (
@@ -287,37 +288,67 @@ class TestSSOEndpoints:
         assert resp_bad.status_code == 401
         assert resp_bad.json()["error"]["code"] == "sso_authentication_failed"
 
-        resp_unverified = client.post(
-            "/api/auth/sso",
-            json={
-                "email": "sophia.dav@dome.tu.ac.th",
-                "name": "Sophia Davis",
-                "emailVerified": False,
-            },
+        fake_sso.codes["unverified-code"] = SSOUserInfo(
+            email="sophia.dav@dome.tu.ac.th", name="Sophia Davis", email_verified=False
         )
+        resp_unverified = client.post("/api/auth/sso", json={"code": "unverified-code"})
         assert resp_unverified.status_code == 401
         assert resp_unverified.json()["error"]["code"] == "sso_authentication_failed"
 
-    def test_sso_callback_get_and_forwarded_header(self, db, client, fake_sso):
-        """GET /api/auth/sso/callback supports both query code and X-Forwarded-Email header"""
-        admin = User(
-            id=uuid.uuid4(),
-            email="admin@dome.tu.ac.th",
-            name="Virtual Lab Admin",
-            role=UserRole.ADMIN,
-        )
-        db.add(admin)
+    @pytest.mark.parametrize("method", ["GET", "POST"])
+    @pytest.mark.parametrize(
+        "sent",
+        [
+            {"json": {"email": "admin@dome.tu.ac.th", "emailVerified": True}},
+            {"json": {"accessToken": "token-issued-to-another-app"}},
+            {"params": {"access_token": "token-issued-to-another-app"}},
+            {"headers": {"X-Forwarded-Email": "admin@dome.tu.ac.th"}},
+            {"headers": {"X-Auth-Request-Email": "admin@dome.tu.ac.th"}},
+        ],
+    )
+    def test_sso_rejects_unproven_identity(self, db, client, fake_sso, method, sent):
+        """Regression: identity not proven by a Google code or ID token returns 401"""
+        info = SSOUserInfo(email="admin@dome.tu.ac.th", name="Virtual Lab Admin")
+        fake_sso.access_tokens["token-issued-to-another-app"] = info
+        db.add(User(id=uuid.uuid4(), email=info.email, name=info.name, role=UserRole.ADMIN))
         db.commit()
 
-        resp = client.get(
-            "/api/auth/sso/callback",
-            headers={"X-Forwarded-Email": "admin@dome.tu.ac.th"},
+        resp = client.request(method, "/api/auth/sso/callback", **sent)
+
+        assert resp.status_code == 401
+        assert resp.json()["error"]["code"] == "sso_authentication_failed"
+        assert "set-cookie" not in resp.headers
+
+    @pytest.mark.parametrize("client_id,aud", [("", "other-app"), ("our-app", "other-app")])
+    def test_id_token_for_another_app_rejected(self, monkeypatch, client_id, aud):
+        """Regression: ID token audience is checked even when GOOGLE_CLIENT_ID is not set"""
+        monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", client_id)
+        monkeypatch.setattr(
+            httpx.Client,
+            "get",
+            lambda *a, **k: httpx.Response(200, json={"aud": aud, "email": "admin@dome.tu.ac.th"}),
+        )
+        with pytest.raises(SSOAuthenticationError):
+            GoogleSSOAdapter().verify_id_token("token")
+
+    def test_sso_callback_get_with_code(self, db, client, fake_sso):
+        """GET /api/auth/sso/callback logs in with the query code"""
+        fake_sso.codes["callback-code"] = SSOUserInfo(
+            email="freshman@dome.tu.ac.th", name="Fresh Man"
+        )
+        resp = client.get("/api/auth/sso/callback?code=callback-code")
+        assert resp.status_code == 200
+
+    def test_sso_ignores_client_supplied_student_id(self, db, client, fake_sso):
+        """Regression: a student ID claimed in the request body is not stored"""
+        fake_sso.codes["claim-code"] = SSOUserInfo(
+            email="freshman@dome.tu.ac.th", name="Fresh Man"
+        )
+        resp = client.post(
+            "/api/auth/sso", json={"code": "claim-code", "studentId": "6700000001"}
         )
         assert resp.status_code == 200
-        token = resp.json()["data"]["accessToken"]
-        claims = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-        assert claims["role"] == "admin"
-        assert claims["email"] == "admin@dome.tu.ac.th"
+        assert UserRepository(db).find_by_email("freshman@dome.tu.ac.th").student_id is None
 
     def test_sso_authorize_url_endpoint(self, client):
         """GET /api/auth/sso/login returns Google OAuth2 authorization URL with university hd"""
