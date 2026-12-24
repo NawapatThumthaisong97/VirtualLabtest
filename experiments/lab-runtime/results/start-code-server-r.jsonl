@@ -1,0 +1,40 @@
+{"kind": "start", "image": "code-server", "variant": "runc", "round": 1, "sec": 4.35}
+{"kind": "ram", "image": "code-server", "variant": "runc", "mb": 42}
+{"kind": "hostport", "image": "code-server", "variant": "runc", "ok": true}
+{"kind": "start", "image": "code-server", "variant": "runc-hard", "round": 1, "sec": 2.87}
+{"kind": "ram", "image": "code-server", "variant": "runc-hard", "mb": 41}
+{"kind": "hostport", "image": "code-server", "variant": "runc-hard", "ok": true}
+{"kind": "start", "image": "code-server", "variant": "runc-userns", "round": 1, "sec": 3.18}
+{"kind": "ram", "image": "code-server", "variant": "runc-userns", "mb": 40}
+{"kind": "hostport", "image": "code-server", "variant": "runc-userns", "ok": true}
+{"kind": "start", "image": "code-server", "variant": "runsc", "round": 1, "sec": 7.46}
+{"kind": "ram", "image": "code-server", "variant": "runsc", "mb": 83}
+{"kind": "hostport", "image": "code-server", "variant": "runsc", "ok": true}
+{"kind": "start", "image": "r", "variant": "runc", "round": 1, "sec": 3.21}
+{"kind": "ram", "image": "r", "variant": "runc", "mb": 50}
+{"kind": "hostport", "image": "r", "variant": "runc", "ok": true}
+{"kind": "start", "image": "r", "variant": "runc-hard", "round": 1, "sec": 3.27}
+{"kind": "ram", "image": "r", "variant": "runc-hard", "mb": 50}
+{"kind": "hostport", "image": "r", "variant": "runc-hard", "ok": true}
+{"kind": "start", "image": "r", "variant": "runc-userns", "round": 1, "sec": 2.19}
+{"kind": "ram", "image": "r", "variant": "runc-userns", "mb": 50}
+{"kind": "hostport", "image": "r", "variant": "runc-userns", "ok": true}
+{"kind": "start", "image": "r", "variant": "runsc", "round": 1, "sec": 4.36}
+{"kind": "ram", "image": "r", "variant": "runsc", "mb": 67}
+{"kind": "hostport", "image": "r", "variant": "runsc", "ok": true}
+{"kind": "start", "image": "code-server", "variant": "runc", "round": 2, "sec": 3.18}
+{"kind": "start", "image": "code-server", "variant": "runc-hard", "round": 2, "sec": 3.22}
+{"kind": "start", "image": "code-server", "variant": "runc-userns", "round": 2, "sec": 3.69}
+{"kind": "start", "image": "code-server", "variant": "runsc", "round": 2, "sec": 5.29}
+{"kind": "start", "image": "r", "variant": "runc", "round": 2, "sec": 2.17}
+{"kind": "start", "image": "r", "variant": "runc-hard", "round": 2, "sec": 2.17}
+{"kind": "start", "image": "r", "variant": "runc-userns", "round": 2, "sec": 2.2}
+{"kind": "start", "image": "r", "variant": "runsc", "round": 2, "sec": 2.22}
+{"kind": "start", "image": "code-server", "variant": "runc", "round": 3, "sec": 3.2}
+{"kind": "start", "image": "code-server", "variant": "runc-hard", "round": 3, "sec": 3.16}
+{"kind": "start", "image": "code-server", "variant": "runc-userns", "round": 3, "sec": 3.46}
+{"kind": "start", "image": "code-server", "variant": "runsc", "round": 3, "sec": 6.43}
+{"kind": "start", "image": "r", "variant": "runc", "round": 3, "sec": 2.14}
+{"kind": "start", "image": "r", "variant": "runc-hard", "round": 3, "sec": 2.22}
+{"kind": "start", "image": "r", "variant": "runc-userns", "round": 3, "sec": 2.14}
+{"kind": "start", "image": "r", "variant": "runsc", "round": 3, "sec": 2.17}
