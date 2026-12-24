@@ -1,0 +1,41 @@
+# ปิดขาออกของ pod lab ไปหาเครื่องใน Tailscale, LAN และ cluster แต่ยังออกอินเทอร์เน็ตได้ (pip / npm / git)
+#
+# ปัญหาที่กัน: นักศึกษาที่มี terminal ใน lab ยิงไปหา K8s API, registry, SIEM หรือเครื่องอื่นในห้องได้
+# ขาเข้าอยู่ใน lab-isolation-networkpolicy.yaml
+#
+# ใช้เฉพาะ namespace default: pod สำรองที่ SkyPilot สร้างใน namespace skypilot ต้องคุยกับ K8s API เพื่อลบตัวเอง
+# DNS ต้องเปิดไป CoreDNS ไม่งั้นออกอินเทอร์เน็ตด้วยชื่อไม่ได้
+#
+# ใช้: kubectl apply -f k8s/lab-egress-networkpolicy.yaml
+# ถอด: kubectl delete -f k8s/lab-egress-networkpolicy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vlab-lab-egress
+  namespace: default
+spec:
+  podSelector:
+    matchLabels:
+      vlab/lab: "true"
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8       # LAN, pod และ service ของ cluster, VPC ของ lab บน AWS
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 100.64.0.0/10    # Tailscale
+              - 169.254.0.0/16   # link-local / metadata ของ cloud
