@@ -308,6 +308,9 @@ class Settings(BaseSettings):
     #   (k8s/lab-isolation-networkpolicy.yaml) กันการเข้าทาง pod IP จากเครื่องอื่นผ่าน flannel
     # ปิดไว้เป็นค่าเริ่มต้นจนกว่าจะทดลองครบ (docs/archive/DaemonSetsExperiment.md หัวข้อ Exp4)
     LAB_ISOLATION_ENABLED: bool = False
+    # root ใน lab ไม่ใช่ root ของเครื่อง (docs/LAB_IMAGE_UPLOAD.md Phase 6 ชั้น 2) kernel ของ worker ต้อง >= 6.3
+    # มีผลกับ warm pod และ pod ตรง ไม่รวม pod ที่ SkyPilot สร้าง ปิดไว้จนกว่าจะลองบนเครื่องแลปจริง
+    LAB_USER_NAMESPACES: bool = False
     # กำหนดเวลาเองเพิ่มจาก class_slots เป็น JSON ใน .env (ไว้ทดลอง) เวลาต้องมี timezone เช่น
     # PREWARM_TARGETS=[{"image":"100.127.74.48:5001/vlab/hello:v1","start_at":"2026-10-17T14:00:00+07:00","end_at":"2026-10-17T15:00:00+07:00"}]
     PREWARM_TARGETS: list[PrewarmTarget] = []
