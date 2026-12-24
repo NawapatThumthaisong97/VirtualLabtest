@@ -1,0 +1,40 @@
+# รัน type check + build + vitest ทั้งหมดของ frontend ทุก PR / push ที่แตะ web-portal/frontend
+name: Frontend tests
+
+on:
+  pull_request:
+    paths:
+      - "web-portal/frontend/**"
+      - ".github/workflows/frontend-tests.yml"
+  push:
+    branches: [main]
+    paths:
+      - "web-portal/frontend/**"
+      - ".github/workflows/frontend-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Frontend build & unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: web-portal/frontend
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web-portal/frontend/package-lock.json
+
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
