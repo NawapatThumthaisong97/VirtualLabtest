@@ -1,0 +1,39 @@
+# ส่ง security log ของเว็บเข้า SIEM ใช้คู่กับไฟล์หลัก (docs/SIEM.md):
+#   docker compose -f docker-compose.prod.yml -f docker-compose.siem.yml up -d --build
+# ต้องมี SIEM_WEB_INGEST_URL กับ SIEM_WEB_INGEST_TOKEN ใน .env ระดับนี้
+
+services:
+  backend:
+    environment:
+      SECURITY_LOG_PATH: /var/log/vlab/security.jsonl
+    volumes:
+      - web_security_log:/var/log/vlab
+
+  frontend:
+    volumes:
+      - ./siem/nginx-security-log.conf:/etc/nginx/conf.d/00-security-log.conf:ro
+
+  web-log-shipper:
+    image: timberio/vector:0.42.0-debian
+    container_name: virtual_lab_web_log_shipper
+    restart: unless-stopped
+    command: ["--config", "/etc/vector/web.yaml"]
+    # รับ syslog จาก nginx ทาง loopback ไม่ต้องเปิดพอร์ต
+    network_mode: "service:frontend"
+    # frontend ถูกสร้างใหม่ = network เดิมหาย ต้อง restart ตามไม่งั้น log เงียบ
+    depends_on:
+      frontend:
+        condition: service_started
+        restart: true
+    mem_limit: 256m
+    environment:
+      SIEM_WEB_INGEST_URL: ${SIEM_WEB_INGEST_URL:?ต้องตั้ง SIEM_WEB_INGEST_URL}
+      SIEM_WEB_INGEST_TOKEN: ${SIEM_WEB_INGEST_TOKEN:?ต้องตั้ง SIEM_WEB_INGEST_TOKEN}
+    volumes:
+      - ./siem/vector.yaml:/etc/vector/web.yaml:ro
+      - web_security_log:/var/log/vlab:ro
+      - web_log_shipper_data:/var/lib/vector
+
+volumes:
+  web_security_log:
+  web_log_shipper_data:
