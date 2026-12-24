@@ -50,6 +50,16 @@ class TestPodSpec:
             [c] = spec["containers"]
             assert c["securityContext"] == {"seccompProfile": {"type": "RuntimeDefault"}}
 
+    def test_user_namespace_from_settings(self, world, monkeypatch):
+        """LAB_USER_NAMESPACES on: root in the lab is not root on the machine; off (default): field not sent"""
+        def specs():
+            return (build_lab_pod(world.k8s_image, "worker-pete", "0123456789abcdef")["spec"],
+                    build_warm_daemonset(world.k8s_image)["spec"]["template"]["spec"])
+
+        assert all("hostUsers" not in s for s in specs())
+        monkeypatch.setattr(settings, "LAB_USER_NAMESPACES", True)
+        assert all(s["hostUsers"] is False for s in specs())
+
     def test_memory_limit_above_the_request(self, world, db):
         """One lab cannot use up the machine: limit = twice what the instructor asked for"""
         world.k8s_image.memory_requirement = "2+"
