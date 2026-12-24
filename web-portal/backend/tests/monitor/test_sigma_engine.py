@@ -22,7 +22,10 @@ class TestRules:
         """The dependency-free parser reads every rule exactly like PyYAML, and it compiles"""
         rule = ENGINE["parse_simple_sigma_yaml"](RULES[name])
         assert rule == yaml.safe_load(RULES[name])
-        assert ENGINE["compile_sigma_to_logsql"](rule).startswith("_time:2m AND ")
+        # CronJob รันทุก 2 นาที หน้าต่างของ rule เว็บต้องซ้อนกัน ไม่งั้นเหตุที่คาบเกี่ยวสองรอบหลุด
+        web = rule["logsource"]["product"] == "web_portal"
+        window = "4m" if "correlation" in rule else "150s" if web else "2m"
+        assert ENGINE["compile_sigma_to_logsql"](rule).startswith(f"_time:{window} AND ")
 
     def test_every_owasp_2025_category_has_a_rule(self):
         """OWASP Top 10:2025, A01 to A10"""
@@ -55,7 +58,7 @@ class TestCompile:
             "correlation": {"type": "event_count", "group-by": "ip", "gte": 5},
         }
         assert ENGINE["compile_sigma_to_logsql"](rule) == (
-            '_time:2m AND (("status":>=500) AND NOT ("path":~"a\\\\.b")) AND "ip":*'
+            '_time:4m AND (("status":>=500) AND NOT ("path":~"a\\\\.b")) AND "ip":*'
             ' | stats by ("ip") count() as hits | filter hits:>=5'
         )
 

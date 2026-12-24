@@ -522,8 +522,12 @@ data:
             operators.get(word) or _selection(detection[word])
             for word in detection["condition"].split()
         )
-        query = f"_time:2m AND ({condition})"
         correlation = rule.get("correlation")
+        # The CronJob runs every 2 minutes. Web windows overlap, so a burst across two runs or an event
+        # that arrives a few seconds late is still seen; the cost is that one attack can alert twice.
+        web = rule.get("logsource", {}).get("product") == "web_portal"
+        window = "4m" if correlation else "150s" if web else "2m"
+        query = f"_time:{window} AND ({condition})"
         if not correlation:
             return query
         group = _quote(correlation["group-by"])

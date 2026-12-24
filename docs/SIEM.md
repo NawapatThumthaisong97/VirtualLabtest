@@ -246,7 +246,7 @@ VirtualLabtest/
 │   └── layer5-detection/
 │       ├── 00-grafana-deployment.yaml             # Grafana 11.2.0 Deployment (:30300) + Datasources & Alerting Provisioning
 │       ├── 01-grafana-dashboards-configmap.yaml   # 2 Dashboards: Threat Analytics (vlab-siem-analytics) & Command Center (vlab-siem-5layer)
-│       └── 02-sigma-rules-cronjob.yaml            # Sigma Rules 4 ข้อ + คอมไพเลอร์ Sigma-to-LogsQL (_time:2m) รันทุก 2 นาที (CronJob)
+│       └── 02-sigma-rules-cronjob.yaml            # Sigma Rules 4 ข้อ + คอมไพเลอร์ Sigma-to-LogsQL (_time:2m, rule เว็บ 150s / 4m) รันทุก 2 นาที (CronJob)
 │
 ├── ansible/roles/siem-layer1-collector/           # Ansible Role สำหรับฝัง Vector Agent + Falco ลงใน AWS Golden AMI
 │   ├── defaults/main.yml
@@ -422,7 +422,7 @@ Tailscale ACL ต้องให้**เฉพาะ** webservice เข้า m
 | A09 Logging & Alerting Failures | 20 | ส่ง log ด้วย token ผิด ≥ 5 ครั้ง | log ที่หายไปเงียบ ๆ (ตัวส่งล่ม) |
 | A10 Exceptional Conditions | 21 | client เดียวทำให้เกิด 5xx ≥ 20 ครั้ง (ไม่นับ 501) | |
 
-- จำนวนครั้งนับต่อ IP (rule 14 นับต่อผู้ใช้) ในช่วง 2 นาที ยิงคาบเกี่ยวสองช่วงอาจไม่ถึงเกณฑ์
+- จำนวนครั้งนับต่อ IP (rule 14 นับต่อผู้ใช้) ในช่วง 4 นาทีที่ซ้อนกันทุก 2 นาที เหตุเดียวจึงอาจแจ้ง 2 ครั้ง
 - pattern เป็นการตรวจแบบ best-effort ไม่ใช่ WAF คนที่ตั้งใจเลี่ยงทำได้ และข้อความปกติบางแบบ (เช่น `docker run | sh`) อาจแจ้งเตือนผิด
 - nginx (พอร์ต 80) มีแค่หน้าเว็บ static จึงตรวจแค่ path กับ user-agent (rule 08, 09) ไม่ตรวจ query
 - SSRF ไป `localhost` ไม่แจ้ง เพราะ redirect ตอน dev ใช้

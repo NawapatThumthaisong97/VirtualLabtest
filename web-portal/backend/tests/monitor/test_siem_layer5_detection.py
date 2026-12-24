@@ -95,7 +95,7 @@ class TestLayer5DetectionAndVisualizationManifests:
         assert "compile_sigma_to_logsql" in engine_code
         assert "/select/logsql/query" in engine_code
         assert "SIGMA_RULE_MATCH" in engine_code
-        assert "_time:2m" in engine_code
+        assert "_time:{window}" in engine_code
 
         cron = next(d for d in sigma_docs if d["kind"] == "CronJob")
         assert cron["metadata"]["name"] == "sigma-logsql-detector"
