@@ -24,6 +24,7 @@ from app.adapters.r2_adapter import r2_adapter
 from app.configs.db import SessionLocal, engine
 from app.configs.settings import settings
 from app.exceptions.domain import DomainError
+from app.middlewares.security_log import write_event
 from app.models.lab_image import ImageStatus, LabImage, ScanStatus
 from app.repositories.lab_image_repository import LabImageRepository
 from app.services.kubernetes_service import get_kubernetes_service
@@ -221,6 +222,13 @@ class ScanReconciler:
             result.passed.append(image_id)
         elif verdict == "FAIL":
             self._finish(image, ScanStatus.FAILED, summary, now)
+            write_event({
+                "source": "web-portal-backend",
+                "category": "INFRASTRUCTURE",
+                "eventType": "LAB_IMAGE_SCAN_FAILED",
+                "severity": "WARNING",
+                "message": f"Lab image {image_id} failed the security scan",
+            })
             result.failed.append(image_id)
         elif verdict == "ERROR" and outcome.get("retryable"):
             self._retry_or_error(image, "; ".join(outcome.get("reasons") or ["retryable error"]), result, summary)
