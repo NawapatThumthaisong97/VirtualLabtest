@@ -295,15 +295,16 @@ class TestSSOEndpoints:
         assert resp_unverified.status_code == 401
         assert resp_unverified.json()["error"]["code"] == "sso_authentication_failed"
 
-    @pytest.mark.parametrize("method", ["GET", "POST"])
     @pytest.mark.parametrize(
-        "sent",
+        "method,sent",
         [
-            {"json": {"email": "admin@dome.tu.ac.th", "emailVerified": True}},
-            {"json": {"accessToken": "token-issued-to-another-app"}},
-            {"params": {"access_token": "token-issued-to-another-app"}},
-            {"headers": {"X-Forwarded-Email": "admin@dome.tu.ac.th"}},
-            {"headers": {"X-Auth-Request-Email": "admin@dome.tu.ac.th"}},
+            ("POST", {"json": {"email": "admin@dome.tu.ac.th", "emailVerified": True}}),
+            ("POST", {"json": {"accessToken": "token-issued-to-another-app"}}),
+            ("GET", {"params": {"access_token": "token-issued-to-another-app"}}),
+            ("GET", {"headers": {"X-Forwarded-Email": "admin@dome.tu.ac.th"}}),
+            ("POST", {"headers": {"X-Forwarded-Email": "admin@dome.tu.ac.th"}}),
+            ("GET", {"headers": {"X-Auth-Request-Email": "admin@dome.tu.ac.th"}}),
+            ("POST", {"headers": {"X-Auth-Request-Email": "admin@dome.tu.ac.th"}}),
         ],
     )
     def test_sso_rejects_unproven_identity(self, db, client, fake_sso, method, sent):

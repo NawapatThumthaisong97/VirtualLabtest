@@ -19,7 +19,6 @@ class SSOUserInfo:
     email: str
     name: str
     email_verified: bool = True
-    student_id: str | None = None
     hd: str | None = None
 
 
@@ -131,7 +130,7 @@ class GoogleSSOAdapter:
         if not email:
             raise SSOAuthenticationError("ไม่พบข้อมูลอีเมลจากระบบ SSO")
 
-        raw_verified = data.get("email_verified", True)
+        raw_verified = data.get("email_verified", False)
         if isinstance(raw_verified, str):
             email_verified = raw_verified.lower() == "true"
         else:

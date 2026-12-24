@@ -115,9 +115,6 @@ class AuthService:
             if clean_name and clean_name != user.name:
                 user.name = clean_name
                 updated = True
-            if sso_info.student_id and not user.student_id:
-                user.student_id = sso_info.student_id.strip()
-                updated = True
             if updated:
                 self.user_repo.save(user)
                 self.db.commit()
@@ -128,9 +125,7 @@ class AuthService:
         local_part = email.split("@", 1)[0]
         display_name = (sso_info.name or "").strip() or local_part
 
-        student_id = (sso_info.student_id or "").strip() or None
-        if student_id is None and local_part.isdigit():
-            student_id = local_part
+        student_id = local_part if local_part.isdigit() else None
         if student_id and self.user_repo.find_by_login(student_id) is not None:
             student_id = None
 

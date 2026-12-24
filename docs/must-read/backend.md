@@ -86,7 +86,7 @@
 
 | หน้า (frontend.md) | เส้นที่ใช้ | ครบไหม |
 |--------------------|-----------|--------|
-| S0 Home (public) | ไม่เรียก API — static + ปุ่ม Sign in (redirect ไป oauth2-proxy) | ครบ |
+| S0 Home (public) | ไม่เรียก API — static + ปุ่ม Sign in (redirect ไป Google) | ครบ |
 | S1 Console — แท็บ Quick Action | `/api/me`, `/api/dashboard/summary`, `/api/dashboard/continue`, `/api/sessions?limit=4`, `/api/announcements` | ครบ |
 | S1 Console — แท็บ Dashboard (S7 เดิม) | `/api/sessions?status=running`, `/api/dashboard/summary`, `POST /api/sessions/{id}/stop` | ครบ |
 | S2 Courses | `/api/courses` | ครบ |
