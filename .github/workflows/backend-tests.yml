@@ -42,6 +42,33 @@ env:
   ADMIN_SESSION_SECRET_KEY: "test-admin-session-secret-key-at-least-32-characters"
 
 jobs:
+  owasp:
+    name: OWASP attack detection (end to end)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    defaults:
+      run:
+        working-directory: web-portal/backend
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: web-portal/backend/requirement.txt
+
+      - name: Install dependencies
+        run: pip install -r requirement.txt
+
+      # เปิดเว็บ + SIEM ชั่วคราวใน Docker แล้วยิงโจมตีจริง ไม่แตะเครื่องอื่น
+      - name: Attack a throwaway portal
+        env:
+          SIEM_WEB_E2E: "1"
+        run: pytest tests/monitor/test_owasp_e2e.py --color=yes
+
   session:
     name: Sky launch & session tests
     # ระบุเวอร์ชันไว้ ubuntu-latest จะย้ายไป Ubuntu 26 เอง
