@@ -380,3 +380,65 @@ npx vitest run src/__tests__/AdminMonitor.test.tsx
 | **VictoriaLogs Web UI (`vmui` — Hot Storage)** | Layer 4 | `http://100.69.137.47:30428/select/vmui` |
 | **AWS S3 Cold Storage `.parquet` Inspector** | Layer 4 | `http://100.69.137.47:30900` |
 | **Real AWS S3 Bucket Console (`ap-southeast-1`)** | Layer 4 | `https://ap-southeast-1.console.aws.amazon.com/s3/buckets/vlab-siem-cold-storage-568318158381?region=ap-southeast-1` |
+
+---
+
+## 8. ตรวจจับการโจมตีหน้าเว็บ (OWASP Top 10:2025)
+
+แจ้งเตือนอย่างเดียว ไม่บล็อก request และ**ปิดเป็นค่าเริ่มต้น**
+
+```
+backend (security.jsonl) ─┐
+nginx (syslog loopback) ──┴► web-log-shipper ─► web-ingest :30910 ─► NATS ─► aggregator ─► VictoriaLogs ─► Sigma ─► Postgres / Grafana
+└────────── เครื่อง webservice ──────────┘      └──────────────────── siem-system ────────────────────┘
+```
+
+### เปิดใช้
+
+```bash
+TOKEN=$(python3 -c 'import secrets;print(secrets.token_urlsafe(48))')
+kubectl create secret generic siem-web-ingest -n siem-system --from-literal=token="$TOKEN"
+kubectl apply -f k8s/siem/layer3-processing/ -f k8s/siem/layer5-detection/02-sigma-rules-cronjob.yaml
+kubectl -n siem-system rollout restart deployment/vector-aggregator
+# ใส่ค่าเดียวกันเป็น vault_siem_web_ingest_token ใน ansible/group_vars/all.yml แล้วรัน
+ansible-playbook -i inventory.yml site.yml --tags web-service
+```
+
+Tailscale ACL ต้องให้**เฉพาะ** webservice เข้า master พอร์ต 30910 ได้ และควรจำกัดพอร์ต 30428 (VictoriaLogs ไม่มีรหัสผ่าน และตอนนี้มี IP ของผู้ใช้) ถ้ายังไม่สร้าง Secret pod `web-ingest` จะไม่ start แต่ส่วนอื่นทำงานปกติ
+ปิด: ลบ token ออกจาก `all.yml` รัน playbook ซ้ำ แล้ว `docker rm -f virtual_lab_web_log_shipper`
+
+### จับอะไรได้ และจับอะไรไม่ได้
+
+| หมวด | rule | แจ้งเมื่อ | จับไม่ได้ |
+|---|---|---|---|
+| A01 Broken Access Control | 05, 06, 07 | โดน 403 ≥ 20 ครั้ง, path traversal / SSRF, ไล่หา path ที่ไม่มี ≥ 20 path | เข้าข้อมูลคนอื่นได้สำเร็จเพราะ backend ลืมเช็กสิทธิ์ (ได้ 200 เหมือนปกติ) |
+| A02 Security Misconfiguration | 08, 09 | หาไฟล์ `.env`, `.git`, backup หรือใช้ scanner ที่บอกชื่อตัวเอง | config ที่ผิดแต่ยังไม่มีใครลอง, scanner ที่ปลอมชื่อ |
+| A03 Supply Chain Failures | 10 | lab image สแกนไม่ผ่าน | ช่องโหว่ใน library ของ backend / frontend เอง |
+| A04 Cryptographic Failures | 11 | ส่ง token หรือรหัสผ่านใน URL | การเข้ารหัสที่อ่อน, ข้อมูลที่ไม่ได้เข้ารหัส |
+| A05 Injection | 12, 13 | SQLi, XSS, CRLF, command, template / Log4Shell | payload ที่เขียนเลี่ยง pattern, อยู่ใน body หลัง 64 KB หรือส่งแบบ multipart |
+| A06 Insecure Design | 14 | ผู้ใช้คนเดียวขอเปิด lab ≥ 10 ครั้ง | ข้อผิดพลาดของการออกแบบแบบอื่น |
+| A07 Authentication Failures | 15, 16, 17 | login ผิด ≥ 10 ครั้ง, หน้า `/admin` ≥ 5 ครั้ง, token ปลอม algorithm | เดารหัสช้า ๆ หรือกระจายหลาย IP |
+| A08 Integrity Failures | 18, 19 | webhook ปลอม, serialized object | |
+| A09 Logging & Alerting Failures | 20 | ส่ง log ด้วย token ผิด ≥ 5 ครั้ง | log ที่หายไปเงียบ ๆ (ตัวส่งล่ม) |
+| A10 Exceptional Conditions | 21 | client เดียวทำให้เกิด 5xx ≥ 20 ครั้ง (ไม่นับ 501) | |
+
+- จำนวนครั้งนับต่อ IP (rule 14 นับต่อผู้ใช้) ในช่วง 2 นาที ยิงคาบเกี่ยวสองช่วงอาจไม่ถึงเกณฑ์
+- pattern เป็นการตรวจแบบ best-effort ไม่ใช่ WAF คนที่ตั้งใจเลี่ยงทำได้ และข้อความปกติบางแบบ (เช่น `docker run | sh`) อาจแจ้งเตือนผิด
+- nginx (พอร์ต 80) มีแค่หน้าเว็บ static จึงตรวจแค่ path กับ user-agent (rule 08, 09) ไม่ตรวจ query
+- SSRF ไป `localhost` ไม่แจ้ง เพราะ redirect ตอน dev ใช้
+- `web-ingest` รับไม่เกิน 600 event ต่อ IP ต่อนาที ส่วนเกินทิ้ง
+- body ของ `/labs`, `/courses`, `/lab-image`, `/v1/sensorstream` ไม่ถูกตรวจ เพราะเนื้อหาแลปมี SQL / shell อยู่แล้ว
+- IP จาก nginx อาจเป็น IP ของ Docker gateway ส่วน IP จาก backend เป็น Tailscale IP จริง
+
+### ข้อมูลที่เก็บ
+
+เวลา, IP, รหัสแฝงของผู้ใช้, method, path, **ชื่อ** parameter, status, user-agent และชนิดการโจมตี ไม่เก็บค่าใน query, body, token หรืออีเมล
+อยู่ใน VictoriaLogs 14 วัน ไม่เข้า S3 ส่วน alert (มี IP) เข้า Postgres เหมือน alert อื่น
+
+### เทส
+
+```bash
+cd web-portal/backend
+pytest tests/monitor/test_security_log.py tests/monitor/test_sigma_engine.py tests/monitor/test_siem_web_shipping.py
+SIEM_WEB_E2E=1 pytest tests/monitor/test_owasp_e2e.py    # ยิงโจมตีจริงใส่เว็บชั่วคราวใน Docker
+```
