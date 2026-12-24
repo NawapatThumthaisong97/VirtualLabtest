@@ -63,6 +63,15 @@ class TestIsolation:
         assert cfg["sinks"]["victorialogs_hot_storage"]["inputs"] == ["ecs_normalize_and_enrich"]
 
 
+    def test_shipper_does_not_hold_back_the_last_events(self):
+        """A Vector disk buffer can hold the end of a burst until the next event; the log file is the buffer instead"""
+        cfg = load(WEB / "siem/vector.yaml")
+        sink = cfg["sinks"]["web_ingest"]
+        assert "buffer" not in sink  # memory, block when full
+        assert sink["acknowledgements"] == {"enabled": True}
+        assert cfg["sources"]["backend_security_log"]["include"] == ["/var/log/vlab/security.jsonl*"]
+
+
 @pytest.mark.skipif(not shutil.which("docker"), reason="needs Docker for the Vector binary")
 class TestAggregator:
     """Aggregator transform, run by the real Vector binary"""
