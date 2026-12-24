@@ -1,13 +1,13 @@
 # ส่ง security log ของเว็บ (backend + nginx) ไป web-ingest ใน siem-system
-# SIEM ล่ม: เก็บลง disk ไม่เกิน 256 MB แล้วทิ้งของใหม่ เว็บไม่รอ
+# SIEM ล่ม: หยุดอ่านไฟล์ไว้ก่อน แล้วส่งต่อจากจุดเดิม (ไฟล์เก็บได้ 40 MB เก่ากว่านั้นหาย) เว็บไม่รอ
+# ไม่ใช้ disk buffer: Vector 0.42 และ 0.53 ค้าง event ท้ายชุดไว้จนกว่าจะมี event ใหม่ alert จึงมาช้าหรือพลาด
 data_dir: /var/lib/vector
 
 sources:
   backend_security_log:
     type: file
     include:
-      - /var/log/vlab/security.jsonl
-      - /var/log/vlab/security.jsonl.1
+      - /var/log/vlab/security.jsonl*
     read_from: beginning
   nginx_access_log:
     type: syslog
@@ -56,7 +56,6 @@ sinks:
     batch:
       max_events: 100
       timeout_secs: 1
-    buffer:
-      type: disk
-      max_size: 268435488
-      when_full: drop_newest
+    # จำตำแหน่งในไฟล์เมื่อส่งถึงแล้วเท่านั้น
+    acknowledgements:
+      enabled: true
