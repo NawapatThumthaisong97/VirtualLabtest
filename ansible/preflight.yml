@@ -32,6 +32,7 @@
             echo "windows_disk_gb=$(df -P -BG {{ preflight_windows_mount | quote }} 2>/dev/null | awk 'NR==2 {print int($4)}')"
           fi
           if command -v docker >/dev/null; then
+            docker ps -q >/dev/null 2>&1 || echo docker_unreadable=yes
             echo "registry_running=$(docker ps -q --filter name=camp-registry-pull 2>/dev/null | wc -l)"
             echo "web_running=$(docker ps -q --filter label=com.docker.compose.project.working_dir={{ preflight_webservice_dir | quote }} 2>/dev/null | wc -l)"
           fi
@@ -56,6 +57,9 @@
           {{ (preflight_registry_ports if in_registry and preflight_state.registry_running | default('0') | int == 0 else [])
              + (preflight_web_ports if in_web and preflight_state.web_running | default('0') | int == 0 else []) }}
         busy_ports: "{{ needed_ports | map('string') | select('in', preflight_state.ports.split(',')) | list }}"
+        busy_reason: >-
+          {{ 'ถูกใช้อยู่ แต่อ่าน docker ไม่ได้ จึงไม่รู้ว่าเป็น container ของเราเองหรือไม่ (user ต้องอยู่ใน group docker)'
+             if 'docker_unreadable' in preflight_state else 'มีโปรแกรมอื่นใช้อยู่ ดูด้วย sudo ss -ltnp' }}
         checks:
           - bad: "{{ preflight_state.tailscale_ip != ansible_host }}"
             msg: >-
@@ -76,7 +80,7 @@
           - bad: "{{ preflight_state.btf != 'yes' }}"
             msg: kernel ไม่มี /sys/kernel/btf/vmlinux Falco แบบ modern_ebpf จะไม่ทำงาน
           - bad: "{{ busy_ports | length > 0 }}"
-            msg: "port {{ busy_ports | join(', ') }} มีโปรแกรมอื่นใช้อยู่ ดูด้วย sudo ss -ltnp"
+            msg: "port {{ busy_ports | join(', ') }} {{ busy_reason }}"
 
     - name: Host is ready
       ansible.builtin.assert:

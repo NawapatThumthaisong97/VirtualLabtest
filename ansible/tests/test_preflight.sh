@@ -34,6 +34,8 @@ check() {
 python3 -m http.server 45871 --bind 127.0.0.1 >/dev/null 2>&1 & listener=$!
 for _ in $(seq 50); do ss -ltnH | grep -q ':45871 ' && break; sleep 0.1; done
 
+mkdir "$work/bin"; printf '#!/bin/sh\nexit 1\n' > "$work/bin/docker"; chmod +x "$work/bin/docker"
+
 # อ่านอย่างเดียวและไม่ใช้ไฟล์ร่วมกัน จึงรันพร้อมกันได้
 pids=()
 check "ready host passes"             one.ini      pass & pids+=($!)
@@ -42,6 +44,7 @@ check "worker is the master"          same.ini     "worker เป็นเคร
 check "disk too small"                one.ini      "ต้องมี 999999 GB" '"preflight_min_disk_gb":999999' & pids+=($!)
 check "not enough RAM"                one.ini      "ต้องมี 99999999 MB" '"preflight_min_master_ram_mb":99999999' & pids+=($!)
 check "port already used"             registry.ini "port 45871" '"preflight_registry_ports":[45871]' & pids+=($!)
+PATH="$work/bin:$PATH" check "docker not readable" registry.ini "อ่าน docker ไม่ได้" '"preflight_registry_ports":[45871]' & pids+=($!)
 check "unused port is fine"           registry.ini pass '"preflight_registry_ports":[45872]' & pids+=($!)
 check "unreachable worker stops all"  down.ini     "UNREACHABLE" & pids+=($!)
 failed=0
