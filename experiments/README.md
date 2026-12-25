@@ -11,6 +11,7 @@ image ที่พังจึงขึ้น Approved ได้ แล้วไ
 | [database-lab/](database-lab/) | **ของปูอัด** เล่าวิธีคิดเคส M1–M7 แล้วชวนคิดเคสของ Database กับ Grader |
 | [music-lab-broken/](music-lab-broken/) | ตัวอย่างของ Pete: music-lab ปกติ 1 ตัว (M0) + พังคนละแบบ 7 ตัว (M1–M7) |
 | [image-test-set/](image-test-set/) | image เล็ก 6 ตัว (A ปกติ, B–F พัง) และ `scan-local.sh` ไว้สแกนในเครื่อง |
+| [lab-runtime/](lab-runtime/) | เทียบ runc / user namespace / gVisor ว่าอันไหนเหมาะกับ lab (ใช้ cluster ทดลอง) |
 | [prewarm/](prewarm/) | image เล็กไว้วัดเวลา pull ล่วงหน้า (งานเก่า ไม่เกี่ยวกับชุดนี้) |
 
 ## ลองใช้เร็ว ๆ
