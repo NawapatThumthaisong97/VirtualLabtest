@@ -47,5 +47,7 @@ docker exec virtual_lab_db psql -U postgres -c "CREATE DATABASE virtual_lab_test
 | Prewarm & class schedule tests | `pytest tests/prewarm` |
 | SSO & JWT auth tests | `pytest tests/auth` |
 | Lab image upload (R2) tests | `pytest tests/lab_image` |
+| Sensorstream API tests | `pytest tests/sensorstream` |
+| Admin monitor tests | `pytest tests/admin` |
 
 เพิ่มโฟลเดอร์เทสใหม่ → เพิ่ม job ใหม่ใน workflow ด้วย
