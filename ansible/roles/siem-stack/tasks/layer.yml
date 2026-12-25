@@ -13,9 +13,10 @@
       {{ ['k3s', 'kubectl', 'apply']
          + siem_layer_files | map('basename') | map('regex_replace', '^', '--filename=' ~ siem_stack_dir ~ '/' ~ siem_layer.dir ~ '/') | list }}
   register: siem_layer_apply
-  # ไม่นับ Job bootstrap ที่สร้างใหม่ทุกรอบ
+  # ไม่นับ Job bootstrap ที่สร้างใหม่ทุกรอบ และ StatefulSet ที่ขึ้น configured ทุกรอบเพราะ API server
+  # เติมค่า default ใน volumeClaimTemplates ถ้าแก้ไฟล์จริง hash ใน task ถัดไปเปลี่ยนอยู่แล้ว
   changed_when: >-
-    siem_layer_apply.stdout_lines | reject('search', '^job\.batch/')
+    siem_layer_apply.stdout_lines | reject('search', '^job\.batch/|^statefulset\.apps/.* configured$')
     | select('search', '(configured|created)$') | list | length > 0
 
 # pod อ่าน env จาก Secret และ config จาก ConfigMap ตอน start เท่านั้น เปลี่ยนแล้วต้อง restart

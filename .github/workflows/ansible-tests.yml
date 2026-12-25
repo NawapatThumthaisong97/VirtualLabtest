@@ -152,7 +152,7 @@ jobs:
       - name: Second run changes nothing
         working-directory: ansible
         run: |
-          ansible-playbook -i /tmp/inventory.ini site.yml --tags siem-stack -e @/tmp/vars.json | tee /tmp/second.log
+          ansible-playbook -i /tmp/inventory.ini site.yml -v --tags siem-stack -e @/tmp/vars.json | tee /tmp/second.log
           sed 's/\x1b\[[0-9;]*m//g' /tmp/second.log | grep -E '^m .*changed=0 .*failed=0 '
       # เลียนแบบรอบก่อนที่เขียน Secret แล้วล้มก่อน restart: Secret ใหม่แล้ว แต่ pod ยังถือค่าเก่า
       - name: Rotated token reaches the pods after an interrupted run
