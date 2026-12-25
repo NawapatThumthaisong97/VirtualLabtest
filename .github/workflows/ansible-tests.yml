@@ -77,7 +77,40 @@ jobs:
           ansible-playbook -i /tmp/inventory.ini site.yml --tags registry -e @/tmp/vars.json | tee /tmp/second.log
           sed 's/\x1b\[[0-9;]*m//g' /tmp/second.log | grep -E '^r .*changed=0 .*failed=0 '
           [ "$before" = "$(dpkg-query -W -f '${Package} ${Version}\n' docker-ce containerd.io)" ]
-          ! dpkg-query -W -f '${Status}' docker.io 2>/dev/null | grep -q 'install ok installed'
+          if dpkg-query -W -f '${Status}' docker.io 2>/dev/null | grep -q 'install ok installed'; then echo "docker.io was installed"; exit 1; fi
+
+  web-docker:
+    name: Web service Docker next to docker.io
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Ansible
+        run: |
+          pipx install "$ANSIBLE_CORE"
+          ansible-galaxy collection install ansible.posix:1.5.4 community.general:8.3.0
+      - name: Replace docker-ce with Ubuntu's docker.io
+        run: |
+          sudo apt-get purge -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+          sudo rm -rf /usr/libexec/docker/cli-plugins /usr/local/lib/docker/cli-plugins ~/.docker/cli-plugins
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq docker.io
+          if sudo docker compose version || sudo docker buildx version; then echo "plugins are still installed"; exit 1; fi
+      - name: Run the Docker tasks twice
+        working-directory: ansible
+        run: |
+          printf '[webservice]\nw ansible_connection=local ansible_host=127.0.0.1 ansible_user=%s ansible_python_interpreter=/usr/bin/python3\n' "$USER" > /tmp/inventory.ini
+          cat > docker-only.yml <<'YML'
+          - hosts: webservice
+            become: true
+            tasks:
+              - ansible.builtin.include_role: {name: web-service, tasks_from: docker.yml}
+          YML
+          ansible-playbook -i /tmp/inventory.ini docker-only.yml
+          ansible-playbook -i /tmp/inventory.ini docker-only.yml | tee /tmp/second.log
+          sed 's/\x1b\[[0-9;]*m//g' /tmp/second.log | grep -E '^w .*changed=0 .*failed=0 '
+          sudo docker compose version && sudo docker buildx version
+          if dpkg-query -W -f '${Status}' docker-ce 2>/dev/null | grep -q 'install ok installed'; then echo "docker-ce was installed"; exit 1; fi
 
   siem-stack:
     name: SIEM stack on a real K3s
@@ -98,7 +131,7 @@ jobs:
       - name: Prepare inventory and secrets
         run: |
           ip=$(hostname -I | awk '{print $1}')
-          printf '[master]\nm ansible_connection=local ansible_host=%s ansible_python_interpreter=/usr/bin/python3\n[webservice]\nm\n' "$ip" > /tmp/inventory.ini
+          printf '[master]\nm ansible_connection=local ansible_host=%s ansible_python_interpreter=/usr/bin/python3\n[registry]\nm\n[webservice]\nm\n' "$ip" > /tmp/inventory.ini
           python3 - > /tmp/vars.json <<'PY'
           import json, secrets
           names = ("collector_token", "web_ingest_token", "grafana_admin_password", "grafana_ro_password")
@@ -110,9 +143,9 @@ jobs:
           if ansible-playbook -i /tmp/inventory.ini site.yml --tags siem-stack -e @/tmp/vars.json -e vault_siem_collector_token=tooshort > /tmp/weak.log 2>&1; then
             echo "weak secret was accepted"; exit 1
           fi
-          grep -q vault_siem_collector_token /tmp/weak.log
-          ! grep -q tooshort /tmp/weak.log
-          ! sudo k3s kubectl get namespace siem-system
+          grep -q vault_siem_collector_token /tmp/weak.log || { cat /tmp/weak.log; exit 1; }
+          if grep -q tooshort /tmp/weak.log; then echo "the secret value leaked into the log"; exit 1; fi
+          if sudo k3s kubectl get namespace siem-system; then echo "namespace was created"; exit 1; fi
       - name: Deploy
         working-directory: ansible
         run: ansible-playbook -i /tmp/inventory.ini site.yml --tags siem-stack -e @/tmp/vars.json
@@ -121,11 +154,13 @@ jobs:
         run: |
           ansible-playbook -i /tmp/inventory.ini site.yml --tags siem-stack -e @/tmp/vars.json | tee /tmp/second.log
           sed 's/\x1b\[[0-9;]*m//g' /tmp/second.log | grep -E '^m .*changed=0 .*failed=0 '
-      - name: Rotated token reaches the pods
+      # เลียนแบบรอบก่อนที่เขียน Secret แล้วล้มก่อน restart: Secret ใหม่แล้ว แต่ pod ยังถือค่าเก่า
+      - name: Rotated token reaches the pods after an interrupted run
         working-directory: ansible
         run: |
           token=$(openssl rand -hex 32); echo "::add-mask::$token"
           python3 -c 'import json,sys; v=json.load(open("/tmp/vars.json")); v["vault_siem_collector_token"]=sys.argv[1]; json.dump(v, open("/tmp/vars.json","w"))' "$token"
+          sudo k3s kubectl -n siem-system patch secret siem-collector-secrets -p "{\"stringData\":{\"collector-token\":\"$token\"}}"
           ansible-playbook -i /tmp/inventory.ini site.yml --tags siem-stack -e @/tmp/vars.json
           for _ in $(seq 30); do
             seen=$(sudo k3s kubectl -n siem-system exec deployment/vector-aggregator -- printenv SIEM_COLLECTOR_TOKEN || true)
