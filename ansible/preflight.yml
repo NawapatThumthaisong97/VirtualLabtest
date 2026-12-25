@@ -1,0 +1,89 @@
+# ตรวจว่าเครื่องพร้อมก่อนรัน site.yml — อ่านอย่างเดียว ไม่แก้เครื่อง ไม่ต้องใช้ sudo
+#   ansible-playbook -i inventory.yml preflight.yml
+# ไม่ตรวจนาฬิกา: role common ตั้งและตรวจให้เอง
+# รวมปัญหาของทุกเครื่องมาบอกในรอบเดียว แล้วล้มถ้ามีข้อใดไม่ผ่าน
+- name: Check that every host is ready for site.yml
+  # aws_router ตั้งแยกด้วยมือ ไม่ได้รัน K3s / Docker
+  hosts: all:!aws_router
+  become: false
+  gather_facts: true
+  any_errors_fatal: true
+  vars:
+    preflight_min_master_ram_mb: 11500   # เครื่อง 12 GB รายงานต่ำกว่า 12288 เสมอ
+    preflight_min_worker_ram_mb: 3500
+    preflight_min_disk_gb: 20
+    # WSL: `/` เป็นดิสก์เสมือนที่บอกว่าว่างเกือบ 1 TB ที่จริงโตได้เท่าที่ไดรฟ์ของ Windows เหลือ
+    preflight_min_windows_disk_gb: 25
+    preflight_windows_mount: /mnt/c
+    preflight_registry_ports: [5001, 5002]
+    preflight_web_ports: [80, 5432, 8000]
+    preflight_webservice_dir: "{{ webservice_dir | default('/opt/web-service') }}"
+  tasks:
+    - name: Read state of the host
+      ansible.builtin.shell:
+        cmd: |
+          set -u
+          echo "tailscale_ip=$(ip -4 -o addr show {{ (flannel_iface | default('tailscale0')) | quote }} 2>/dev/null | awk '{sub("/.*", "", $4); print $4; exit}')"
+          echo "boot_id=$(cat /proc/sys/kernel/random/boot_id)"
+          echo "disk_gb=$(df -P -BG / | awk 'NR==2 {print int($4)}')"
+          echo "ports=$(ss -ltnH | awk '{sub(".*:", "", $4); print $4}' | sort -un | paste -sd, -)"
+          if [ -e /sys/kernel/btf/vmlinux ]; then echo btf=yes; else echo btf=no; fi
+          if grep -qi microsoft /proc/version; then
+            echo "windows_disk_gb=$(df -P -BG {{ preflight_windows_mount | quote }} 2>/dev/null | awk 'NR==2 {print int($4)}')"
+          fi
+          if command -v docker >/dev/null; then
+            docker ps -q >/dev/null 2>&1 || echo docker_unreadable=yes
+            echo "registry_running=$(docker ps -q --filter name=camp-registry-pull 2>/dev/null | wc -l)"
+            echo "web_running=$(docker ps -q --filter label=com.docker.compose.project.working_dir={{ preflight_webservice_dir | quote }} 2>/dev/null | wc -l)"
+          fi
+      register: preflight_raw
+      changed_when: false
+      check_mode: false
+
+    - name: Parse state of the host
+      ansible.builtin.set_fact:
+        preflight_state: "{{ dict(preflight_raw.stdout_lines | select('search', '=') | map('split', '=', 1)) }}"
+
+    - name: Collect problems
+      ansible.builtin.set_fact:
+        preflight_problems: "{{ checks | selectattr('bad') | map(attribute='msg') | list }}"
+      vars:
+        in_master: "{{ inventory_hostname in groups['master'] | default([]) }}"
+        in_worker: "{{ inventory_hostname in groups['workers'] | default([]) }}"
+        in_registry: "{{ inventory_hostname in groups['registry'] | default([]) }}"
+        in_web: "{{ inventory_hostname in groups['webservice'] | default([]) }}"
+        master_boot_id: "{{ hostvars[groups['master'][0]].preflight_state.boot_id | default('') }}"
+        needed_ports: >-
+          {{ (preflight_registry_ports if in_registry and preflight_state.registry_running | default('0') | int == 0 else [])
+             + (preflight_web_ports if in_web and preflight_state.web_running | default('0') | int == 0 else []) }}
+        busy_ports: "{{ needed_ports | map('string') | select('in', preflight_state.ports.split(',')) | list }}"
+        busy_reason: >-
+          {{ 'ถูกใช้อยู่ แต่อ่าน docker ไม่ได้ จึงไม่รู้ว่าเป็น container ของเราเองหรือไม่ (user ต้องอยู่ใน group docker)'
+             if 'docker_unreadable' in preflight_state else 'มีโปรแกรมอื่นใช้อยู่ ดูด้วย sudo ss -ltnp' }}
+        checks:
+          - bad: "{{ preflight_state.tailscale_ip != ansible_host }}"
+            msg: >-
+              {{ flannel_iface | default('tailscale0') }} มี IP '{{ preflight_state.tailscale_ip }}' แต่ ansible_host คือ
+              '{{ ansible_host }}' (WSL ทุก distro ใช้ network ร่วมกัน เปิด Tailscale ได้ distro เดียว)
+          - bad: "{{ in_worker and preflight_state.boot_id == master_boot_id }}"
+            msg: worker เป็นเครื่องเดียวกับ master (kernel ตัวเดียวกัน) ต้องเป็นคนละเครื่องหรือ VM
+          - bad: "{{ in_master and ansible_memtotal_mb < preflight_min_master_ram_mb | int }}"
+            msg: "RAM {{ ansible_memtotal_mb }} MB master ต้องมี {{ preflight_min_master_ram_mb }} MB"
+          - bad: "{{ in_worker and ansible_memtotal_mb < preflight_min_worker_ram_mb | int }}"
+            msg: "RAM {{ ansible_memtotal_mb }} MB worker ต้องมี {{ preflight_min_worker_ram_mb }} MB"
+          - bad: "{{ preflight_state.disk_gb | int < preflight_min_disk_gb | int }}"
+            msg: "/ เหลือ {{ preflight_state.disk_gb }} GB ต้องมี {{ preflight_min_disk_gb }} GB"
+          - bad: "{{ 'windows_disk_gb' in preflight_state and preflight_state.windows_disk_gb | int < preflight_min_windows_disk_gb | int }}"
+            msg: >-
+              {{ preflight_windows_mount }} เหลือ {{ preflight_state.windows_disk_gb | default('') }} GB
+              ต้องมี {{ preflight_min_windows_disk_gb }} GB (ดิสก์ของ WSL อยู่บนไดรฟ์นี้)
+          - bad: "{{ preflight_state.btf != 'yes' }}"
+            msg: kernel ไม่มี /sys/kernel/btf/vmlinux Falco แบบ modern_ebpf จะไม่ทำงาน
+          - bad: "{{ busy_ports | length > 0 }}"
+            msg: "port {{ busy_ports | join(', ') }} {{ busy_reason }}"
+
+    - name: Host is ready
+      ansible.builtin.assert:
+        that: preflight_problems | length == 0
+        fail_msg: "{{ preflight_problems }}"
+        success_msg: พร้อม

@@ -1,0 +1,175 @@
+# ทดสอบ playbook ของ ansible/ บน runner ของ GitHub ไม่แตะเครื่องจริง
+# - registry: runner มี docker-ce มาแล้ว = เคสที่ registry อยู่เครื่องเดียวกับ web-service
+# - siem-stack: ลงบน K3s จริงใน runner แล้วรันซ้ำต้องไม่มีอะไรเปลี่ยน
+name: Ansible tests
+
+on:
+  pull_request:
+    paths:
+      - "ansible/**"
+      - "k8s/siem/**"
+      - ".github/workflows/ansible-tests.yml"
+  push:
+    branches: [main]
+    paths:
+      - "ansible/**"
+      - "k8s/siem/**"
+      - ".github/workflows/ansible-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ansible-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ANSIBLE_CORE: "ansible-core==2.16.14"
+  ANSIBLE_FORCE_COLOR: "1"
+
+jobs:
+  preflight:
+    name: Playbook syntax & preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Ansible
+        run: |
+          pipx install "$ANSIBLE_CORE"
+          ansible-galaxy collection install ansible.posix:1.5.4 community.general:8.3.0
+      - name: Check syntax
+        working-directory: ansible
+        run: |
+          # Ansible อ่าน inventory เฉพาะไฟล์ที่ลงท้าย .yml
+          cp group_vars/all.yml.example group_vars/all.yml
+          cp inventory.yml.example inventory.yml
+          for playbook in site.yml preflight.yml build-images.yml; do
+            ansible-playbook -i inventory.yml "$playbook" --syntax-check
+          done
+          rm group_vars/all.yml inventory.yml
+      - name: Test preflight
+        run: |
+          sudo ip link add tailscale0 type dummy
+          sudo ip addr add 100.64.0.10/32 dev tailscale0
+          sudo ip link set tailscale0 up
+          bash ansible/tests/test_preflight.sh
+
+  registry:
+    name: Registry next to docker-ce
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Ansible
+        run: |
+          pipx install "$ANSIBLE_CORE"
+          ansible-galaxy collection install ansible.posix:1.5.4 community.general:8.3.0
+      - name: Deploy twice
+        working-directory: ansible
+        run: |
+          before=$(dpkg-query -W -f '${Package} ${Version}\n' docker-ce containerd.io)
+          printf '[registry]\nr ansible_connection=local ansible_host=127.0.0.1 ansible_python_interpreter=/usr/bin/python3\n' > /tmp/inventory.ini
+          password=$(openssl rand -hex 16); echo "::add-mask::$password"
+          printf '{"registry_users": {"ansible": {"password": "%s"}}}' "$password" > /tmp/vars.json
+          ansible-playbook -i /tmp/inventory.ini site.yml --tags registry -e @/tmp/vars.json
+          ansible-playbook -i /tmp/inventory.ini site.yml --tags registry -e @/tmp/vars.json | tee /tmp/second.log
+          sed 's/\x1b\[[0-9;]*m//g' /tmp/second.log | grep -E '^r .*changed=0 .*failed=0 '
+          [ "$before" = "$(dpkg-query -W -f '${Package} ${Version}\n' docker-ce containerd.io)" ]
+          if dpkg-query -W -f '${Status}' docker.io 2>/dev/null | grep -q 'install ok installed'; then echo "docker.io was installed"; exit 1; fi
+
+  web-docker:
+    name: Web service Docker next to docker.io
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Ansible
+        run: |
+          pipx install "$ANSIBLE_CORE"
+          ansible-galaxy collection install ansible.posix:1.5.4 community.general:8.3.0
+      - name: Replace docker-ce with Ubuntu's docker.io
+        run: |
+          sudo apt-get purge -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+          sudo rm -rf /usr/libexec/docker/cli-plugins /usr/local/lib/docker/cli-plugins ~/.docker/cli-plugins
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq docker.io
+          if sudo docker compose version || sudo docker buildx version; then echo "plugins are still installed"; exit 1; fi
+      - name: Run the Docker tasks twice
+        working-directory: ansible
+        run: |
+          printf '[webservice]\nw ansible_connection=local ansible_host=127.0.0.1 ansible_user=%s ansible_python_interpreter=/usr/bin/python3\n' "$USER" > /tmp/inventory.ini
+          cat > docker-only.yml <<'YML'
+          - hosts: webservice
+            become: true
+            tasks:
+              - ansible.builtin.include_role: {name: web-service, tasks_from: docker.yml}
+          YML
+          ansible-playbook -i /tmp/inventory.ini docker-only.yml
+          ansible-playbook -i /tmp/inventory.ini docker-only.yml | tee /tmp/second.log
+          sed 's/\x1b\[[0-9;]*m//g' /tmp/second.log | grep -E '^w .*changed=0 .*failed=0 '
+          sudo docker compose version && sudo docker buildx version
+          if dpkg-query -W -f '${Status}' docker-ce 2>/dev/null | grep -q 'install ok installed'; then echo "docker-ce was installed"; exit 1; fi
+
+  siem-stack:
+    name: SIEM stack on a real K3s
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Ansible
+        run: |
+          pipx install "$ANSIBLE_CORE"
+          ansible-galaxy collection install ansible.posix:1.5.4 community.general:8.3.0
+      - name: Install K3s
+        run: |
+          version=$(awk '/^k3s_version:/ {print $2}' ansible/group_vars/all.yml.example)
+          curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="$version" sh -s - server --disable traefik --disable metrics-server
+          for _ in $(seq 60); do sudo k3s kubectl get nodes 2>/dev/null | grep -q ' Ready' && break; sleep 2; done
+          sudo k3s kubectl wait --for=condition=Ready node --all --timeout=60s
+      - name: Prepare inventory and secrets
+        run: |
+          ip=$(hostname -I | awk '{print $1}')
+          printf '[master]\nm ansible_connection=local ansible_host=%s ansible_python_interpreter=/usr/bin/python3\n[registry]\nm\n[webservice]\nm\n' "$ip" > /tmp/inventory.ini
+          python3 - > /tmp/vars.json <<'PY'
+          import json, secrets
+          names = ("collector_token", "web_ingest_token", "grafana_admin_password", "grafana_ro_password")
+          print(json.dumps({"siem_stack_enabled": True, **{f"vault_siem_{n}": secrets.token_urlsafe(48) for n in names}}))
+          PY
+      - name: Weak secret is refused before anything is created
+        working-directory: ansible
+        run: |
+          if ansible-playbook -i /tmp/inventory.ini site.yml --tags siem-stack -e @/tmp/vars.json -e vault_siem_collector_token=tooshort > /tmp/weak.log 2>&1; then
+            echo "weak secret was accepted"; exit 1
+          fi
+          grep -q vault_siem_collector_token /tmp/weak.log || { cat /tmp/weak.log; exit 1; }
+          if grep -q tooshort /tmp/weak.log; then echo "the secret value leaked into the log"; exit 1; fi
+          if sudo k3s kubectl get namespace siem-system; then echo "namespace was created"; exit 1; fi
+      - name: Deploy
+        working-directory: ansible
+        run: ansible-playbook -i /tmp/inventory.ini site.yml --tags siem-stack -e @/tmp/vars.json
+      - name: Second run changes nothing
+        working-directory: ansible
+        run: |
+          ansible-playbook -i /tmp/inventory.ini site.yml -v --tags siem-stack -e @/tmp/vars.json | tee /tmp/second.log
+          sed 's/\x1b\[[0-9;]*m//g' /tmp/second.log | grep -E '^m .*changed=0 .*failed=0 '
+      # เลียนแบบรอบก่อนที่เขียน Secret แล้วล้มก่อน restart: Secret ใหม่แล้ว แต่ pod ยังถือค่าเก่า
+      - name: Rotated token reaches the pods after an interrupted run
+        working-directory: ansible
+        run: |
+          token=$(openssl rand -hex 32); echo "::add-mask::$token"
+          python3 -c 'import json,sys; v=json.load(open("/tmp/vars.json")); v["vault_siem_collector_token"]=sys.argv[1]; json.dump(v, open("/tmp/vars.json","w"))' "$token"
+          sudo k3s kubectl -n siem-system patch secret siem-collector-secrets -p "{\"stringData\":{\"collector-token\":\"$token\"}}"
+          ansible-playbook -i /tmp/inventory.ini site.yml --tags siem-stack -e @/tmp/vars.json
+          for _ in $(seq 30); do
+            seen=$(sudo k3s kubectl -n siem-system exec deployment/vector-aggregator -- printenv SIEM_COLLECTOR_TOKEN || true)
+            [ "$seen" = "$token" ] && exit 0
+            sleep 2
+          done
+          echo "vector-aggregator still has the old token"; exit 1
+      - name: Show cluster state on failure
+        if: failure()
+        run: |
+          sudo k3s kubectl -n siem-system get pods -o wide || true
+          sudo k3s kubectl -n siem-system get events --sort-by=.lastTimestamp | tail -40 || true

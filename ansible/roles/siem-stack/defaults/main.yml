@@ -1,0 +1,30 @@
+---
+# SIEM 5 layer ใน namespace siem-system (docs/SIEM.md) manifest มาจาก k8s/siem ไม่มีสำเนาใน role นี้
+
+siem_stack_src: "{{ playbook_dir }}/../k8s/siem/"
+siem_stack_dir: /opt/vlab-siem
+siem_stack_rollout_timeout: 300s
+
+# เว็บที่ Vector / Sigma ส่ง alert ไป และ Postgres ที่ Grafana อ่าน (user grafana_ro สร้างโดย role web-service)
+siem_stack_web_ip: "{{ hostvars[groups['webservice'][0]]['ansible_host'] }}"
+siem_stack_central_endpoint: "http://{{ siem_stack_web_ip }}:8000/api/v1/logs"
+siem_stack_postgres_host: "{{ siem_stack_web_ip }}:5432"
+
+# ลำดับการ apply: ปลายทางขึ้นก่อนต้นทาง log จึงไม่ถูกส่งไปที่ที่ยังไม่มี
+# secrets = Secret ที่ pod ใน layer นั้นอ่าน เปลี่ยนแล้ว restart เฉพาะ layer ที่ใช้
+siem_stack_layers:
+  - dir: layer2-buffer
+    workloads: [statefulset/nats-jetstream]
+    secrets: []
+  - dir: layer4-storage
+    workloads: [statefulset/victorialogs, deployment/s3-cold-storage-archiver]
+    secrets: [aws-s3-cold-storage-secret]
+  - dir: layer3-processing
+    workloads: [deployment/vector-aggregator, deployment/web-ingest]
+    secrets: [siem-collector-secrets, siem-web-ingest]
+  - dir: layer1-collector
+    workloads: [daemonset/falco-ebpf-collector, daemonset/vector-agent-collector]
+    secrets: [siem-collector-secrets]
+  - dir: layer5-detection
+    workloads: [deployment/grafana-siem]
+    secrets: [siem-collector-secrets]
