@@ -1,0 +1,4 @@
+# ไฟล์ image และเฉลย / ข้อสอบจริง ไม่ขึ้น repo (public)
+*.tar
+out/
+private/
