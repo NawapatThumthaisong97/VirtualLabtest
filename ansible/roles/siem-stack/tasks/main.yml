@@ -20,6 +20,12 @@
       สร้างด้วย python3 -c 'import secrets;print(secrets.token_urlsafe(48))'
     quiet: true
 
+- name: Refuse to run beside the systemd collectors of siem-layer1-collector
+  ansible.builtin.assert:
+    that: not (enable_siem_layer1 | default(false) | bool)
+    fail_msg: siem-stack มี Vector และ Falco ของ layer 1 อยู่แล้ว ใช้ port เดียวกัน ตั้ง enable_siem_layer1 เป็น false
+    quiet: true
+
 - name: Copy SIEM manifests to the master
   ansible.builtin.copy:
     src: "{{ siem_stack_src }}"
@@ -72,12 +78,38 @@
             != wanted[item.item].keys() | map('extract', current) | list }}
   loop: "{{ siem_stack_current.results }}"
   when: differs | bool
-  register: siem_stack_secrets
   changed_when: true
   no_log: true
 
+- name: Read SIEM secret versions
+  ansible.builtin.command:
+    argv:
+      - k3s
+      - kubectl
+      - -n
+      - siem-system
+      - get
+      - secret
+      - siem-collector-secrets
+      - siem-web-ingest
+      - aws-s3-cold-storage-secret
+      - --ignore-not-found
+      - -o
+      - 'jsonpath={range .items[*]}{.metadata.name}={.metadata.resourceVersion}{"\n"}{end}'
+  register: siem_stack_secret_versions
+  changed_when: false
+  check_mode: false
+
+- name: Warn when the cold archive is not sent to S3
+  ansible.builtin.debug:
+    msg: >-
+      ไม่มี Secret aws-s3-cold-storage-secret ใน siem-system: cold archive อยู่ใน emptyDir และหายเมื่อ pod ถูกสร้างใหม่
+  when: "'aws-s3-cold-storage-secret=' not in siem_stack_secret_versions.stdout"
+
 - name: Deploy SIEM layers
   ansible.builtin.include_tasks: layer.yml
+  vars:
+    siem_layer_files: "{{ query('ansible.builtin.fileglob', siem_stack_src ~ siem_layer.dir ~ '/*.yaml') | sort }}"
   loop: "{{ siem_stack_layers }}"
   loop_control:
     loop_var: siem_layer

@@ -8,7 +8,10 @@
 
 - name: "Apply {{ siem_layer.dir }}"
   ansible.builtin.command:
-    argv: [k3s, kubectl, apply, -f, "{{ siem_stack_dir }}/{{ siem_layer.dir }}"]
+    # ระบุทีละไฟล์ ไฟล์ที่ลบหรือเปลี่ยนชื่อใน repo แล้วยังค้างอยู่บน master ห้าม apply ซ้ำ
+    argv: >-
+      {{ ['k3s', 'kubectl', 'apply']
+         + siem_layer_files | map('basename') | map('regex_replace', '^', '--filename=' ~ siem_stack_dir ~ '/' ~ siem_layer.dir ~ '/') | list }}
   register: siem_layer_apply
   # ไม่นับ Job bootstrap ที่สร้างใหม่ทุกรอบ
   changed_when: >-
@@ -16,14 +19,22 @@
     | select('search', '(configured|created)$') | list | length > 0
 
 # pod อ่าน env จาก Secret และ config จาก ConfigMap ตอน start เท่านั้น เปลี่ยนแล้วต้อง restart
-- name: "Restart workloads of {{ siem_layer.dir }} to load new config"
+# เก็บ hash ไว้ที่ pod template แทนการดูว่ารอบนี้มีอะไรเปลี่ยน รอบก่อนล้มก่อน restart รอบนี้ก็ยังตามให้
+- name: "Restart workloads of {{ siem_layer.dir }} when config or secrets changed"
   ansible.builtin.command:
-    argv: [k3s, kubectl, -n, siem-system, rollout, restart, "{{ item }}"]
+    argv: [k3s, kubectl, -n, siem-system, patch, "{{ item }}", -p, "{{ patch | to_json }}"]
+  vars:
+    versions: "{{ siem_stack_secret_versions.stdout_lines | select('match', '(' ~ (siem_layer.secrets | join('|')) ~ ')=') | sort | join(',') }}"
+    manifests: "{{ query('ansible.builtin.file', *siem_layer_files) | join }}"
+    patch:
+      spec:
+        template:
+          metadata:
+            annotations:
+              vlab.siem/config-hash: "{{ (versions ~ manifests) | hash('sha256') }}"
   loop: "{{ siem_layer.workloads }}"
-  when: >-
-    siem_stack_secrets is changed
-    or siem_layer_apply.stdout is search('^configmap/.* configured$', multiline=true)
-  changed_when: true
+  register: siem_layer_patch
+  changed_when: "'(no change)' not in siem_layer_patch.stdout"
 
 - name: "Wait for workloads of {{ siem_layer.dir }}"
   ansible.builtin.command:
