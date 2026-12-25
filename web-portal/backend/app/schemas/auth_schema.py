@@ -10,16 +10,14 @@ class LoginRequest(CamelModel):
 
 
 class SSOLoginRequest(CamelModel):
-    """ข้อมูลที่ส่งมาจากระบบ SSO ของมหาวิทยาลัย (เช่น Google OAuth2) หลังล็อกอินสำเร็จ"""
+    """หลักฐานจาก Google OAuth2 ที่ backend ตรวจกับ Google ได้เอง
+
+    ไม่รับอีเมล / ชื่อ / รหัสนักศึกษาจาก client และไม่รับ access_token (บอกไม่ได้ว่าออกให้แอปไหน)
+    """
 
     code: str | None = None
     id_token: str | None = None
-    access_token: str | None = None
     redirect_uri: str | None = None
-    email: str | None = None
-    name: str | None = None
-    student_id: str | None = None
-    email_verified: bool = True
 
 
 class SSOAuthorizeResponse(CamelModel):

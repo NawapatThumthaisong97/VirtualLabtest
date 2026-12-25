@@ -69,7 +69,7 @@
   - `X-Forwarded-Email`: อีเมลมหาวิทยาลัยของผู้ใช้
   - `X-Forwarded-User`: ชื่อหรือ ID ของผู้ใช้
   - `X-Auth-Request-Email`: อีเมลที่ผ่านการยืนยันจาก Google
-- Backend ของ Virtual Lab ได้รับการพัฒนาให้รองรับ Header เหล่านี้ผ่าน Endpoint `/api/auth/sso/callback` เพื่อทำ Auto-Provisioning ผู้ใช้เข้าสู่ฐานข้อมูลโดยอัตโนมัติ
+- Backend **ไม่ใช้ Header เหล่านี้ login** เพราะใครต่อถึง backend ตรงก็ปลอมได้ ผู้ใช้ต้อง login ด้วย Google (`code` / `id_token`) หรือรหัสผ่านที่ backend ตรวจเอง
 
 ---
 

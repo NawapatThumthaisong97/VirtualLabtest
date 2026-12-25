@@ -24,11 +24,7 @@ export interface SSOAuthorizeData {
 export interface SSOLoginPayload {
   code?: string;
   idToken?: string;
-  accessToken?: string;
   redirectUri?: string;
-  email?: string;
-  name?: string;
-  studentId?: string;
 }
 
 export interface LogoutResponseData {

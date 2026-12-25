@@ -8,7 +8,7 @@
 
 | กติกา | รายละเอียด |
 |-------|-----------|
-| Auth | oauth2-proxy + Google SSO กันคนนอกทั้งเว็บ — backend อ่าน identity จาก header ที่ proxy ส่งมา ไม่มี endpoint login/logout เอง |
+| Auth | Google SSO (`code` / `id_token`) หรือรหัสผ่าน backend ตรวจเองที่ `/api/auth/*` — **ห้ามเชื่อ identity จาก header** เช่น `X-Forwarded-Email` |
 | สิทธิ์ 2 ชั้น | `/api/admin/*` ต้อง `role='admin'` (ไม่ใช่ได้ 403) / ทุกเส้น sessions เช็ค ownership: `session.user_id` ต้องตรงกับคน login |
 | Launch ไม่ block | `POST /api/sessions` ตอบ **202** ทันที งานช้า (SkyPilot) เป็น background task — frontend poll เอา (Constraint 2 ใน ARCHITECTURE.md) |
 | Error format | `{detail: "..."}` ตาม exception handler ที่มีอยู่ใน backend แล้ว |
@@ -86,7 +86,7 @@
 
 | หน้า (frontend.md) | เส้นที่ใช้ | ครบไหม |
 |--------------------|-----------|--------|
-| S0 Home (public) | ไม่เรียก API — static + ปุ่ม Sign in (redirect ไป oauth2-proxy) | ครบ |
+| S0 Home (public) | ไม่เรียก API — static + ปุ่ม Sign in (redirect ไป Google) | ครบ |
 | S1 Console — แท็บ Quick Action | `/api/me`, `/api/dashboard/summary`, `/api/dashboard/continue`, `/api/sessions?limit=4`, `/api/announcements` | ครบ |
 | S1 Console — แท็บ Dashboard (S7 เดิม) | `/api/sessions?status=running`, `/api/dashboard/summary`, `POST /api/sessions/{id}/stop` | ครบ |
 | S2 Courses | `/api/courses` | ครบ |

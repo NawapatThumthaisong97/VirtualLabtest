@@ -19,7 +19,6 @@ class SSOUserInfo:
     email: str
     name: str
     email_verified: bool = True
-    student_id: str | None = None
     hd: str | None = None
 
 
@@ -104,7 +103,7 @@ class GoogleSSOAdapter:
             raise SSOAuthenticationError("id_token จากระบบ SSO ไม่ถูกต้องหรือหมดอายุ")
 
         data = resp.json()
-        if settings.GOOGLE_CLIENT_ID and data.get("aud") != settings.GOOGLE_CLIENT_ID:
+        if not settings.GOOGLE_CLIENT_ID or data.get("aud") != settings.GOOGLE_CLIENT_ID:
             raise SSOAuthenticationError("id_token ไม่ได้ออกให้กับแอปพลิเคชันนี้ (invalid audience)")
 
         return self._parse_profile(data)
@@ -131,7 +130,7 @@ class GoogleSSOAdapter:
         if not email:
             raise SSOAuthenticationError("ไม่พบข้อมูลอีเมลจากระบบ SSO")
 
-        raw_verified = data.get("email_verified", True)
+        raw_verified = data.get("email_verified", False)
         if isinstance(raw_verified, str):
             email_verified = raw_verified.lower() == "true"
         else:
