@@ -1,0 +1,54 @@
+---
+# Job แก้ไม่ได้หลังสร้าง (field is immutable) ลบก่อนเสมอ ตัว bootstrap รันซ้ำได้ (stream add || edit)
+- name: Remove the previous NATS bootstrap Job
+  ansible.builtin.command:
+    argv: [k3s, kubectl, -n, siem-system, delete, job, nats-jetstream-bootstrap, --ignore-not-found]
+  changed_when: false
+  when: siem_layer.dir == 'layer2-buffer'
+
+- name: "Apply {{ siem_layer.dir }}"
+  ansible.builtin.command:
+    argv: [k3s, kubectl, apply, -f, "{{ siem_stack_dir }}/{{ siem_layer.dir }}"]
+  register: siem_layer_apply
+  # ไม่นับ Job bootstrap ที่สร้างใหม่ทุกรอบ
+  changed_when: >-
+    siem_layer_apply.stdout_lines | reject('search', '^job\.batch/')
+    | select('search', '(configured|created)$') | list | length > 0
+
+# pod อ่าน env จาก Secret และ config จาก ConfigMap ตอน start เท่านั้น เปลี่ยนแล้วต้อง restart
+- name: "Restart workloads of {{ siem_layer.dir }} to load new config"
+  ansible.builtin.command:
+    argv: [k3s, kubectl, -n, siem-system, rollout, restart, "{{ item }}"]
+  loop: "{{ siem_layer.workloads }}"
+  when: >-
+    siem_stack_secrets is changed
+    or siem_layer_apply.stdout is search('^configmap/.* configured$', multiline=true)
+  changed_when: true
+
+- name: "Wait for workloads of {{ siem_layer.dir }}"
+  ansible.builtin.command:
+    argv:
+      - k3s
+      - kubectl
+      - -n
+      - siem-system
+      - rollout
+      - status
+      - "{{ item }}"
+      - "--timeout={{ siem_stack_rollout_timeout }}"
+  loop: "{{ siem_layer.workloads }}"
+  changed_when: false
+
+- name: Wait for the NATS streams
+  ansible.builtin.command:
+    argv:
+      - k3s
+      - kubectl
+      - -n
+      - siem-system
+      - wait
+      - --for=condition=complete
+      - job/nats-jetstream-bootstrap
+      - "--timeout={{ siem_stack_rollout_timeout }}"
+  changed_when: false
+  when: siem_layer.dir == 'layer2-buffer'

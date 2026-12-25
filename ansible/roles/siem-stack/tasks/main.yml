@@ -1,0 +1,84 @@
+---
+# loop บนชื่อตัวแปร ไม่ใช่ค่า และ no_log ไว้ ข้อความที่บอกว่าตัวไหนผิดอยู่ใน task ถัดไป
+- name: Find missing or weak SIEM secrets
+  ansible.builtin.set_fact:
+    siem_stack_bad_secrets: >-
+      {{ siem_stack_bad_secrets | default([])
+         + ([] if lookup('vars', item, default='') | string is match('^[A-Za-z0-9_-]{32,}$') else [item]) }}
+  loop:
+    - vault_siem_collector_token
+    - vault_siem_web_ingest_token
+    - vault_siem_grafana_admin_password
+    - vault_siem_grafana_ro_password
+  no_log: true
+
+- name: Validate SIEM secrets
+  ansible.builtin.assert:
+    that: siem_stack_bad_secrets | length == 0
+    fail_msg: >-
+      ตั้ง {{ siem_stack_bad_secrets | join(', ') }} ใน group_vars/all.yml ยาว >= 32 ตัว ใช้แค่ A-Z a-z 0-9 _ -
+      สร้างด้วย python3 -c 'import secrets;print(secrets.token_urlsafe(48))'
+    quiet: true
+
+- name: Copy SIEM manifests to the master
+  ansible.builtin.copy:
+    src: "{{ siem_stack_src }}"
+    dest: "{{ siem_stack_dir }}/"
+    owner: root
+    group: root
+    mode: "0644"
+    directory_mode: "0755"
+
+- name: Create the siem-system namespace
+  ansible.builtin.command:
+    argv: [k3s, kubectl, apply, -f, "{{ siem_stack_dir }}/layer1-collector/00-namespace-rbac.yaml"]
+  register: siem_stack_namespace
+  changed_when: siem_stack_namespace.stdout is search('(configured|created)$', multiline=true)
+
+# แบบเดียวกับ Secret registry-push ใน role k3s-server: อ่านก่อน เขียนเฉพาะที่ต่าง ส่งทาง stdin
+- name: Read current SIEM secrets
+  ansible.builtin.command:
+    argv: [k3s, kubectl, -n, siem-system, get, secret, "{{ item }}", --ignore-not-found, -o, json]
+  loop: [siem-collector-secrets, siem-web-ingest]
+  register: siem_stack_current
+  changed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Store SIEM secrets
+  ansible.builtin.command:
+    argv: [k3s, kubectl, apply, --server-side, --force-conflicts, --field-manager=ansible, -f, "-"]
+    stdin: >-
+      {{ {'apiVersion': 'v1', 'kind': 'Secret', 'type': 'Opaque',
+          'metadata': {'name': item.item, 'namespace': 'siem-system'},
+          'stringData': wanted[item.item]} | to_json }}
+  vars:
+    wanted:
+      siem-collector-secrets:
+        central-tailscale-endpoint: "{{ siem_stack_central_endpoint }}"
+        collector-token: "{{ vault_siem_collector_token }}"
+        grafana-admin-password: "{{ vault_siem_grafana_admin_password }}"
+        postgres-host: "{{ siem_stack_postgres_host }}"
+        postgres-user: grafana_ro
+        postgres-password: "{{ vault_siem_grafana_ro_password }}"
+      siem-web-ingest:
+        token: "{{ vault_siem_web_ingest_token }}"
+    current: "{{ (item.stdout | default('{}', true) | from_json).data | default({}, true) }}"
+    # เทียบเฉพาะ key ที่ role นี้ดูแล key อื่นที่มีคนเพิ่มเองไม่แตะ
+    differs: >-
+      {{ wanted[item.item] | dict2items
+         | rejectattr('key', 'in', current.keys() | list) | list | length > 0
+         or wanted[item.item] | dict2items | map(attribute='value') | map('b64encode') | list
+            != wanted[item.item].keys() | map('extract', current) | list }}
+  loop: "{{ siem_stack_current.results }}"
+  when: differs | bool
+  register: siem_stack_secrets
+  changed_when: true
+  no_log: true
+
+- name: Deploy SIEM layers
+  ansible.builtin.include_tasks: layer.yml
+  loop: "{{ siem_stack_layers }}"
+  loop_control:
+    loop_var: siem_layer
+    label: "{{ siem_layer.dir }}"
