@@ -108,7 +108,7 @@ class TestLayer4DualTierStorageManifests:
         assert "aws_s3_cold_storage_parquet" in sinks
         cold_sink = sinks["aws_s3_cold_storage_parquet"]
         assert "s3-cold-storage.siem-system.svc.cluster.local:9000" in cold_sink["uri"]
-        assert "ecs_normalize_and_enrich" in cold_sink["inputs"]
+        assert cold_sink["inputs"] == ["exclude_web_requests"]
 
     @pytest.mark.skipif(os.getenv("SIEM_CI_LIVE") != "1", reason="Runs against live VictoriaLogs & S3 Parquet containers in CI")
     def test_live_ci_victorialogs_and_s3_parquet_cold_storage(self):
