@@ -96,3 +96,8 @@ webservice_siem_collector_token: "{{ vault_siem_collector_token | default('') }}
 webservice_siem_grafana_ro_password: "{{ vault_siem_grafana_ro_password | default('') }}"
 # Grafana SIEM (k8s/siem/layer5-detection, NodePort 30300 บน master) ที่หน้า /admin/security ฝังไว้ ว่าง = หน้านั้นบอกว่ายังไม่ได้ตั้ง
 webservice_siem_grafana_url: "{{ siem_grafana_url | default('') }}"
+# ส่ง security log ของเว็บเข้า SIEM ให้ Sigma ตรวจ OWASP Top 10 (docs/SIEM.md) ว่าง = ปิด ไม่มี container เพิ่ม
+# token ต้องตรงกับ Secret siem-web-ingest บน cluster ยาว >= 32 ตัว
+webservice_siem_web_ingest_token: "{{ vault_siem_web_ingest_token | default('') }}"
+webservice_siem_web_ingest_url: "http://{{ webservice_k8s_master_ip }}:30910/web"
+webservice_compose_files: "-f docker-compose.prod.yml{{ ' -f docker-compose.siem.yml' if webservice_siem_web_ingest_token else '' }}"

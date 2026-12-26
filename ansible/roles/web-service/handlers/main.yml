@@ -3,5 +3,5 @@
 # แก้แค่ .env แล้ว restart เฉย ๆ frontend จะยังเรียก URL เดิมอยู่
 - name: restart web-service
   ansible.builtin.command:
-    cmd: docker compose -f docker-compose.prod.yml up -d --build
+    cmd: docker compose {{ webservice_compose_files }} up -d --build
     chdir: "{{ webservice_dir }}"
