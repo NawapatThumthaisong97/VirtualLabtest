@@ -418,4 +418,5 @@ class TestWarmPodScheduler:
         container = build_warm_daemonset(world.v1)["spec"]["template"]["spec"]["containers"][0]
 
         assert "command" not in container
-        assert container["resources"] == {"requests": {"cpu": "2000m", "memory": "4096Mi"}}
+        assert container["resources"] == {"requests": {"cpu": "2000m", "memory": "4096Mi"},
+                                          "limits": {"memory": "8192Mi"}}
