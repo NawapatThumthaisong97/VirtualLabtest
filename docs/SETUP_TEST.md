@@ -115,6 +115,8 @@ kubectl apply -f k8s/siem/layer3-processing/
 kubectl apply -f k8s/siem/layer1-collector/
 kubectl apply -f k8s/siem/layer5-detection/
 ```
+ตรวจจับการโจมตีหน้าเว็บ (OWASP Top 10) ต้องสร้าง Secret `siem-web-ingest` เพิ่ม ดู `docs/SIEM.md` ข้อ 8 ถ้าไม่สร้าง pod `web-ingest` จะไม่ start แต่ส่วนอื่นใช้ได้ปกติ
+
 *(ดูรายละเอียดเจาะลึกการตั้งค่า Cold Storage S3 และสถาปัตยกรรม 5 Layers ทั้งหมดได้ที่ `docs/SIEM.md`)*
 
 ### ขั้น 6 — เช็กว่าใช้ได้

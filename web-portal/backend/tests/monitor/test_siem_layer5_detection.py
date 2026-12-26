@@ -95,7 +95,7 @@ class TestLayer5DetectionAndVisualizationManifests:
         assert "compile_sigma_to_logsql" in engine_code
         assert "/select/logsql/query" in engine_code
         assert "SIGMA_RULE_MATCH" in engine_code
-        assert "_time:2m" in engine_code
+        assert "_time:{window}" in engine_code
 
         cron = next(d for d in sigma_docs if d["kind"] == "CronJob")
         assert cron["metadata"]["name"] == "sigma-logsql-detector"
@@ -141,7 +141,7 @@ class TestLayer5DetectionAndVisualizationManifests:
                 break
             time.sleep(0.4)
         assert sigma_out["sigma_scan_status"] == "completed"
-        assert sigma_out["rules_evaluated"] == 4
+        assert sigma_out["rules_evaluated"] == 21
         assert total_matches >= 1
 
         # 3. Verify Real Grafana 11.2.0 (:3000) provisioned both SIEM Dashboards
