@@ -149,6 +149,15 @@
   register: lab_np_default
   changed_when: "'unchanged' not in lab_np_default.stdout"
 
+# ปิดขาออกของ pod lab ไปหา cluster / Tailscale / LAN (อินเทอร์เน็ตยังออกได้) เฉพาะ ns default
+- name: Apply lab egress NetworkPolicy
+  ansible.builtin.shell: |
+    cat <<'YAML' | k3s kubectl apply -f -
+    {{ lookup('file', playbook_dir + '/../k8s/lab-egress-networkpolicy.yaml') }}
+    YAML
+  register: lab_np_egress
+  changed_when: "'unchanged' not in lab_np_egress.stdout"
+
 # namespace + quota + NetworkPolicy ของ Job สแกน lab image (scan reconciler ของ backend สร้าง Job ที่นี่)
 # NetworkPolicy ต้องรู้ IP ของ registry จึงแทน REGISTRY_IP ตอน apply
 - name: Apply lab image scan namespace (vlab-scan)
