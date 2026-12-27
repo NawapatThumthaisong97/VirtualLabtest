@@ -72,6 +72,8 @@ tailscale.key
 !tsconfig.*.json
 !.eslintrc.json
 !music-lab/ide/settings.json
+# permission และ hook ของ Claude Code ที่ใช้ร่วมกัน (ของส่วนตัวอยู่ที่ settings.local.json)
+!.claude/settings.json
 # Re-allow specific JSON files above; block credential JSONs
 cloudflare-credentials.json
 tunnel-credentials.json

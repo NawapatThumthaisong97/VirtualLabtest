@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(!.env.example)",
+      "Read(!.env.*.example)",
+      "Read(credentials.env)",
+      "Read(*.pem)",
+      "Read(*.key)",
+      "Read(*.p12)",
+      "Read(*.pfx)",
+      "Read(id_rsa)",
+      "Read(id_ecdsa)",
+      "Read(id_ed25519)",
+      "Read(~/.ssh/id_*)",
+      "Read(kubeconfig)",
+      "Read(kubeconfig.*)",
+      "Read(!kubeconfig.yaml.example)",
+      "Read(*.kubeconfig)",
+      "Read(admin.conf)",
+      "Read(k3s.yaml)",
+      "Read(ansible/artifacts/**)",
+      "Read(~/.kube/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "for p in python3 python py; do \"$p\" -c '' 2>/dev/null && exec \"$p\" \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard_bash.py\"; done; echo 'guard_bash: Python not found' >&2; exit 2",
+            "timeout": 30,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}
