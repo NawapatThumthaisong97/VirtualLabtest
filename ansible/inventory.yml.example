@@ -4,6 +4,10 @@
 # "Found both group and host with same name" และการอ้าง groups[...] อาจกำกวม
 # จึงใช้ master-1 / webservice-1 แทน master / webservice
 
+# เครื่องเดียวอยู่หลาย group ได้ (เช่น master + registry + webservice) แต่ worker ต้องเป็นคนละเครื่องกับ master
+# ถ้ารัน Ansible จากเครื่องนั้นเอง ใส่ ansible_connection: local และ ansible_host ยังต้องเป็น Tailscale IP
+# WSL ทุก distro นับเป็นเครื่องเดียวกัน ตรวจก่อน deploy: ansible-playbook -i inventory.yml preflight.yml
+
 all:
   children:
     master:

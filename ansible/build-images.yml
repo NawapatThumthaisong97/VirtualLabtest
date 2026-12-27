@@ -54,6 +54,11 @@
   tasks:
     # ---------- docker ----------
 
+    # docker.io ชนกับ containerd.io ของ docker-ce เครื่องที่มี docker-ce แล้วใช้ตัวเดิม
+    - name: Check which Docker package is installed
+      ansible.builtin.package_facts:
+        manager: apt
+
     - name: Ensure Docker is installed on the build host
       ansible.builtin.apt:
         name: docker.io
@@ -61,6 +66,7 @@
         update_cache: yes
         cache_valid_time: 3600
       become: yes
+      when: "'docker-ce' not in ansible_facts.packages"
 
     - name: Ensure Docker is running
       ansible.builtin.systemd:

@@ -369,6 +369,18 @@ npx vitest run src/__tests__/AdminMonitor.test.tsx
 
 ---
 
+### 6.5 ติดตั้งทั้ง 5 layer ด้วย Ansible
+
+ตั้ง `siem_stack_enabled: true` และ `vault_siem_*` ทั้ง 4 ตัวใน `ansible/group_vars/all.yml` แล้วรันบนเครื่องที่ deploy
+role สร้าง Secret, apply ตามลำดับ และ restart pod ให้เมื่อ Secret หรือ config เปลี่ยน รันซ้ำได้
+ถ้าไม่สร้าง Secret `aws-s3-cold-storage-secret` เอง cold archive จะอยู่ใน pod และหายเมื่อ pod ถูกสร้างใหม่
+
+```bash
+ansible-playbook -i inventory.yml site.yml -K --tags web-service,siem-stack
+```
+
+---
+
 ## 7. ลิงก์เข้าใช้งานจริงบนระบบ (Live Endpoints over Tailscale VPN)
 
 | บริการ (Service) | เลเยอร์ | URL สำหรับเปิดใช้งาน |

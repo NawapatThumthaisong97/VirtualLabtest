@@ -39,6 +39,13 @@
     - { role: tailscale, tags: ['tailscale'] }
     - { role: web-service, tags: ['web-service'] }
 
+# หลัง web-service เพราะ Grafana ใช้ user grafana_ro ที่ role นั้นสร้างใน Postgres (เปิดด้วย siem_stack_enabled: true)
+- name: Deploy the SIEM stack on the cluster
+  hosts: master
+  become: yes
+  roles:
+    - { role: siem-stack, tags: ['siem-stack'], when: siem_stack_enabled | default(false) | bool }
+
 # lab gateway (docs/AWS_LAB_GATEWAY.md ข้อ 9.2) — cloudflared + Traefik บน AWS subnet router
 # ไม่รัน common / tailscale: Tailscale ของ router ตั้งด้วยมือ (subnet route) ห้าม role ไปแตะ flag
 # ต้องมี group webservice ใน inventory ด้วย (Traefik ดึงตาราง route จาก backend เครื่องนั้น)
