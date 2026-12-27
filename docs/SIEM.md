@@ -276,7 +276,7 @@ VirtualLabtest/
 │
 ├── web-portal/siem/ci/                            # สคริปต์เปิด/ตรวจ/เก็บกวาด SIEM test stack ของ CI
 │
-└── .github/workflows/backend-tests.yml            # CI: pytest + SIEM test stack บน runner เครื่องเดียว ไม่มี K3s (ดูข้อ 5)
+└── .github/workflows/backend-tests.yml            # CI (เรียกจาก ci.yml): pytest + SIEM test stack บน runner เครื่องเดียว ไม่มี K3s (ดูข้อ 5)
 ```
 
 ---
@@ -296,7 +296,7 @@ VirtualLabtest/
 
 ## 5. ระบบ GitHub Actions CI/CD (ขอบเขตการทดสอบ)
 
-Job **`Monitor & SIEM telemetry tests`** ใน [`backend-tests.yml`](../.github/workflows/backend-tests.yml) รันเมื่อ PR หรือ push เข้า `main` แตะ path ที่กำหนดในไฟล์ และเมื่อสั่งรันเอง
+Job **`Monitor & SIEM telemetry tests`** ใน [`backend-tests.yml`](../.github/workflows/backend-tests.yml) ถูกเรียกจาก [`ci.yml`](../.github/workflows/ci.yml) เมื่อ PR แตะ path ของ backend (กำหนดใน `.github/scripts/ci.py`) และทุก push เข้า `main` สั่งรันเองได้ (ดู [CI.md](CI.md))
 
 Job นี้เรียก [`web-portal/siem/ci/siem-stack.sh`](../web-portal/siem/ci/siem-stack.sh) เพื่อเปิด NATS, VictoriaLogs, S3 gateway และ Grafana บน runner เครื่องเดียว (host network ไม่มี K3s) โดยอ่าน image tag จาก manifest ใน `k8s/siem` จากนั้นรัน `pytest tests/monitor`, `pytest tests/billing` และ Vitest ของหน้า `AdminMonitor`
 ไฟล์ config หายหรือ service ไม่ขึ้น job จะ fail พร้อมชื่อไฟล์ หรือชื่อและ log ของ service

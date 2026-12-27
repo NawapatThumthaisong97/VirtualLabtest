@@ -3,7 +3,7 @@
 repo นี้เป็น public ใช้ [betterleaks](https://github.com/betterleaks/betterleaks) v2.0.3 ตรวจ 2 ชั้น
 
 - pre-commit บนเครื่อง: ตรวจเฉพาะบรรทัดที่ `git add` แล้ว
-- CI `Secret scan`: ตรวจทุกไฟล์ปัจจุบัน และทุก commit ของ PR
+- CI `Secret scan`: ตรวจทุกไฟล์ปัจจุบัน และทุก commit ของ PR ถูกเรียกจาก `ci.yml` ทุก PR และทุก push เข้า `main` (ดู [CI.md](CI.md))
 
 กฎอยู่ใน `.betterleaks.toml`
 
@@ -90,4 +90,4 @@ betterleaks git . --revision=origin/main..HEAD --include=merges --config=/tmp/be
 - CI ตรวจหลัง push แล้ว ถ้า CI เจอ key จริง ให้ถือว่าหลุดแล้วและ rotate
 - ตัวตรวจจับจาก pattern ไม่เจอ secret ได้ทุกแบบ ยังต้องดู diff เองก่อน commit
 - hook ไม่ตรวจ `.betterleaks.toml` เพราะ betterleaks ไม่สแกนไฟล์ config ที่โหลดอยู่ key ที่วางในไฟล์นี้ CI เป็นตัวจับ
-- PR แก้ `.betterleaks.toml` หรือ `.github/workflows/secret-scan.yml` เองได้ และ CI จะใช้ฉบับที่แก้แล้ว จึงต้องรีวิวการแก้สองไฟล์นี้ทุกครั้ง
+- PR แก้ `.betterleaks.toml`, `.github/workflows/secret-scan.yml`, `.github/workflows/ci.yml` หรือ `.github/scripts/ci.py` เองได้ และ CI จะใช้ฉบับที่แก้แล้ว จึงต้องรีวิวการแก้ไฟล์เหล่านี้ทุกครั้ง

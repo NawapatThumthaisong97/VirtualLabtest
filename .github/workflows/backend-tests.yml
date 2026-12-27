@@ -1,40 +1,19 @@
-# รัน pytest ของ backend ทุก PR / push ที่แตะ web-portal/backend หรือไฟล์ SIEM
+# pytest ของ backend ถูกเรียกจาก ci.yml เมื่อ PR แตะ path ของ backend (ดู .github/scripts/ci.py) และทุก push เข้า main
 # job monitor เปิด SIEM test stack บนเครื่อง runner ด้วย web-portal/siem/ci/siem-stack.sh
 # ของจริง: Vector (validate + VRL), NATS JetStream, VictoriaLogs, Grafana ใช้ image tag จาก manifest ใน k8s/siem
 # จำลอง: ทุกตัวรันบน host network เครื่องเดียว ไม่มี K3s, S3 gateway เป็น local-only, เหตุการณ์เป็นข้อมูลตัวอย่าง
 # ไม่ได้ทดสอบ: Falco, การส่งข้าม layer, AWS S3 จริง, latency (ตารางต่อ layer ดู docs/SIEM.md ข้อ 5)
 #
-# 1 job ต่อ 1 โฟลเดอร์ใน tests/ ชื่อ job คือชื่อ check ที่เห็นใน PR (และที่ branch protection ผูกไว้)
+# 1 job ต่อ 1 โฟลเดอร์ใน tests/ ชื่อ check ใน PR คือ "Backend / <ชื่อ job>"
 # มีโฟลเดอร์เทสใหม่ → เพิ่ม job ใหม่ ไม่งั้นเทสนั้นจะไม่ถูกรันใน CI
 name: Backend tests
 
 on:
-  pull_request:
-    paths:
-      - "web-portal/backend/**"
-      - "web-portal/frontend/src/pages/AdminMonitor.tsx"
-      - "web-portal/frontend/src/__tests__/AdminMonitor.test.tsx"
-      - "k8s/siem/**"
-      - "web-portal/siem/**"
-      - "web-portal/docker-compose*.yml"
-      - "ansible/roles/web-service/**"
-      - "ansible/roles/siem-layer1-collector/**"
-      - "script/test_siem_*.py"
-      - ".github/workflows/backend-tests.yml"
-  push:
-    branches: [main]
-    paths:
-      - "web-portal/backend/**"
-      - "web-portal/frontend/src/pages/AdminMonitor.tsx"
-      - "web-portal/frontend/src/__tests__/AdminMonitor.test.tsx"
-      - "k8s/siem/**"
-      - "web-portal/siem/**"
-      - "web-portal/docker-compose*.yml"
-      - "ansible/roles/web-service/**"
-      - "ansible/roles/siem-layer1-collector/**"
-      - "script/test_siem_*.py"
-      - ".github/workflows/backend-tests.yml"
+  workflow_call:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 env:
   SECRET_KEY: "test-secret-key-at-least-32-characters-long-123456"
@@ -67,9 +46,11 @@ jobs:
         working-directory: web-portal/backend
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
           cache: pip
@@ -109,9 +90,11 @@ jobs:
         working-directory: web-portal/backend
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
           cache: pip
@@ -151,9 +134,11 @@ jobs:
         working-directory: web-portal/backend
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
           cache: pip
@@ -193,9 +178,11 @@ jobs:
         working-directory: web-portal/backend
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
           cache: pip
@@ -219,7 +206,7 @@ jobs:
           TEST_DATABASE_URL: postgresql://postgres:password@localhost:5432/virtual_lab_test
         run: pytest tests/billing --color=yes
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: "22"
           cache: npm
@@ -262,9 +249,11 @@ jobs:
         working-directory: web-portal/backend
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
           cache: pip
@@ -303,9 +292,11 @@ jobs:
         working-directory: web-portal/backend
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
           cache: pip
@@ -345,9 +336,11 @@ jobs:
         working-directory: web-portal/backend
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
           cache: pip
@@ -386,9 +379,11 @@ jobs:
         working-directory: web-portal/backend
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
           cache: pip
