@@ -45,3 +45,19 @@ jobs:
         working-directory: ${{ runner.temp }}
       - run: pip install ".[test]"
       - run: pytest
+
+  # ใช้ sops / age รุ่นล่าสุดจาก Homebrew แบบเดียวกับที่ README บอกคนใช้ Mac
+  test-macos:
+    name: vlab CLI (macOS)
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: vlab-cli
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: brew install sops age
+      - run: pip install ".[test]"
+      - run: pytest
