@@ -33,5 +33,15 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
+      # ตรึงเวอร์ชันและ checksum ให้ตรงกับที่ลองในเครื่อง
+      - name: Install sops and age
+        run: |
+          curl -fsSLo sops https://github.com/getsops/sops/releases/download/v3.11.0/sops-v3.11.0.linux.amd64
+          curl -fsSLo age.tar.gz https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz
+          echo "775f1384d55decfad228e7196a3f683791914f92a473f78fc47700531c29dfef  sops" | sha256sum -c
+          echo "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  age.tar.gz" | sha256sum -c
+          sudo install -m755 sops /usr/local/bin/sops
+          tar xzf age.tar.gz && sudo install -m755 age/age-keygen /usr/local/bin/age-keygen
+        working-directory: ${{ runner.temp }}
       - run: pip install ".[test]"
       - run: pytest
