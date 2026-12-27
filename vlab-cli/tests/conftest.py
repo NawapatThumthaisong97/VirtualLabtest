@@ -1,4 +1,5 @@
 import pytest
+from team import Team
 
 
 @pytest.fixture(autouse=True)
@@ -14,3 +15,8 @@ def isolated(monkeypatch, tmp_path):
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     for name in ("SOPS_AGE_KEY", "SOPS_AGE_KEY_FILE", "XDG_CONFIG_HOME"):
         monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture
+def team(tmp_path):
+    return Team(tmp_path)
