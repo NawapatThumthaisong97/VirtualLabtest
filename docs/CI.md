@@ -39,3 +39,5 @@ rollback ตามลำดับ: ถอด `ci-ok` ออกจาก required
   แล้วใน `ci.yml` เพิ่ม output ของ `changes`, job ที่เรียก และชื่อ job ใน `needs` ของ `ci-ok`
 
 ลองในเครื่อง: `python -m unittest discover -s .github/scripts`
+
+<!-- ทดลอง ci-ok -->
