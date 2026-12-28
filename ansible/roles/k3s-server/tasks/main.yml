@@ -53,11 +53,15 @@
     mode: "0644"
   register: k3s_resolv
 
-- name: Point k3s at the IPv4-only resolv.conf
+# pod-max-pids: เพดาน process + thread ต่อ pod กัน fork bomb ใน lab ลากทั้งเครื่องล่ม ใช้กับทุก pod บนเครื่อง
+# pod ที่รันอยู่ก่อน restart ยังไม่ถูกจำกัด ต้องสร้าง pod ใหม่ (docs/LAB_IMAGE_UPLOAD.md P6-8)
+- name: Write k3s config.yaml
   ansible.builtin.copy:
     content: |
       # Ansible (role k3s-server / k3s-agent) — ดู task "Write IPv4-only resolv.conf for k3s"
       resolv-conf: /etc/rancher/k3s/resolv.conf
+      kubelet-arg:
+        - pod-max-pids={{ k3s_pod_max_pids }}
     dest: /etc/rancher/k3s/config.yaml
     mode: "0644"
   register: k3s_config
@@ -106,6 +110,18 @@
 - name: Ensure node is Ready
   ansible.builtin.command: >-
     k3s kubectl wait --for=condition=Ready node/{{ ansible_hostname | lower }} --timeout=120s
+
+# task restart ข้างบนข้าม error ได้ จึงต้องดูค่าที่ kubelet ใช้จริง ไม่ใช่ดูแค่ไฟล์ config
+- name: Check the kubelet enforces the per-pod process limit
+  ansible.builtin.command: k3s kubectl get --raw /api/v1/nodes/{{ ansible_hostname | lower }}/proxy/configz
+  register: k3s_configz
+  until: >-
+    k3s_configz.rc == 0
+    and (k3s_configz.stdout | from_json).kubeletconfig.podPidsLimit == k3s_pod_max_pids | int
+  retries: 6
+  delay: 5
+  changed_when: false
+  when: not ansible_check_mode
 
 - name: Read admin kubeconfig permissions
   ansible.builtin.stat:
