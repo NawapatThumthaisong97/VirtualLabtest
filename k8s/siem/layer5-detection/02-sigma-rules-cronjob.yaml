@@ -90,6 +90,7 @@ data:
   sigma_logsql_engine.py: |
     import json
     import os
+    import sys
     import urllib.parse
     import urllib.request
     from pathlib import Path
@@ -144,6 +145,7 @@ data:
 
     def run_sigma_scan():
         results = []
+        errors = []
         for yml_file in sorted(RULES_DIR.glob("sigma_rule_*.yml")):
             rule = parse_simple_sigma_yaml(yml_file.read_text(encoding="utf-8"))
             logsql_query = compile_sigma_to_logsql(rule)
@@ -161,7 +163,8 @@ data:
                         except Exception:
                             continue
             except Exception as exc:
-                print(f"Warning querying VictoriaLogs for {rule.get('id')}: {exc}")
+                print(f"ERROR querying VictoriaLogs for {rule.get('id')}: {exc}")
+                errors.append(rule.get("id"))
 
             mitre_tech = next(
                 (t.split(".")[1].upper() for t in rule.get("tags", []) if t.startswith("attack.t")),
@@ -214,12 +217,15 @@ data:
                 try:
                     urllib.request.urlopen(post_req, timeout=5)
                 except Exception as exc:
-                    print(f"Warning posting Sigma alert to backend: {exc}")
+                    print(f"ERROR posting Sigma alert to backend: {exc}")
+                    errors.append(rule.get("id"))
 
-        print(json.dumps({"sigma_scan_status": "completed", "rules_evaluated": len(results), "results": results}))
+        status = "failed" if errors else "completed"
+        print(json.dumps({"sigma_scan_status": status, "failed_rules": sorted(set(errors)), "rules_evaluated": len(results), "results": results}))
+        return 1 if errors else 0
 
     if __name__ == "__main__":
-        run_sigma_scan()
+        sys.exit(run_sigma_scan())
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -239,6 +245,8 @@ spec:
   failedJobsHistoryLimit: 2
   jobTemplate:
     spec:
+      # สแกนไม่สำเร็จให้ Job ขึ้น Failed ไม่ลองซ้ำ เพราะรอบใหม่มาใน 2 นาทีอยู่แล้ว
+      backoffLimit: 0
       template:
         metadata:
           labels:
@@ -247,7 +255,7 @@ spec:
         spec:
           hostNetwork: true
           dnsPolicy: ClusterFirstWithHostNet
-          restartPolicy: OnFailure
+          restartPolicy: Never
           containers:
             - name: sigma-logsql-runner
               image: python:3.11-slim

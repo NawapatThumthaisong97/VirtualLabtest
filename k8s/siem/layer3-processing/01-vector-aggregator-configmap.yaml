@@ -218,6 +218,11 @@ data:
             }
           }
           if is_web && is_string(event_time) { ._time = event_time }
+          # Falco ก็เช่นกัน และส่ง timestamp ให้ backend เพื่อให้หน้า Monitor ขึ้นเวลาจริง
+          if meta.collector == "falco-ebpf" && is_string(event_time) {
+            ._time = event_time
+            .timestamp = event_time
+          }
           if is_web && is_object(meta.http) {
             .metadata.http = meta.http
             .metadata.ecs.source.ip = meta.http.client_ip
