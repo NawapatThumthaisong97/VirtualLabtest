@@ -7,7 +7,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
 
 BACKEND = Path(__file__).resolve().parents[2]
 SNIPPET = "from app.main import app; print('URLS=%s|%s|%s' % (app.docs_url, app.redoc_url, app.openapi_url))"
