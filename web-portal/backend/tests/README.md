@@ -25,7 +25,7 @@ docker exec virtual_lab_db psql -U postgres -c "CREATE DATABASE virtual_lab_test
 ```
 
 - schema ถูกสร้างใหม่จาก model ทุกครั้งที่รัน และทุกเทส rollback ทิ้ง ไม่ต้อง migrate เอง
-- ถ้าต่อ DB ไม่ได้ เทสกลุ่มนี้ถูก **skip** (กลุ่ม builder ยังรัน)
+- ถ้าต่อ DB ไม่ได้ เทสกลุ่มนี้ถูก **skip** (กลุ่ม builder ยังรัน) ใน CI (มี env `CI`) จะ **fail** แทน
 - ใช้ DB อื่นได้ด้วย `TEST_DATABASE_URL=postgresql://...` (ชื่อ DB ต้องลงท้ายด้วย `_test`)
 
 ## เขียนเทสเพิ่ม
@@ -39,7 +39,7 @@ docker exec virtual_lab_db psql -U postgres -c "CREATE DATABASE virtual_lab_test
 
 ## CI
 
-`.github/workflows/backend-tests.yml` รันทุก PR ที่แตะ `web-portal/backend` (1 job ต่อ 1 โฟลเดอร์ใน `tests/`)
+`.github/workflows/ci.yml` เรียก `backend-tests.yml` เมื่อ PR แตะ path ของ backend และทุก push เข้า `main` (ดู `docs/CI.md`) 1 job ต่อ 1 โฟลเดอร์ใน `tests/`
 
 | check ใน PR | รัน |
 |---|---|
