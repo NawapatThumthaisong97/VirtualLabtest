@@ -332,6 +332,9 @@ metadata:
     vlab.siem/storage-tier: "cold"
 spec:
   replicas: 1
+  # hostNetwork จอง port 9000 ของเครื่อง pod ใหม่ขึ้นข้าง pod เก่าบนเครื่องเดียวกันไม่ได้
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: s3-cold-storage-archiver

@@ -1,0 +1,66 @@
+---
+# Job แก้ไม่ได้หลังสร้าง (field is immutable) ลบก่อนเสมอ ตัว bootstrap รันซ้ำได้ (stream add || edit)
+- name: Remove the previous NATS bootstrap Job
+  ansible.builtin.command:
+    argv: [k3s, kubectl, -n, siem-system, delete, job, nats-jetstream-bootstrap, --ignore-not-found]
+  changed_when: false
+  when: siem_layer.dir == 'layer2-buffer'
+
+- name: "Apply {{ siem_layer.dir }}"
+  ansible.builtin.command:
+    # ระบุทีละไฟล์ ไฟล์ที่ลบหรือเปลี่ยนชื่อใน repo แล้วยังค้างอยู่บน master ห้าม apply ซ้ำ
+    argv: >-
+      {{ ['k3s', 'kubectl', 'apply']
+         + siem_layer_files | map('basename') | map('regex_replace', '^', '--filename=' ~ siem_stack_dir ~ '/' ~ siem_layer.dir ~ '/') | list }}
+  register: siem_layer_apply
+  # ไม่นับ Job bootstrap ที่สร้างใหม่ทุกรอบ และ StatefulSet ที่ขึ้น configured ทุกรอบเพราะ API server
+  # เติมค่า default ใน volumeClaimTemplates ถ้าแก้ไฟล์จริง hash ใน task ถัดไปเปลี่ยนอยู่แล้ว
+  changed_when: >-
+    siem_layer_apply.stdout_lines | reject('search', '^job\.batch/|^statefulset\.apps/.* configured$')
+    | select('search', '(configured|created)$') | list | length > 0
+
+# pod อ่าน env จาก Secret และ config จาก ConfigMap ตอน start เท่านั้น เปลี่ยนแล้วต้อง restart
+# เก็บ hash ไว้ที่ pod template แทนการดูว่ารอบนี้มีอะไรเปลี่ยน รอบก่อนล้มก่อน restart รอบนี้ก็ยังตามให้
+- name: "Restart workloads of {{ siem_layer.dir }} when config or secrets changed"
+  ansible.builtin.command:
+    argv: [k3s, kubectl, -n, siem-system, patch, "{{ item }}", -p, "{{ patch | to_json }}"]
+  vars:
+    versions: "{{ siem_stack_secret_versions.stdout_lines | select('match', '(' ~ (siem_layer.secrets | join('|')) ~ ')=') | sort | join(',') }}"
+    manifests: "{{ query('ansible.builtin.file', *siem_layer_files) | join }}"
+    patch:
+      spec:
+        template:
+          metadata:
+            annotations:
+              vlab.siem/config-hash: "{{ (versions ~ manifests) | hash('sha256') }}"
+  loop: "{{ siem_layer.workloads }}"
+  register: siem_layer_patch
+  changed_when: "'(no change)' not in siem_layer_patch.stdout"
+
+- name: "Wait for workloads of {{ siem_layer.dir }}"
+  ansible.builtin.command:
+    argv:
+      - k3s
+      - kubectl
+      - -n
+      - siem-system
+      - rollout
+      - status
+      - "{{ item }}"
+      - "--timeout={{ siem_stack_rollout_timeout }}"
+  loop: "{{ siem_layer.workloads }}"
+  changed_when: false
+
+- name: Wait for the NATS streams
+  ansible.builtin.command:
+    argv:
+      - k3s
+      - kubectl
+      - -n
+      - siem-system
+      - wait
+      - --for=condition=complete
+      - job/nats-jetstream-bootstrap
+      - "--timeout={{ siem_stack_rollout_timeout }}"
+  changed_when: false
+  when: siem_layer.dir == 'layer2-buffer'
