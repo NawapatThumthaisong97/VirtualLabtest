@@ -84,6 +84,15 @@ In `web-portal/backend/.env`, set `DATABASE_URL` to the database you intend to m
 
 Both values must be at least 32 characters and must not be the same. Never commit `.env` or paste real secrets into chat. `TAILSCALE_TRUSTED_PROXY_CIDRS_STR` must contain the immediate proxy IP/CIDR that the backend actually sees; leave it empty if SQLAdmin should remain inaccessible until that proxy is configured. The proxy must strip client-supplied Tailscale identity headers before setting its own.
 
+On machines deployed with Ansible, `webservice_environment: production` and `webservice_tailscale_trusted_proxy_cidrs` (the web-service machine's own Tailscale IP, `/32`) are already set, so SQLAdmin only opens through `tailscale serve` on that machine. Run once on it, after enabling MagicDNS and HTTPS certificates in the Tailscale admin console:
+
+```bash
+sudo tailscale serve --bg --https=8443 --set-path=/admin http://<tailscale-ip>:8000/admin
+# open https://<machine>.<tailnet>.ts.net:8443/admin/
+```
+
+Only `/admin` is exposed this way: API calls through the proxy would all appear to come from the web-service machine and break the lab-machine rule. The email of the admin account must match the Tailscale login of the person, and devices with a tag have no login, so they are refused. Do not trust the whole tailnet (`100.64.0.0/10`): any device could then send a forged `Tailscale-User-Login` header.
+
 Install dependencies in the project environment if it is not already provisioned, then verify the database connection and run the schema migration:
 
 ```powershell

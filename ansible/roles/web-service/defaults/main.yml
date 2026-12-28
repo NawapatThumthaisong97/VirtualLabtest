@@ -20,6 +20,11 @@ webservice_postgres_password: "{{ vault_postgres_password | default('changeme-in
 webservice_secret_key: "{{ vault_backend_secret_key }}"
 webservice_admin_session_secret_key: "{{ vault_admin_session_secret_key }}"
 webservice_debug: false
+# production = ปิด /docs และหน้า SQLAdmin (:8000/admin) ต้องเข้าผ่าน tailscale serve เท่านั้น
+webservice_environment: production
+# IP ของ proxy ที่ backend เชื่อ header Tailscale-User-Login คือ tailscale serve บนเครื่องนี้เอง (docs/must-read/RBAC.md)
+# ห้ามใส่ทั้ง tailnet (100.64.0.0/10) เพราะเครื่องไหนก็ปลอม header นี้ได้ ว่าง = ปิด SQLAdmin
+webservice_tailscale_trusted_proxy_cidrs: "{{ webservice_bind_ip }}/32"
 webservice_api_prefix: /api
 
 # master ที่ backend จะคุยด้วยผ่าน kubeconfig

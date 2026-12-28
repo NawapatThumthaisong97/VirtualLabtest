@@ -65,6 +65,7 @@ from app.exceptions.domain import (
 )
 from app.middlewares.admin_auth import AdminAuth
 from app.middlewares.security_log import SecurityLogMiddleware, open_log
+from app.middlewares.trusted_proxy import TrustedProxySchemeMiddleware
 from app.routes import api_router
 from app.schemas.response import ApiResponse, ErrorDetail
 from app.utils.logger import logger
@@ -279,6 +280,9 @@ app.add_middleware(
 
 # GZip Compression Middleware
 app.add_middleware(GZipMiddleware, minimum_size=1000)
+
+# หน้า SQLAdmin หลัง tailscale serve (HTTPS) ต้องได้ลิงก์ https://
+app.add_middleware(TrustedProxySchemeMiddleware)
 
 # ใส่ท้ายสุด = อยู่นอกสุด เห็น status จริงของทุก request
 if settings.SECURITY_LOG_PATH:
