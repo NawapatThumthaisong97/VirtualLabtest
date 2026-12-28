@@ -1,0 +1,45 @@
+# CodeQL: สแกนหาช่องโหว่ในโค้ด (python = backend, javascript-typescript = frontend ฯลฯ)
+# ฟรีสำหรับ repo public ผลขึ้นที่แท็บ Security > Code scanning alerts
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "27 3 * * 1"   # ทุกวันจันทร์ 03:27 UTC เผื่อจับช่องโหว่ใหม่ของโค้ดเดิม
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write   # อัปโหลดผลเข้า code scanning
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, javascript-typescript]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+          queries: security-and-quality
+
+      # python / javascript เป็นภาษา interpreted ไม่ต้อง build เอง
+      - name: Autobuild
+        uses: github/codeql-action/autobuild@v3
+
+      - name: Perform CodeQL Analysis
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:${{ matrix.language }}"
