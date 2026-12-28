@@ -55,6 +55,9 @@ JOB_STARTING_STATUSES = {None, "INIT", "PENDING", "SETTING_UP"}
 
 # ชื่อ container ของ lab บน VM ของ AWS (เครื่องละ 1 lab)
 AWS_LAB_CONTAINER = "lab"
+# เพดาน process + thread ของ container เท่ากับ k3s_pod_max_pids ของห้องแลป (ansible/roles/k3s-agent/defaults)
+# fork bomb ใน lab ต้องไม่ทำให้ agent ของ SkyPilot บน VM ค้าง ไม่งั้น autostop ไม่ทำงานแล้ว EC2 คิดเงินต่อ
+AWS_LAB_PIDS_LIMIT = 4096
 
 
 def _aws_wait_ready_script(ports: list, timeout_seconds: int) -> str:
@@ -297,7 +300,7 @@ class SessionService:
 
         # -d: เปิด container ใน setup แล้วรอ port ก่อน (ดู _aws_wait_ready_script) ไม่ใช้ --rm เพื่อให้ยังอ่าน
         # log ของ container ที่ล้มได้ (VM ถูกลบเมื่อ session จบอยู่แล้ว)
-        docker_args = ["-d", "--name", AWS_LAB_CONTAINER]
+        docker_args = ["-d", "--name", AWS_LAB_CONTAINER, "--pids-limit", str(AWS_LAB_PIDS_LIMIT)]
         docker_args += [arg for port in ports for arg in ("-p", f"{port}:{port}")]
         # env ของ lab ต้องส่งเข้า container ไม่ใช่ VM เลยแปลงเป็น -e ของ docker run
         envs = self._lab_envs(lab_image, env)

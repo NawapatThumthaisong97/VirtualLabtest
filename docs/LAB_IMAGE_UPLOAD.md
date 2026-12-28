@@ -1662,3 +1662,16 @@ pod ของ lab ในห้องแลป (`_lab_container` / `build_lab_pod
 ## P6-7. เทสที่ต้องมีเมื่อทำ
 - manifest ของ pod: `automountServiceAccountToken` เป็น `false`, มี `seccompProfile: RuntimeDefault`, `hostUsers: false` เฉพาะตอนเปิด flag, ไม่มี `allowPrivilegeEscalation` / capability ที่ทำให้ sudo พัง
 - warm pod (DaemonSet) และ direct pod ได้ค่าเดียวกัน (ใช้ `_lab_container` / pod spec ร่วมกัน)
+
+## P6-8. เพดาน process ต่อ lab
+fork bomb ใน lab เดียวทำให้ทั้งเครื่องสร้าง process ใหม่ไม่ได้ จึงจำกัดที่ **4096 process + thread** ต่อ pod (ห้องแลป) และต่อ container (AWS) เกินแล้ว lab นั้นได้ `Resource temporarily unavailable` ส่วนเครื่องยังทำงานปกติ
+
+| ที่ | ตั้งตรงไหน |
+|---|---|
+| ห้องแลปและ master | `k3s_pod_max_pids` (role `k3s-server` / `k3s-agent`) → `pod-max-pids` ของ kubelet **ใช้กับทุก pod บนเครื่อง** รวม SkyPilot และ SIEM |
+| AWS | `AWS_LAB_PIDS_LIMIT` ใน `session_service.py` → `docker run --pids-limit` |
+
+- เปิดใช้: `ansible-playbook -i inventory.yml site.yml -K --tags k3s-server,k3s-agent` K3s จะ restart หนึ่งครั้งต่อเครื่อง ทำนอกคาบ
+- **pod ที่รันอยู่ก่อน restart ยังไม่ถูกจำกัด** ต้องปิดแล้วเปิด lab / warm pod ใหม่
+- ดูว่า lab ใช้จริงเท่าไหร่ก่อนลดค่า: `cat /sys/fs/cgroup/pids.current` ใน lab (Ubuntu 24.04 ใช้ cgroup v2)
+- รอบเดียวกันนี้ปิดสิทธิ์อ่าน `/etc/rancher/k3s/k3s.yaml` ให้เหลือ root คนเดียว `kubectl` บน master ต้องใช้ `sudo`

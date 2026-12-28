@@ -247,6 +247,7 @@ class TestAwsTask:
 
         argv = docker_run_argv(task)
         assert argv[:3] == ["-d", "--name", "lab"]
+        assert argv[argv.index("--pids-limit") + 1] == "4096"  # เท่ากับ k3s_pod_max_pids ของห้องแลป
         assert "--rm" not in argv  # เก็บ container ที่ตายไว้ให้อ่าน log ได้
         order = [setup.index(s) for s in ("docker login", "docker pull", "docker rm -f lab", "sudo docker run", WAIT_MARKER)]
         assert order == sorted(order)
