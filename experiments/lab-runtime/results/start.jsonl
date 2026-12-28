@@ -1,0 +1,80 @@
+{"kind": "start", "image": "music-lab", "variant": "runc", "round": 1, "sec": 2.17}
+{"kind": "ram", "image": "music-lab", "variant": "runc", "mb": 175}
+{"kind": "hostport", "image": "music-lab", "variant": "runc", "ok": true}
+{"kind": "start", "image": "music-lab", "variant": "runc-hard", "round": 1, "sec": 2.19}
+{"kind": "ram", "image": "music-lab", "variant": "runc-hard", "mb": 182}
+{"kind": "hostport", "image": "music-lab", "variant": "runc-hard", "ok": true}
+{"kind": "start", "image": "music-lab", "variant": "runc-userns", "round": 1, "sec": 2.1}
+{"kind": "ram", "image": "music-lab", "variant": "runc-userns", "mb": 176}
+{"kind": "hostport", "image": "music-lab", "variant": "runc-userns", "ok": true}
+{"kind": "start", "image": "music-lab", "variant": "runsc", "round": 1, "sec": 3.24}
+{"kind": "ram", "image": "music-lab", "variant": "runsc", "mb": 216}
+{"kind": "hostport", "image": "music-lab", "variant": "runsc", "ok": true}
+{"kind": "start", "image": "node", "variant": "runc", "round": 1, "sec": 2.2}
+{"kind": "ram", "image": "node", "variant": "runc", "mb": 9}
+{"kind": "hostport", "image": "node", "variant": "runc", "ok": true}
+{"kind": "start", "image": "node", "variant": "runc-hard", "round": 1, "sec": 1.85}
+{"kind": "ram", "image": "node", "variant": "runc-hard", "mb": 9}
+{"kind": "hostport", "image": "node", "variant": "runc-hard", "ok": true}
+{"kind": "start", "image": "node", "variant": "runc-userns", "round": 1, "sec": 1.08}
+{"kind": "ram", "image": "node", "variant": "runc-userns", "mb": 9}
+{"kind": "hostport", "image": "node", "variant": "runc-userns", "ok": true}
+{"kind": "start", "image": "node", "variant": "runsc", "round": 1, "sec": 2.24}
+{"kind": "ram", "image": "node", "variant": "runsc", "mb": 22}
+{"kind": "hostport", "image": "node", "variant": "runsc", "ok": true}
+{"kind": "start", "image": "mysql", "variant": "runc", "round": 1, "sec": 25.68}
+{"kind": "ram", "image": "mysql", "variant": "runc", "mb": 358}
+{"kind": "hostport", "image": "mysql", "variant": "runc", "ok": true}
+{"kind": "start", "image": "mysql", "variant": "runc-hard", "round": 1, "sec": 26.78}
+{"kind": "ram", "image": "mysql", "variant": "runc-hard", "mb": 358}
+{"kind": "hostport", "image": "mysql", "variant": "runc-hard", "ok": true}
+{"kind": "start", "image": "mysql", "variant": "runc-userns", "round": 1, "sec": 26.75}
+{"kind": "ram", "image": "mysql", "variant": "runc-userns", "mb": 358}
+{"kind": "hostport", "image": "mysql", "variant": "runc-userns", "ok": true}
+{"kind": "start", "image": "mysql", "variant": "runsc", "round": 1, "sec": 40.63}
+{"kind": "ram", "image": "mysql", "variant": "runsc", "mb": 393}
+{"kind": "hostport", "image": "mysql", "variant": "runsc", "ok": true}
+{"kind": "start", "image": "java", "variant": "runc", "round": 1, "sec": 2.19}
+{"kind": "ram", "image": "java", "variant": "runc", "mb": 25}
+{"kind": "hostport", "image": "java", "variant": "runc", "ok": true}
+{"kind": "start", "image": "java", "variant": "runc-hard", "round": 1, "sec": 2.14}
+{"kind": "ram", "image": "java", "variant": "runc-hard", "mb": 25}
+{"kind": "hostport", "image": "java", "variant": "runc-hard", "ok": true}
+{"kind": "start", "image": "java", "variant": "runc-userns", "round": 1, "sec": 2.15}
+{"kind": "ram", "image": "java", "variant": "runc-userns", "mb": 25}
+{"kind": "hostport", "image": "java", "variant": "runc-userns", "ok": true}
+{"kind": "start", "image": "java", "variant": "runsc", "round": 1, "sec": 2.13}
+{"kind": "ram", "image": "java", "variant": "runsc", "mb": 43}
+{"kind": "hostport", "image": "java", "variant": "runsc", "ok": true}
+{"kind": "start", "image": "music-lab", "variant": "runc", "round": 2, "sec": 2.1}
+{"kind": "start", "image": "music-lab", "variant": "runc-hard", "round": 2, "sec": 2.18}
+{"kind": "start", "image": "music-lab", "variant": "runc-userns", "round": 2, "sec": 2.17}
+{"kind": "start", "image": "music-lab", "variant": "runsc", "round": 2, "sec": 3.22}
+{"kind": "start", "image": "node", "variant": "runc", "round": 2, "sec": 2.16}
+{"kind": "start", "image": "node", "variant": "runc-hard", "round": 2, "sec": 2.13}
+{"kind": "start", "image": "node", "variant": "runc-userns", "round": 2, "sec": 1.1}
+{"kind": "start", "image": "node", "variant": "runsc", "round": 2, "sec": 2.14}
+{"kind": "start", "image": "mysql", "variant": "runc", "round": 2, "sec": 25.75}
+{"kind": "start", "image": "mysql", "variant": "runc-hard", "round": 2, "sec": 24.59}
+{"kind": "start", "image": "mysql", "variant": "runc-userns", "round": 2, "sec": 23.56}
+{"kind": "start", "image": "mysql", "variant": "runsc", "round": 2, "sec": 40.62}
+{"kind": "start", "image": "java", "variant": "runc", "round": 2, "sec": 2.13}
+{"kind": "start", "image": "java", "variant": "runc-hard", "round": 2, "sec": 1.07}
+{"kind": "start", "image": "java", "variant": "runc-userns", "round": 2, "sec": 2.13}
+{"kind": "start", "image": "java", "variant": "runsc", "round": 2, "sec": 2.11}
+{"kind": "start", "image": "music-lab", "variant": "runc", "round": 3, "sec": 2.11}
+{"kind": "start", "image": "music-lab", "variant": "runc-hard", "round": 3, "sec": 1.14}
+{"kind": "start", "image": "music-lab", "variant": "runc-userns", "round": 3, "sec": 2.16}
+{"kind": "start", "image": "music-lab", "variant": "runsc", "round": 3, "sec": 3.17}
+{"kind": "start", "image": "node", "variant": "runc", "round": 3, "sec": 2.13}
+{"kind": "start", "image": "node", "variant": "runc-hard", "round": 3, "sec": 1.29}
+{"kind": "start", "image": "node", "variant": "runc-userns", "round": 3, "sec": 1.11}
+{"kind": "start", "image": "node", "variant": "runsc", "round": 3, "sec": 2.19}
+{"kind": "start", "image": "mysql", "variant": "runc", "round": 3, "sec": 24.54}
+{"kind": "start", "image": "mysql", "variant": "runc-hard", "round": 3, "sec": 22.55}
+{"kind": "start", "image": "mysql", "variant": "runc-userns", "round": 3, "sec": 34.22}
+{"kind": "start", "image": "mysql", "variant": "runsc", "round": 3, "sec": 57.79}
+{"kind": "start", "image": "java", "variant": "runc", "round": 3, "sec": 2.12}
+{"kind": "start", "image": "java", "variant": "runc-hard", "round": 3, "sec": 2.18}
+{"kind": "start", "image": "java", "variant": "runc-userns", "round": 3, "sec": 2.12}
+{"kind": "start", "image": "java", "variant": "runsc", "round": 3, "sec": 2.2}

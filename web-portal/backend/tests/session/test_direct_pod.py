@@ -11,7 +11,7 @@ from app.configs.settings import settings
 from app.exceptions.domain import ClusterOperationError, SessionAlreadyExistsError
 from app.models.session import SessionEndReason, SessionStatus
 from app.services import session_service
-from app.services.warm_pod_service import build_lab_pod, warm_daemonset_name
+from app.services.warm_pod_service import build_lab_pod, build_warm_daemonset, warm_daemonset_name
 from tests.session.conftest import sessions_of
 from tests.session.test_warm_pod import OUTSIDE_IP, PETE_IP, k8s  # noqa: F401 (fixture)
 
@@ -40,6 +40,23 @@ class TestPodSpec:
         assert {p["hostPort"] for p in c["ports"]} == {8080, 5173, 8443}
         assert c["command"] == ["/bin/sh", "-c", "/bin/bash /run.sh"]
         assert {"name": "IDE_PASSWORD", "value": "x"} in c["env"]
+
+    def test_no_kubernetes_token_and_seccomp_on(self, world):
+        """Direct and warm pods: no API token or service env, default seccomp, sudo and ping still allowed"""
+        for spec in (build_lab_pod(world.k8s_image, "worker-pete", "0123456789abcdef")["spec"],
+                     build_warm_daemonset(world.k8s_image)["spec"]["template"]["spec"]):
+            assert spec["automountServiceAccountToken"] is False
+            assert spec["enableServiceLinks"] is False
+            [c] = spec["containers"]
+            assert c["securityContext"] == {"seccompProfile": {"type": "RuntimeDefault"}}
+
+    def test_memory_limit_above_the_request(self, world, db):
+        """One lab cannot use up the machine: limit = twice what the instructor asked for"""
+        world.k8s_image.memory_requirement = "2+"
+        db.flush()
+        [c] = build_lab_pod(world.k8s_image, "worker-pete", "0123456789abcdef")["spec"]["containers"]
+        assert c["resources"]["requests"]["memory"] == "2048Mi"
+        assert c["resources"]["limits"] == {"memory": "4096Mi"}
 
     def test_readiness_probe_on_first_port(self, world):
         """Pod is Ready only when the app accepts TCP on its first port (students never get a link too early)"""

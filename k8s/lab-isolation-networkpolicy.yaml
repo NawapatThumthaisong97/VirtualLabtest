@@ -10,7 +10,7 @@
 # - เครื่องนั้นเรียก pod IP ของตัวเองตรง ๆ
 # ข้อนี้ต้องยืนยันด้วยการทดลอง (docs/archive/DaemonSetsExperiment.md หัวข้อ Exp4)
 #
-# egress เปิดตามเดิม (lab อาจต้อง pip / npm / git) ถ้าจะปิดค่อยเพิ่มทีหลัง
+# ขาออกอยู่ใน lab-egress-networkpolicy.yaml
 #
 # ใช้: kubectl apply -f k8s/lab-isolation-networkpolicy.yaml
 # ถอด: kubectl delete -f k8s/lab-isolation-networkpolicy.yaml

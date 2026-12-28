@@ -1,0 +1,7 @@
+{"kind": "work", "image": "java", "variant": "runsc", "work": "compile", "median": 6.51, "all": [6.08, 6.51, 6.52]}
+{"kind": "work", "image": "java", "variant": "runsc", "work": "run", "median": 1.69, "all": [1.69, 1.63, 2.2]}
+{"kind": "ram-after-work", "image": "java", "variant": "runsc", "mb": 52}
+{"kind": "work", "image": "node", "variant": "runsc", "work": "exec-only", "median": 0.37, "all": [0.45, 0.37, 0.26]}
+{"kind": "work", "image": "node", "variant": "runsc", "work": "npm-ci", "median": 9.76, "all": [9.58, 11.01, 9.76]}
+{"kind": "work", "image": "node", "variant": "runsc", "work": "tsc", "median": 8.43, "all": [13.88, 8.43, 5.02]}
+{"kind": "ram-after-work", "image": "node", "variant": "runsc", "mb": 205}

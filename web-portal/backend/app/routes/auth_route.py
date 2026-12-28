@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Body, Cookie, Depends, Header, Query, Request, Response
+from fastapi import APIRouter, Body, Cookie, Depends, Query, Request, Response
 from sqlalchemy.orm import Session
 
 from app.configs.db import get_db
@@ -72,18 +72,10 @@ def sso_authorize(
 def sso_login(
     response: Response,
     payload: SSOLoginRequest | None = Body(default=None),
-    x_forwarded_email: str | None = Header(default=None, alias="X-Forwarded-Email"),
-    x_auth_request_email: str | None = Header(
-        default=None, alias="X-Auth-Request-Email"
-    ),
-    x_forwarded_user: str | None = Header(default=None, alias="X-Forwarded-User"),
     controller: AuthController = Depends(get_controller),
 ):
-    forwarded_email = x_forwarded_email or x_auth_request_email
     data = controller.sso_login(
         payload or SSOLoginRequest(),
-        forwarded_email=forwarded_email,
-        forwarded_name=x_forwarded_user,
         response=response,
     )
     return {
@@ -101,26 +93,16 @@ def sso_callback_get(
     response: Response,
     code: str | None = Query(default=None),
     id_token: str | None = Query(default=None),
-    access_token: str | None = Query(default=None),
     redirect_uri: str | None = Query(default=None),
-    x_forwarded_email: str | None = Header(default=None, alias="X-Forwarded-Email"),
-    x_auth_request_email: str | None = Header(
-        default=None, alias="X-Auth-Request-Email"
-    ),
-    x_forwarded_user: str | None = Header(default=None, alias="X-Forwarded-User"),
     controller: AuthController = Depends(get_controller),
 ):
-    forwarded_email = x_forwarded_email or x_auth_request_email
     payload = SSOLoginRequest(
         code=code,
         id_token=id_token,
-        access_token=access_token,
         redirect_uri=redirect_uri,
     )
     data = controller.sso_login(
         payload,
-        forwarded_email=forwarded_email,
-        forwarded_name=x_forwarded_user,
         response=response,
     )
     return {

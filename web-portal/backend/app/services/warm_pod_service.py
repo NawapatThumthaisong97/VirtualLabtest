@@ -80,10 +80,14 @@ def _cpu(requirement: Optional[str]) -> Optional[str]:
     return f"{int(n * 1000)}m" if n else None
 
 
-def _memory(requirement_gb: Optional[str]) -> Optional[str]:
+def _memory(requirement_gb: Optional[str], times: int = 1) -> Optional[str]:
     # เป็น Mi จำนวนเต็ม "0.05Gi" k8s รับแต่เตือน fractional byte value (dry-run กับ cluster จริง)
     n = _number(requirement_gb)
-    return f"{max(1, int(n * 1024))}Mi" if n else None
+    return f"{max(1, int(n * 1024 * times))}Mi" if n else None
+
+
+# นักศึกษาเป็น root ใน lab ได้ แต่ต้องไม่ได้ token ของ K8s ติดไป (docs/LAB_IMAGE_UPLOAD.md Phase 6 ชั้น 1)
+_LAB_POD_SPEC = {"automountServiceAccountToken": False, "enableServiceLinks": False}
 
 
 def lab_envs(lab_image, env: str = "staging") -> dict[str, str]:
@@ -116,6 +120,8 @@ def _lab_container(lab_image) -> dict:
         "imagePullPolicy": "IfNotPresent",
         "env": [{"name": k, "value": v} for k, v in lab_envs(lab_image).items()],
         "ports": [_host_port(int(p)) for p in ports],
+        # เท่ากับ Docker บน AWS ไม่ตั้ง allowPrivilegeEscalation / drop NET_RAW: sudo กับ ping ใน lab ต้องใช้ได้
+        "securityContext": {"seccompProfile": {"type": "RuntimeDefault"}},
     }
     # entrypoint ว่าง = ใช้ ENTRYPOINT / CMD ของ image เอง (แบบเดียวกับ AWS VM mode)
     # ใช้ sh ไม่ใช้ bash เพราะ image เล็ก ๆ (busybox) ไม่มี bash ส่วน "/bin/bash /run.sh" ก็ยังรันได้
@@ -137,6 +143,9 @@ def _lab_container(lab_image) -> dict:
                                   ("memory", _memory(lab_image.memory_requirement))) if v}
     if requests:
         container["resources"] = {"requests": requests}
+        if limit := _memory(lab_image.memory_requirement, times=2):
+            # ค่าที่อาจารย์กรอกเป็นขั้นต่ำ ("4+") จึงเผื่อไว้เท่าตัว แค่กัน lab เดียวกิน RAM หมดเครื่อง
+            container["resources"]["limits"] = {"memory": limit}
     return container
 
 
@@ -163,6 +172,7 @@ def build_warm_daemonset(lab_image) -> dict:
                     "annotations": {LAB_IMAGE_ANNOTATION: str(lab_image.id)},
                 },
                 "spec": {
+                    **_LAB_POD_SPEC,
                     "affinity": {"nodeAffinity": {"requiredDuringSchedulingIgnoredDuringExecution": {
                         "nodeSelectorTerms": [{"matchExpressions": [
                             {"key": CONTROL_PLANE_LABEL, "operator": "DoesNotExist"},
@@ -195,6 +205,7 @@ def build_lab_pod(lab_image, node: str, session_id) -> dict:
             "annotations": {LAB_IMAGE_ANNOTATION: str(lab_image.id), SESSION_ANNOTATION: str(session_id)},
         },
         "spec": {
+            **_LAB_POD_SPEC,
             "nodeSelector": {"kubernetes.io/hostname": node},
             "restartPolicy": "Always",
             "terminationGracePeriodSeconds": 5,

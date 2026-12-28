@@ -1611,9 +1611,9 @@ up → down → up บน DB ชั่วคราวผ่าน (`sessions.is_
 ---
 ---
 
-# Phase 6: Hardening ของ lab ที่รันเป็น root (ร่าง)
+# Phase 6: Hardening ของ lab ที่รันเป็น root (ชั้น 1 ทำแล้ว)
 
-> **สถานะ: ร่าง ยังไม่ได้ทำ** (คุยกันเมื่อ 2026-11-19) ไม่อยู่ใน issue ของ Pete และ**ไม่เกี่ยวกับ Phase 5**
+> **สถานะ: ชั้น 1 ทำแล้ว (2026-12-24) ชั้น 2 กับ 3 ยังเป็นร่าง** (คุยกันเมื่อ 2026-11-19) ไม่อยู่ใน issue ของ Pete และ**ไม่เกี่ยวกับ Phase 5**
 > Phase 5 ถามว่า image "เปิดขึ้นไหม" ส่วน Phase นี้ถามว่า "ถ้านักศึกษาทำอะไรใน container จะลามออกนอก container ได้ไหม"
 > ข้อเสนอคือทำ**ก่อน**ขยาย Phase 5 ไปเป็น smoke อัตโนมัติ (ทาง D) เพราะ smoke pod ใช้ `_lab_container` ตัวเดียวกับ lab จริง
 
@@ -1622,7 +1622,7 @@ up → down → up บน DB ชั่วคราวผ่าน (`sessions.is_
 - **บังคับ non-root ตรง ๆ ไม่ได้:** `runAsNonRoot` ทำให้ image ที่ user เป็น root เปิดไม่ขึ้นเลย และ `runAsUser: 1000` ทำให้ app ที่เขียน `/root` หรือฟัง port < 1024 พัง อีกทั้งหลายวิชาต้องให้นักศึกษา `apt install` ได้จริง
 - **เป้าหมายจึงเป็น:** เป็น root ใน container ได้ แต่ต้องไม่มีอำนาจนอก container
 
-## P6-2. สิ่งที่เจอในโค้ดตอนนี้
+## P6-2. สิ่งที่เจอในโค้ดก่อนทำชั้น 1
 pod ของ lab ในห้องแลป (`_lab_container` / `build_lab_pod` / DaemonSet ของ warm pod ใน [warm_pod_service.py](../web-portal/backend/app/services/warm_pod_service.py)) **ไม่ได้ตั้ง securityContext เลย**:
 - **mount token ของ service account ในทุก pod** (ค่าเริ่มต้นของ K8s) ใครอยู่ใน lab ก็อ่าน `/var/run/secrets/kubernetes.io/serviceaccount/token` ได้ ไม่ว่าจะเป็น root หรือไม่ (token ของ `default` ปกติแทบไม่มีสิทธิ์ แต่ไม่ควรอยู่ใน pod ของนักศึกษา และ egress ของ lab เปิดอยู่ จึงเรียก kube API ได้)
 - **ไม่ได้ใช้ seccomp** (kubelet ใช้ `Unconfined` ถ้าไม่ได้เปิด `--seccomp-default`) ขณะที่ Docker บน AWS ใช้ seccomp ค่าเริ่มต้นอยู่แล้ว **ห้องแลปจึงหลวมกว่า AWS**
@@ -1632,6 +1632,7 @@ pod ของ lab ในห้องแลป (`_lab_container` / `build_lab_pod
 | ชั้น | ทำอะไร | ได้อะไร | ความเสี่ยงว่า image พัง | แก้ตรงไหน |
 |---|---|---|---|---|
 | **1** | pod: `automountServiceAccountToken: false`, `enableServiceLinks: false` / container: `seccompProfile: RuntimeDefault` | ปิด token + ทำให้ห้องแลปเท่ากับ Docker บน AWS | **ต่ำมาก** image ทุกตัวรันใต้ seccomp แบบเดียวกันบน AWS อยู่แล้ว | backend ~10 บรรทัด |
+| **1 (เพิ่ม)** | container: `resources.limits.memory` = 2 เท่าของ RAM ที่อาจารย์กรอก | lab เดียวกิน RAM หมดเครื่องไม่ได้ | ต่ำ: lab ที่ใช้ RAM เกิน 2 เท่าของที่กรอกจะถูก restart ให้กรอก RAM เพิ่ม | `_lab_container` |
 | **2** | pod: `hostUsers: false` (user namespace) | root ใน container = uid ธรรมดา (เช่น 65536+) บนเครื่องจริง หลุดจาก container ได้ก็ไม่ใช่ root ของเครื่องแลป แต่ใน container ยังเป็น root, `apt install` ได้ปกติ **นี่คือวิธีแก้เรื่อง root ตัวจริง** | ต่ำ แต่ต้องลองบนเครื่องจริง | backend ~5 บรรทัด + flag `LAB_USER_NAMESPACES` (ค่าเริ่มต้นปิด) |
 | **3** | ย้าย lab ไป namespace ของตัวเอง + Pod Security `baseline` | K8s ปฏิเสธ pod ที่ privileged / hostPath / hostNetwork เป็นด่านกันโค้ดสร้าง pod ผิด | ต่ำ | backend (namespace) + manifest + Ansible role `k3s-server` + NetworkPolicy `vlab-lab-isolation` ต้องย้ายตาม |
 

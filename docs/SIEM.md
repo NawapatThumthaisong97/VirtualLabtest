@@ -1,6 +1,6 @@
 # Comprehensive Architecture Guide: 5-Layer Production SIEM, Dual-Tier Storage & Zero-Trust Detection Plane
 
-เอกสารสรุปสถาปัตยกรรม การตัดสินใจทางวิศวกรรม (Engineering Decision Records) โครงสร้างไฟล์ และคู่มือการทดสอบจริงแบบ **Zero-Mock Production** สำหรับระบบ **5-Layer SIEM (Security Information and Event Management)** ของแพลตฟอร์ม **Virtual Lab (Hybrid K3s + AWS SkyPilot Cloud)**
+เอกสารสรุปสถาปัตยกรรม การตัดสินใจทางวิศวกรรม (Engineering Decision Records) โครงสร้างไฟล์ และคู่มือการทดสอบ สำหรับระบบ **5-Layer SIEM (Security Information and Event Management)** ของแพลตฟอร์ม **Virtual Lab (Hybrid K3s + AWS SkyPilot Cloud)**
 
 ---
 
@@ -258,7 +258,7 @@ VirtualLabtest/
 ├── web-portal/
 │   ├── frontend/src/pages/AdminMonitor.tsx        # หน้า Full-Screen Grafana SIEM (2 แท็บ + ปุ่มคัดลอกคำสั่งยิง Test จริง)
 │   ├── frontend/src/__tests__/AdminMonitor.test.tsx # Vitest ทดสอบหน้า Full-Screen Grafana SIEM
-│   └── backend/tests/monitor/                     # Automated Pytest + Live CI Container Verification (44 Tests)
+│   └── backend/tests/monitor/                     # Pytest (บางข้อใช้ service ที่ CI เปิดให้ ดูข้อ 5)
 │       ├── test_monitor_api.py
 │       ├── test_siem_layer1_collector.py
 │       ├── test_siem_layer2_buffer.py
@@ -266,7 +266,7 @@ VirtualLabtest/
 │       ├── test_siem_layer4_storage.py
 │       └── test_siem_layer5_detection.py
 │
-├── script/                                        # สคริปต์ยิงทดสอบจริงบนคลัสเตอร์ K3s + AWS S3 (Zero Mock)
+├── script/                                        # สคริปต์ยิงทดสอบจริงบนคลัสเตอร์ K3s + AWS S3
 │   ├── test_siem_5layers_production_e2e.py        # สคริปต์รันทดสอบครบทั้ง 5 Layers รวดเดียวบนเครื่องจริง
 │   ├── test_siem_layer1_live.py
 │   ├── test_siem_layer2_live.py
@@ -274,7 +274,9 @@ VirtualLabtest/
 │   ├── test_siem_layer4_live.py
 │   └── test_siem_layer5_live.py
 │
-└── .github/workflows/backend-tests.yml            # GitHub Actions CI บูต Production Containers ของจริงครบทั้ง 5 Layers
+├── web-portal/siem/ci/                            # สคริปต์เปิด/ตรวจ/เก็บกวาด SIEM test stack ของ CI
+│
+└── .github/workflows/backend-tests.yml            # CI (เรียกจาก ci.yml): pytest + SIEM test stack บน runner เครื่องเดียว ไม่มี K3s (ดูข้อ 5)
 ```
 
 ---
@@ -292,22 +294,27 @@ VirtualLabtest/
 
 ---
 
-## 5. ระบบ GitHub Actions CI/CD (100% Real Production Container Verification)
+## 5. ระบบ GitHub Actions CI/CD (ขอบเขตการทดสอบ)
 
-ไฟล์เวิร์กโฟลว์ [`.github/workflows/backend-tests.yml`](../.github/workflows/backend-tests.yml) ใน Job **`Monitor & SIEM telemetry tests`** ไม่ได้ตรวจแค่ไฟล์ YAML แบบ Static แต่ทำการ **บูต Production Containers ของจริงขึ้นมาทดสอบบน GitHub Actions Runner (`ubuntu-24.04`)** ทุกครั้งที่เปิด PR หรือ Push:
+Job **`Monitor & SIEM telemetry tests`** ใน [`backend-tests.yml`](../.github/workflows/backend-tests.yml) ถูกเรียกจาก [`ci.yml`](../.github/workflows/ci.yml) เมื่อ PR แตะ path ของ backend (กำหนดใน `.github/scripts/ci.py`) และทุก push เข้า `main` สั่งรันเองได้ (ดู [CI.md](CI.md))
 
-1. **Layer 1 & 3 Official Vector Validation:** รันคอนเทนเนอร์จริง `timberio/vector:0.42.0-debian` ด้วยคำสั่ง `vector validate --no-environment` เพื่อตรวจไวยากรณ์ VRL และการเชื่อมต่อ Sinks จากไฟล์ ConfigMap จริง
-2. **Layer 2 Live NATS JetStream & KV Test:** บูต `nats:2.10.22-alpine` จริง + รัน `natsio/nats-box:0.14.5` ประมวลผลสคริปต์ `bootstrap.sh` สร้าง Stream `SIEM_TELEMETRY`, `SIEM_FAST_TRACK` และ KV `SIEM_ALERT_STATE` บนดิสก์จริง แล้วทดสอบยิง Burst Message จริง
-3. **Layer 4 Live VictoriaLogs & S3 Parquet Test:** บูต `victoriametrics/victoria-logs:v1.15.0-victorialogs` (`:9428`, `-retentionPeriod=14d`) และ `s3_parquet_gateway.py` (`:9000` โหมด `local-only` สำหรับ CI) ยิงข้อมูล ECS เข้าไปค้นหาด้วย `LogsQL` จริง และตรวจไฟล์ `.parquet` ว่ามี Header/Footer `PAR1` ครบถ้วน
-4. **Layer 5 Live Fast-Track, Sigma LogsQL & Grafana 11.2.0 Test:**
-   - ยิง Falco eBPF Critical Alert เข้า `:9080/falco-fast-track` ยืนยันความหน่วง `< 500 ms`
-   - รัน `sigma_logsql_engine.py` คอมไพล์กฎ Sigma ทั้ง 4 ข้อเป็น `LogsQL` สแกน VictoriaLogs จริง
-   - บูต `grafana/grafana:11.2.0` (`:3000`) พร้อม Mount ไฟล์ Provisioning & Dashboards จริง แล้วเรียก `/api/dashboards/uid/vlab-siem-analytics` และ `/api/dashboards/uid/vlab-siem-5layer` ยืนยันว่าทั้ง 2 แท็บโหลดสำเร็จ (`HTTP 200 OK`)
-   - รัน Frontend **Vitest** (`npx vitest run src/__tests__/AdminMonitor.test.tsx`)
+Job นี้เรียก [`web-portal/siem/ci/siem-stack.sh`](../web-portal/siem/ci/siem-stack.sh) เพื่อเปิด NATS, VictoriaLogs, S3 gateway และ Grafana บน runner เครื่องเดียว (host network ไม่มี K3s) โดยอ่าน image tag จาก manifest ใน `k8s/siem` จากนั้นรัน `pytest tests/monitor`, `pytest tests/billing` และ Vitest ของหน้า `AdminMonitor`
+ไฟล์ config หายหรือ service ไม่ขึ้น job จะ fail พร้อมชื่อไฟล์ หรือชื่อและ log ของ service
+วิธีรันในเครื่องดู [`web-portal/siem/ci/README.md`](../web-portal/siem/ci/README.md)
+
+| เลเยอร์ | ของจริง | จำลอง | ไม่ได้ทดสอบ |
+| :--- | :--- | :--- | :--- |
+| **1 Collector** | `vector validate --deny-warnings` กับ config ของ agent, รัน VRL 3 ตัวและตรวจค่าที่ transform เติมในผลลัพธ์, ตรวจ manifest แบบ static | ตัวอย่าง event อย่างละ 1 ชิ้น | Falco (ไม่ได้รัน ไม่มี eBPF), DaemonSet บน K3s, การอ่าน journal และไฟล์ log, การรับ Falco ที่ `127.0.0.1:8687/falco`, การส่งเข้า NATS |
+| **2 Buffer** | NATS JetStream `2.10.22` ด้วย config จาก ConfigMap, `bootstrap.sh` สร้าง stream และ KV | เครื่องเดียว, เทส publish 1 message เข้า NATS ตรงๆ | StatefulSet/PVC, ข้อมูลอยู่รอดหลัง restart, โหลดแบบ burst, การใช้ KV กัน alert ซ้ำ, args และ env ของ NATS ใน StatefulSet (สคริปต์เขียนซ้ำเอง) |
+| **3 Processing** | `vector validate` กับ config ของ aggregator, VRL ของ aggregator (ตรวจค่าที่เติม), web-ingest และตัวส่ง web log รันด้วย Vector จริงและตรวจผลลัพธ์ใน `test_siem_web_shipping.py` | event ตัวอย่าง | aggregator ที่รันค้างจริง, การดึงจาก NATS, การส่งออกทุก sink, Deployment บน K3s |
+| **4 Storage** | VictoriaLogs `v1.15.0` รับข้อมูลและค้นด้วย LogsQL, โค้ด gateway จาก ConfigMap เขียนไฟล์ `.parquet` | เทส insert เข้าตรงๆ, gateway เป็น local-only เก็บลงดิสก์ (ตรวจรูปแบบไฟล์จากคำตอบของ gateway เอง) | AWS S3 จริง, lifecycle policy, retention, การเปิดไฟล์ด้วย Parquet reader, StatefulSet/PVC, args ของ VictoriaLogs ใน StatefulSet (สคริปต์เขียนซ้ำเอง และไม่ได้ใส่ `-insert.maxLineSizeBytes`, `-search.maxQueryDuration`) |
+| **5 Detection & UI** | Sigma engine จาก ConfigMap ค้น VictoriaLogs (ต้องเจออย่างน้อย 1 match รวมทุกกฎ), Grafana `11.2.0` โหลด 2 dashboards ได้, Vitest ของหน้า React | เหตุการณ์ Falco ถูก insert เข้า VictoriaLogs ตรงๆ, alert จาก Sigma ส่งกลับเข้า VictoriaLogs แทน backend, Vitest ใช้ auth ปลอมและไม่ต่อ Grafana | Grafana query datasource (CI ไม่ได้ติดตั้ง plugin VictoriaLogs), ข้อมูลบน panel, การยิง alert และการแจ้งเตือน, CronJob, env ของ Grafana ใน Deployment (สคริปต์เขียนซ้ำเอง) |
+
+**ไม่ได้ทดสอบทั้งระบบ:** การส่งข้ามเลเยอร์ (agent → NATS → aggregator → VictoriaLogs), K3s, latency และการแจ้งเตือน สคริปต์ `script/test_siem_*.py` ยิงระบบจริงและ CI ไม่ได้รัน
 
 ---
 
-## 6. คู่มือการรันทดสอบจริง (Zero-Mock Verification Guide)
+## 6. คู่มือการรันทดสอบ
 
 ### 6.1 รันทดสอบครบทั้ง 5 Layers บนคลัสเตอร์ K3s + AWS S3 จริง (End-to-End Production Test)
 คำสั่งเดียวที่จะทดสอบตั้งแต่การยิง Falco eBPF Fast-Track (`:30080`), การส่งผ่าน NATS JetStream -> Vector Aggregator ECS `v8.11.0`, การค้นหาใน VictoriaLogs (`:30428`), การอัปโหลดไฟล์ `.parquet` ขึ้น AWS S3 จริง (`s3://vlab-siem-cold-storage-568318158381`), การรัน Sigma Rules `LogsQL` ไปจนถึงการตรวจสอบหน้า Grafana (`:30300`):
@@ -358,9 +365,9 @@ curl -H "Accept: application/json" http://100.69.137.47:30900/buckets
 ### 6.4 รัน Automated Test Suites (Backend Pytest + Frontend Vitest)
 
 ```bash
-# 1. รัน Backend Monitor & 5-Layer SIEM Pytest (44 Tests)
+# 1. รัน Backend Monitor & 5-Layer SIEM Pytest
 cd web-portal/backend
-pytest tests/monitor --color=yes
+TEST_DATABASE_URL=postgresql://postgres:password@localhost:5432/virtual_lab_test pytest tests/monitor --color=yes
 
 # 2. รัน Frontend Vitest สำหรับหน้า Full-Screen Grafana SIEM (4 Tests)
 cd ../frontend

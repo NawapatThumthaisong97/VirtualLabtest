@@ -1,0 +1,48 @@
+{"kind": "work", "image": "node", "variant": "runc", "work": "exec-only", "median": 0.27, "all": [0.27, 0.24, 0.27]}
+{"kind": "work", "image": "node", "variant": "runc", "work": "npm-ci", "median": 2.3, "all": [2.3, 2.14, 2.37]}
+{"kind": "work", "image": "node", "variant": "runc", "work": "tsc", "median": 2.92, "all": [2.92, 2.88, 3.29]}
+{"kind": "ram-after-work", "image": "node", "variant": "runc", "mb": 23}
+{"kind": "work", "image": "node", "variant": "runc-hard", "work": "exec-only", "median": 0.29, "all": [0.23, 0.29, 0.34]}
+{"kind": "work", "image": "node", "variant": "runc-hard", "work": "npm-ci", "median": 2.22, "all": [1.79, 2.22, 3.9]}
+{"kind": "work", "image": "node", "variant": "runc-hard", "work": "tsc", "median": 2.95, "all": [2.59, 3.06, 2.95]}
+{"kind": "ram-after-work", "image": "node", "variant": "runc-hard", "mb": 22}
+{"kind": "work", "image": "node", "variant": "runc-userns", "work": "exec-only", "median": 0.25, "all": [0.25, 0.27, 0.23]}
+{"kind": "work", "image": "node", "variant": "runc-userns", "work": "npm-ci", "median": 2.15, "all": [2.75, 2.15, 1.97]}
+{"kind": "work", "image": "node", "variant": "runc-userns", "work": "tsc", "median": 2.75, "all": [2.75, 2.73, 2.99]}
+{"kind": "ram-after-work", "image": "node", "variant": "runc-userns", "mb": 22}
+{"kind": "work", "image": "node", "variant": "runsc", "work": "exec-only", "median": 0.35, "all": [0.29, 0.41, 0.35]}
+{"kind": "work", "image": "node", "variant": "runsc", "work": "npm-ci", "median": 5.37, "all": [4.57, 5.37, 5.84]}
+{"kind": "work", "image": "node", "variant": "runsc", "work": "tsc", "median": 5.28, "all": [5.44, 4.69, 5.28]}
+{"kind": "ram-after-work", "image": "node", "variant": "runsc", "mb": 205}
+{"kind": "work", "image": "mysql", "variant": "runc", "work": "insert-1x500", "median": 6.81, "all": [5.97, 6.81, 7.85]}
+{"kind": "work", "image": "mysql", "variant": "runc", "work": "query", "median": 1.42, "all": [1.83, 1.42, 1.39]}
+{"kind": "ram-after-work", "image": "mysql", "variant": "runc", "mb": 392}
+{"kind": "work", "image": "mysql", "variant": "runc-hard", "work": "insert-1x500", "median": 6.35, "all": [7.57, 6.03, 6.35]}
+{"kind": "work", "image": "mysql", "variant": "runc-hard", "work": "query", "median": 1.37, "all": [1.37, 1.54, 1.28]}
+{"kind": "ram-after-work", "image": "mysql", "variant": "runc-hard", "mb": 392}
+{"kind": "work", "image": "mysql", "variant": "runc-userns", "work": "insert-1x500", "median": 6.75, "all": [7.37, 6.35, 6.75]}
+{"kind": "work", "image": "mysql", "variant": "runc-userns", "work": "query", "median": 1.29, "all": [1.38, 1.29, 1.25]}
+{"kind": "ram-after-work", "image": "mysql", "variant": "runc-userns", "mb": 392}
+{"kind": "work", "image": "mysql", "variant": "runsc", "work": "insert-1x500", "median": 8.91, "all": [9.75, 8.68, 8.91]}
+{"kind": "work", "image": "mysql", "variant": "runsc", "work": "query", "median": 1.71, "all": [1.71, 1.5, 1.83]}
+{"kind": "ram-after-work", "image": "mysql", "variant": "runsc", "mb": 431}
+{"kind": "work", "image": "java", "variant": "runc", "work": "compile", "median": 1.63, "all": [1.59, 2.25, 1.63]}
+{"kind": "work", "image": "java", "variant": "runc", "work": "run", "median": 1.11, "all": [1.11, 0.89, 1.66]}
+{"kind": "ram-after-work", "image": "java", "variant": "runc", "mb": 27}
+{"kind": "work", "image": "java", "variant": "runc-hard", "work": "compile", "median": 2.13, "all": [2.13, 1.7, 2.26]}
+{"kind": "work", "image": "java", "variant": "runc-hard", "work": "run", "median": 0.88, "all": [0.74, 0.88, 1.05]}
+{"kind": "ram-after-work", "image": "java", "variant": "runc-hard", "mb": 27}
+{"kind": "work", "image": "java", "variant": "runc-userns", "work": "compile", "median": 2.14, "all": [2.31, 2.14, 1.99]}
+{"kind": "work", "image": "java", "variant": "runc-userns", "work": "run", "median": 0.87, "all": [0.86, 0.87, 0.9]}
+{"kind": "ram-after-work", "image": "java", "variant": "runc-userns", "mb": 27}
+{"kind": "work", "image": "java", "variant": "runsc", "work": "compile", "median": 5.09, "all": [5.09, 4.3, 5.31]}
+{"kind": "work", "image": "java", "variant": "runsc", "work": "run", "median": 1.76, "all": [1.76, 1.98, 1.28]}
+{"kind": "ram-after-work", "image": "java", "variant": "runsc", "mb": 52}
+{"kind": "work", "image": "music-lab", "variant": "runc", "work": "files", "median": 0.39, "all": [0.38, 0.39, 0.44]}
+{"kind": "ram-after-work", "image": "music-lab", "variant": "runc", "mb": 191}
+{"kind": "work", "image": "music-lab", "variant": "runc-hard", "work": "files", "median": 0.44, "all": [0.44, 0.46, 0.42]}
+{"kind": "ram-after-work", "image": "music-lab", "variant": "runc-hard", "mb": 189}
+{"kind": "work", "image": "music-lab", "variant": "runc-userns", "work": "files", "median": 0.47, "all": [0.59, 0.47, 0.41]}
+{"kind": "ram-after-work", "image": "music-lab", "variant": "runc-userns", "mb": 186}
+{"kind": "work", "image": "music-lab", "variant": "runsc", "work": "files", "median": 1.4, "all": [2.0, 1.07, 1.4]}
+{"kind": "ram-after-work", "image": "music-lab", "variant": "runsc", "mb": 223}

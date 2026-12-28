@@ -47,15 +47,9 @@ class AuthController:
     def sso_login(
         self,
         payload: SSOLoginRequest,
-        forwarded_email: str | None = None,
-        forwarded_name: str | None = None,
         response: Response | None = None,
     ) -> TokenResponse:
-        sso_info = self.service.resolve_sso_user_info(
-            payload,
-            forwarded_email=forwarded_email,
-            forwarded_name=forwarded_name,
-        )
+        sso_info = self.service.resolve_sso_user_info(payload)
         user = self.service.authenticate_sso(sso_info)
         self.service.mark_signed_in(user)
         access_token, refresh_token = self.service.create_token_pair(user)

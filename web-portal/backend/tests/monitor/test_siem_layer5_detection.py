@@ -19,7 +19,7 @@ K8S_LAYER5_DIR = REPO_ROOT / "k8s" / "siem" / "layer5-detection"
 
 
 class TestLayer5DetectionAndVisualizationManifests:
-    """Verify K3s Grafana SIEM Dashboards, Sigma Rules LogsQL CronJob, and Falco Fast-Track Relay."""
+    """Verify K3s Grafana SIEM Dashboards, and Sigma Rules LogsQL CronJob manifests."""
 
     def test_all_layer5_k8s_manifests_are_valid_yaml(self):
         expected_files = [
