@@ -14,7 +14,7 @@ from pathlib import Path
 
 from vlab.errors import NoAccessError, VlabError
 from vlab.identity import check_private
-from vlab.tools import require
+from vlab.tools import INSTALL, require
 
 MIN_VERSION = (3, 11)
 CANNOT_GET_DATA_KEY = 128  # exit code ของ sops เมื่อไม่มีกุญแจไหนไขได้
@@ -28,12 +28,25 @@ def _run(args: list[str], cwd: Path, key_file: Path | None = None, stdin: str = 
     if key_file is not None:
         check_private(key_file)
         env["SOPS_AGE_KEY_FILE"] = str(key_file)
-    return subprocess.run([tool, *args], cwd=cwd, env=env, input=stdin, capture_output=True, encoding="utf-8")
+    try:
+        result = subprocess.run([tool, *args], cwd=cwd, env=env, input=stdin, capture_output=True, encoding="utf-8")
+    except OSError as error:  # ไฟล์โปรแกรมเสียหรือผิดสถาปัตยกรรม
+        raise _broken(tool) from error
+    if result.returncode < 0:  # โดน signal เช่นไฟล์โปรแกรมโหลดมาไม่ครบ
+        raise _broken(tool)
+    return result
+
+
+def _broken(tool: str) -> VlabError:
+    return VlabError(f"sops at {tool} does not run. The file may be damaged or incomplete.", f"Install it again: {INSTALL['sops']}")
 
 
 def check_version(cwd: Path) -> None:
-    found = re.search(r"(\d+)\.(\d+)", _run(["--version"], cwd).stdout)
-    if not found or (int(found[1]), int(found[2])) < MIN_VERSION:
+    result = _run(["--version"], cwd)
+    found = re.search(r"(\d+)\.(\d+)", result.stdout)
+    if result.returncode != 0 or not found:
+        raise _broken(require("sops"))
+    if (int(found[1]), int(found[2])) < MIN_VERSION:
         raise VlabError("vlab needs sops 3.11 or newer.", "Update it: https://github.com/getsops/sops/releases")
 
 

@@ -123,3 +123,22 @@ def test_missing_tool_says_how_to_install(dev, people, monkeypatch, tmp_path):
         sops.read(dev, people["pete"])
     assert "sops is not installed" in error.value.message
     assert "Install it" in error.value.hint
+
+
+@pytest.mark.parametrize(
+    ("program", "message"),
+    [
+        (b"\x7fELF broken", "does not run"),  # โหลดมาไม่ครบ
+        (b"#!/bin/sh\nkill -SEGV $$\n", "does not run"),
+        (b"#!/bin/sh\nexit 0\n", "does not run"),
+        (b"#!/bin/sh\necho sops 3.10.2\n", "3.11 or newer"),
+    ],
+)
+def test_broken_sops_is_not_reported_as_old(tmp_path, monkeypatch, program, message):
+    tool = tmp_path / "bin" / "sops"
+    tool.parent.mkdir()
+    tool.write_bytes(program)
+    tool.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tool.parent}{os.pathsep}{os.environ['PATH']}")
+    with pytest.raises(VlabError, match=message):
+        sops.check_version(tmp_path)
