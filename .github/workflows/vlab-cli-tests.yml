@@ -1,16 +1,8 @@
-# รัน pytest ของ vlab CLI ทุก PR / push ที่แตะ vlab-cli
+# เทสของ vlab CLI ถูกเรียกจาก ci.yml
 name: vlab CLI tests
 
 on:
-  pull_request:
-    paths:
-      - "vlab-cli/**"
-      - ".github/workflows/vlab-cli-tests.yml"
-  push:
-    branches: [main]
-    paths:
-      - "vlab-cli/**"
-      - ".github/workflows/vlab-cli-tests.yml"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -20,6 +12,7 @@ jobs:
   test:
     name: vlab CLI (Python ${{ matrix.python }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -29,8 +22,10 @@ jobs:
       run:
         working-directory: vlab-cli
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: ${{ matrix.python }}
       # ตรึงเวอร์ชันและ checksum ให้ตรงกับที่ลองในเครื่อง
@@ -50,12 +45,15 @@ jobs:
   test-macos:
     name: vlab CLI (macOS)
     runs-on: macos-15
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: vlab-cli
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
       - run: brew install sops age

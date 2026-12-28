@@ -24,6 +24,7 @@ CATEGORIES = {
                r"|sensorstream/",
     "frontend": r"web-portal/frontend/",
     "scan_runner": r"scan-runner/",
+    "vlab_cli": r"vlab-cli/",
     "infra": r"(terraform|sensorstream/terraform|cloudflare-worker|ansible|k8s)/",
     "ansible": r"(ansible|k8s/siem)/",
     "lint": "|".join(LINT.values()),
@@ -32,6 +33,7 @@ CATEGORIES = {
 # job ใน ci.yml ที่ต้องสำเร็จทุกครั้ง / ที่รันเฉพาะเมื่อหมวดเป็น true
 ALWAYS = ("changes", "secret-scan")
 GATED = {"backend": "backend", "frontend": "frontend", "scan-runner": "scan_runner",
+         "vlab-cli": "vlab_cli",
          "infra": "infra", "ansible": "ansible", "lint": "lint"}
 
 

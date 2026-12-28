@@ -11,6 +11,7 @@
 | Backend (`backend-tests.yml`) | backend, ไฟล์ SIEM, `k8s/auth`, `sensorstream` | รัน |
 | Frontend (`frontend-tests.yml`) | `web-portal/frontend` | รัน |
 | Scan runner | `scan-runner` | รัน |
+| vlab CLI (Linux และ macOS) | `vlab-cli` | รัน |
 | Infra (Terraform, Worker, Ansible, K8s) | `terraform`, `sensorstream/terraform`, `cloudflare-worker`, `ansible`, `k8s` | รัน |
 | Ansible (รัน playbook จริงบน runner) | `ansible`, `k8s/siem` | รัน |
 | Lint | `.py` หรือไฟล์ `.ts/.tsx/.js/.jsx` ของ frontend | ข้าม (ไม่มีรายการไฟล์) |
