@@ -8,7 +8,7 @@ constraint ของ Postgres ใช้ SQLite ไม่ได้)
 - สร้าง schema ใหม่จาก model ทุกครั้งที่เริ่มรัน
 - แต่ละเทสอยู่ใน transaction ที่ rollback ทิ้งตอนจบ ข้อมูลไม่ค้าง
   (join_transaction_mode="create_savepoint" ทำให้ db.commit() ในโค้ดจริงกลายเป็น savepoint)
-- ต่อ DB ไม่ได้ → เทสที่ใช้ db ถูก skip ส่วนเทสที่ไม่ใช้ DB ยังรันได้
+- ต่อ DB ไม่ได้ → เทสที่ใช้ db ถูก skip (ใน CI ที่มี env CI จะ fail) ส่วนเทสที่ไม่ใช้ DB ยังรันได้
 เปลี่ยน DB ได้ด้วย env TEST_DATABASE_URL (ชื่อ DB ต้องลงท้ายด้วย _test กันลบข้อมูลจริง)
 
 ตารางสรุป: Group = บรรทัดแรกของ docstring ของ class, Case = บรรทัดแรกของ docstring ของเทส
@@ -74,8 +74,6 @@ def default_settings(monkeypatch):
 
 @pytest.fixture
 def service():
-    from app.services.session_service import SessionService
-
     # builder ไม่ใช้ db / repository เลยส่ง None ได้
     return SessionService(db=None, session_repository=None,
                           lab_repository=None, lab_image_repository=None)
@@ -131,7 +129,9 @@ def db_engine():
         with engine.connect():
             pass
     except OperationalError as e:
-        pytest.skip(f"test database not available: {e.orig}")
+        # ใน CI ต้องแดง: skip ทำให้ job เขียวทั้งที่ไม่ได้ทดสอบ
+        report = pytest.fail if os.getenv("CI") else pytest.skip
+        report(f"test database not available: {e.orig}")
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     yield engine

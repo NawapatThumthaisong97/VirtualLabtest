@@ -3,7 +3,7 @@ Automated verification tests for SIEM Layer 4: Storage & Retention (Dual-Tier)
 - Tier 1 (Hot Storage): VictoriaLogs on K3s (7-14 days retention, Schema-less, low RAM, fast LogsQL search)
 - Tier 2 (Cold Storage): AWS S3 .parquet Archival (90 days - 1 year retention, compressed .parquet format)
 - Dual-Tier fan-out from Layer 3 Vector Aggregator
-- Live CI Verification (when SIEM_CI_LIVE=1): ingests & queries real VictoriaLogs (:9428) and S3 .parquet Gateway (:9000)
+- Live CI Verification (when SIEM_CI_LIVE=1): ingests & queries real VictoriaLogs (:9428) and a local-only S3 .parquet gateway (:9000)
 """
 
 import json
@@ -110,9 +110,9 @@ class TestLayer4DualTierStorageManifests:
         assert "s3-cold-storage.siem-system.svc.cluster.local:9000" in cold_sink["uri"]
         assert cold_sink["inputs"] == ["exclude_web_requests"]
 
-    @pytest.mark.skipif(os.getenv("SIEM_CI_LIVE") != "1", reason="Runs against live VictoriaLogs & S3 Parquet containers in CI")
+    @pytest.mark.skipif(os.getenv("SIEM_CI_LIVE") != "1", reason="Runs against the live VictoriaLogs container & local-only S3 gateway in CI")
     def test_live_ci_victorialogs_and_s3_parquet_cold_storage(self):
-        """Verifies real VictoriaLogs ingestion/LogsQL search (:9428) and real S3 .parquet PAR1 archive (:9000)."""
+        """Verifies real VictoriaLogs ingestion/LogsQL search (:9428) and the local-only .parquet PAR1 gateway (:9000), not AWS S3."""
         ecs_events = [
             {
                 "severity": "CRITICAL",
@@ -168,7 +168,7 @@ class TestLayer4DualTierStorageManifests:
         assert len(lines) >= 1
         assert "/etc/shadow" in lines[0].get("_msg", "")
 
-        # 2. Archive to real S3 Cold Storage .parquet Gateway (:9000)
+        # 2. Archive to the local-only .parquet gateway (:9000)
         s3_req = urllib.request.Request(
             "http://127.0.0.1:9000/ingest",
             data=json.dumps(ecs_events).encode("utf-8"),
