@@ -348,17 +348,6 @@ async def domain_exception_handler(request, exc: DomainError):
     )
 
 
-@app.exception_handler(RequestValidationError)
-async def request_validation_exception_handler(request, exc: RequestValidationError):
-    logger.warning("Request validation failed")
-    return JSONResponse(
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-        content=error_response_content(
-            "validation_error", "Request validation failed"
-        ),
-    )
-
-
 @app.exception_handler(StarletteHTTPException)
 async def http_exception_handler(request, exc: StarletteHTTPException):
     message = str(exc.detail)
@@ -384,21 +373,13 @@ async def validation_exception_handler(request, exc: RequestValidationError):
     error_msg = first_error.get("msg", "Validation error")
     
     message = f"Invalid {field_name}: {error_msg}"
-    
+
     logger.warning(f"Validation error: {message}")
-    
+
+    # ไม่ใส่ exc.errors() (มี field "input" = ค่าดิบที่ client ส่งมา) ลง response กัน echo input กลับ
     return JSONResponse(
         status_code=status.HTTP_400_BAD_REQUEST,
-        content={
-            "success": False,
-            "message": message,
-            "data": None,
-            "error": {
-                "code": "validation_error",
-                "message": message,
-                "details": errors,  # รายละเอียดเต็มสำหรับ debug
-            },
-        },
+        content=error_response_content("validation_error", message),
     )
 
 
