@@ -1,0 +1,63 @@
+# Dependabot: อัปเดต dependency อัตโนมัติ + รับ security update (เปิด alerts ใน repo settings แล้ว)
+# คุมเฉพาะแอปจริง (backend, frontend, sensorstream) + github-actions เลี่ยง PR noise จาก sample/docker
+version: 2
+updates:
+  # backend ใช้ชื่อไฟล์ requirement.txt (เอกพจน์) — ถ้า Dependabot ไม่เจอ manifest ให้เปลี่ยน directory/ชื่อไฟล์
+  - package-ecosystem: "pip"
+    directory: "/web-portal/backend"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+    labels:
+      - "dependencies"
+
+  - package-ecosystem: "pip"
+    directory: "/sensorstream/bridge"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "deps"
+    labels:
+      - "dependencies"
+
+  - package-ecosystem: "pip"
+    directory: "/sensorstream/camera"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "deps"
+    labels:
+      - "dependencies"
+
+  - package-ecosystem: "pip"
+    directory: "/sensorstream/edge_agent"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "deps"
+    labels:
+      - "dependencies"
+
+  - package-ecosystem: "npm"
+    directory: "/web-portal/frontend"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+    labels:
+      - "dependencies"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "ci"
+    labels:
+      - "dependencies"
