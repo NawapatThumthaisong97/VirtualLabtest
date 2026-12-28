@@ -25,6 +25,9 @@ webhook_secret = "your-webhook-secret-token-here"
 # Name of the R2 bucket to create
 bucket_name = "film-mini-project"
 
+# false = bucket มีอยู่แล้ว ไม่สร้างใหม่และไม่แตะ CORS เดิม (เช่น vlab-1)
+manage_bucket = true
+
 # Production Domain Configuration (optional)
 # Add your custom domain for CORS access
 # Leave empty to allow only localhost origins
