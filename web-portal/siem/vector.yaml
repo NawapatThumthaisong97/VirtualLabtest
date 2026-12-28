@@ -1,0 +1,61 @@
+# ส่ง security log ของเว็บ (backend + nginx) ไป web-ingest ใน siem-system
+# SIEM ล่ม: หยุดอ่านไฟล์ไว้ก่อน แล้วส่งต่อจากจุดเดิม (ไฟล์เก็บได้ 40 MB เก่ากว่านั้นหาย) เว็บไม่รอ
+# ไม่ใช้ disk buffer: Vector 0.42 และ 0.53 ค้าง event ท้ายชุดไว้จนกว่าจะมี event ใหม่ alert จึงมาช้าหรือพลาด
+data_dir: /var/lib/vector
+
+sources:
+  backend_security_log:
+    type: file
+    include:
+      - /var/log/vlab/security.jsonl*
+    read_from: beginning
+  nginx_access_log:
+    type: syslog
+    mode: udp
+    address: 127.0.0.1:5514
+
+transforms:
+  backend_events:
+    type: remap
+    inputs: [backend_security_log]
+    drop_on_error: true
+    source: . = object!(parse_json!(string!(.message)))
+  nginx_events:
+    type: remap
+    inputs: [nginx_access_log]
+    drop_on_error: true
+    source: |
+      req = object!(parse_json!(string!(.message)))
+      req.status = to_int!(req.status)
+      email = r'[\w.+-]+@[\w.-]+'
+      req.path = replace(decode_percent!(req.path), email, "[REDACTED_EMAIL]")
+      req.user_agent = replace(string!(req.user_agent), email, "[REDACTED_EMAIL]")
+      time = del(req.time)
+      . = {
+        "_time": time,
+        "source": "web-portal-nginx",
+        "category": "INFRASTRUCTURE",
+        "eventType": "WEB_REQUEST",
+        "severity": "INFO",
+        "message": join!([req.method, req.path, to_string(req.status)], " "),
+        "metadata": { "http": req }
+      }
+
+sinks:
+  web_ingest:
+    type: http
+    inputs: [backend_events, nginx_events]
+    uri: "${SIEM_WEB_INGEST_URL}"
+    method: post
+    encoding:
+      codec: json
+    auth:
+      strategy: basic
+      user: web-portal
+      password: "${SIEM_WEB_INGEST_TOKEN}"
+    batch:
+      max_events: 100
+      timeout_secs: 1
+    # จำตำแหน่งในไฟล์เมื่อส่งถึงแล้วเท่านั้น
+    acknowledgements:
+      enabled: true

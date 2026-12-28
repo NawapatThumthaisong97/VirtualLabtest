@@ -99,6 +99,9 @@ siem_collector_token: <SIEM_COLLECTOR_TOKEN_OR_DEFAULT>
 # S3 Bucket สำหรับเก็บ Cold Storage Logs (.parquet)
 siem_s3_bucket: <SIEM_S3_BUCKET_NAME>
 siem_s3_region: ap-southeast-1
+# ส่ง security log ของเว็บเข้า SIEM (ตรวจ OWASP Top 10) ลบบรรทัดนี้ = ปิด ต้องตรงกับ Secret siem-web-ingest
+# สร้างด้วย python3 -c 'import secrets;print(secrets.token_urlsafe(48))'
+# vault_siem_web_ingest_token: <TOKEN>
 
 # --- lab gateway (docs/AWS_LAB_GATEWAY.md) — รหัสลับร่วมระหว่าง backend กับ Traefik บน vlab-ts-router
 # ค่าเดียวกันใช้ทั้ง role web-service (LAB_GATEWAY_TOKEN) และ role lab-gateway (X-Gateway-Token)

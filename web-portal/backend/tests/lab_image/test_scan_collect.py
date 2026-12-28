@@ -103,6 +103,16 @@ class TestFillPortsFromImage:
         assert image.status is ImageStatus.APPROVED
         assert NO_PORTS_WARNING in image.scan_summary["warnings"]
 
+    def test_failed_scan_is_a_security_event(self, db, k8s, fake_r2, scanned, monkeypatch):
+        """FAIL: the SIEM gets one event with the image ID and reasons (supply chain signal)"""
+        events = []
+        monkeypatch.setattr("app.services.scan_reconciler.write_event", events.append)
+        image = scanned(verdict="FAIL")
+        reconcile(db, k8s, fake_r2)
+        (event,) = events
+        assert event["eventType"] == "LAB_IMAGE_SCAN_FAILED"
+        assert str(image.id) in event["message"]
+
     def test_failed_scan_does_not_touch_ports(self, db, k8s, fake_r2, scanned):
         """FAIL: ports stay empty and no port warning is added (the image is not usable anyway)"""
         image = scanned(verdict="FAIL", exposed=[8080])

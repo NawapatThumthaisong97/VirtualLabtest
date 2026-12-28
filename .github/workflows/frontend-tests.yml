@@ -1,0 +1,34 @@
+# type check + build + vitest ทั้งหมดของ frontend ถูกเรียกจาก ci.yml เมื่อ PR แตะ web-portal/frontend และทุก push เข้า main
+name: Frontend tests
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    name: Frontend build & unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: web-portal/frontend
+
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web-portal/frontend/package-lock.json
+
+      - run: npm ci
+      - run: npm run build
+      - run: npm test

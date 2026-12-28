@@ -1,0 +1,7 @@
+# ติดตั้งและวิธีใช้: docs/SECRET_SCANNING.md
+repos:
+  - repo: https://github.com/betterleaks/betterleaks
+    rev: bc75d2b1c15aa90276023ec7fd4c61ef5853af76 # frozen: v2.0.3
+    hooks:
+      - id: betterleaks
+        args: [--confidence=medium, --config=.betterleaks.toml]

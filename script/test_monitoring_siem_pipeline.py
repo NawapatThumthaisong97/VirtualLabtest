@@ -9,10 +9,13 @@ if hasattr(sys.stdout, "reconfigure"):
 API_BASE_URL = os.environ.get("API_BASE_URL", "http://localhost:8000/api")
 INGEST_ENDPOINT = f"{API_BASE_URL}/v1/logs"
 METRICS_ENDPOINT = f"{API_BASE_URL}/v1/metrics"
-AUTH_TOKEN = os.environ.get(
-    "AUTH_TOKEN",
-    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjOGNlYWQ5YS1hNDc2LTQ5MzQtYTY3ZS03ODhiZjUzZThiYTgiLCJlbWFpbCI6ImFkbWluQGV4YW1wbGUuY29tIiwibmFtZSI6IkFkbWluIFVzZXIiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoiYWNjZXNzIiwiaWF0IjoxNzkyMzM1Mzk5LCJleHAiOjIxMDc2OTUzOTl9.Mpo-X7FyUMGeNTAR9zGR-ecUxAI5Aq1QX_x8at-J7uY"
-)
+AUTH_TOKEN = os.environ.get("AUTH_TOKEN")
+if not AUTH_TOKEN:
+    sys.exit(
+        "ERROR: AUTH_TOKEN is not set.\n"
+        '  bash:       export AUTH_TOKEN="<token>"\n'
+        '  PowerShell: $env:AUTH_TOKEN = "<token>"'
+    )
 
 print("=" * 66)
 print("   SIEM-Ready Log Forwarding & Infrastructure Metrics Test Suite   ")

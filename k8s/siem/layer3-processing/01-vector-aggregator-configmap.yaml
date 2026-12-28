@@ -63,7 +63,10 @@ data:
           mitre_technique = "None"
           risk_score = 10
 
-          msg_lower = downcase(raw_msg)
+          # log ของเว็บมีข้อความจากคนนอก (เช่น path ที่มี /etc/shadow) ห้ามจับคู่ IOC ไม่งั้นปลอม alert ของ container ได้
+          # ให้ Sigma rule ของเว็บตัดสินแทน
+          is_web = ev_type == "WEB_REQUEST" || ev_type == "LAB_IMAGE_SCAN_FAILED"
+          msg_lower = if is_web { "" } else { downcase(raw_msg) }
           if contains(msg_lower, "198.51.100.24") || contains(msg_lower, "c2-botnet.darknet.io") {
             ioc_matched = true
             ioc_value = if contains(msg_lower, "198.51.100.24") { "198.51.100.24" } else { "c2-botnet.darknet.io" }
@@ -181,6 +184,9 @@ data:
             }
           }
 
+          # เวลาที่เกิดจริงของ log เว็บ (VictoriaLogs ใช้ _time) ส่งช้าหลัง SIEM ล่มจะไม่กองเป็นเวลาเดียวจนนับผิด
+          event_time = ._time
+
           # 5. Output Unified Payload (Preserves Backend API Contract + Full ECS Document in metadata.ecs)
           . = {
             "severity": sev,
@@ -211,6 +217,18 @@ data:
               "fast_track": fast
             }
           }
+          if is_web && is_string(event_time) { ._time = event_time }
+          if is_web && is_object(meta.http) {
+            .metadata.http = meta.http
+            .metadata.ecs.source.ip = meta.http.client_ip
+          }
+
+      # Web requests stay in VictoriaLogs (14 days) only: they carry client IPs and are high volume
+      exclude_web_requests:
+        type: filter
+        inputs:
+          - ecs_normalize_and_enrich
+        condition: '.eventType != "WEB_REQUEST"'
 
       # 2.4 Filter events destined for Central PostgreSQL Control Plane
       # Preserves routine INFO system logs in VictoriaLogs (hot tier) & S3 (cold tier)
@@ -219,7 +237,7 @@ data:
         type: filter
         inputs:
           - ecs_normalize_and_enrich
-        condition: '.eventType != "SYSTEM_LOG" || includes(["WARNING", "ERROR", "CRITICAL"], .severity)'
+        condition: '(.eventType != "SYSTEM_LOG" || includes(["WARNING", "ERROR", "CRITICAL"], .severity)) && .eventType != "WEB_REQUEST"'
 
     # ---------------------
     # 3. SINKS (Deliver Normalized ECS Events to Layer 4 Dual-Tier Storage & Control Plane)
@@ -244,7 +262,7 @@ data:
       aws_s3_cold_storage_parquet:
         type: http
         inputs:
-          - ecs_normalize_and_enrich
+          - exclude_web_requests
         uri: "${SIEM_S3_PARQUET_ENDPOINT:-http://s3-cold-storage.siem-system.svc.cluster.local:9000/archive}"
         method: post
         encoding:

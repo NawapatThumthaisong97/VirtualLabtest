@@ -29,6 +29,15 @@
     quiet: true
   when: webservice_lab_gateway_enabled | bool
 
+- name: Validate SIEM web ingest token
+  ansible.builtin.assert:
+    that:
+      - webservice_siem_web_ingest_token | length >= 32
+      - webservice_siem_web_ingest_token is match('^[A-Za-z0-9_-]+$')
+    fail_msg: "vault_siem_web_ingest_token ต้องยาว >= 32 ตัว ใช้แค่ A-Z a-z 0-9 _ -"
+    quiet: true
+  when: webservice_siem_web_ingest_token | length > 0
+
 # ---------- Docker ----------
 # ติดตั้งจาก repo ทางการของ Docker ไม่ใช้ docker.io ของ Ubuntu
 # เพราะตัวนั้นเก่าและไม่มี compose v2 plugin ติดมาด้วย
@@ -197,7 +206,7 @@
 
 - name: Build and start web-portal stack
   ansible.builtin.command:
-    cmd: docker compose -f docker-compose.prod.yml up -d --build
+    cmd: docker compose {{ webservice_compose_files }} up -d --build
     chdir: "{{ webservice_dir }}"
   register: compose_up
   changed_when: "'Started' in compose_up.stderr or 'Created' in compose_up.stderr"

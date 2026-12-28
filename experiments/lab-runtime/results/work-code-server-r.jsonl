@@ -1,0 +1,22 @@
+{"kind": "work", "image": "code-server", "variant": "runc", "work": "git", "median": 0.57, "all": [1.41, 0.54, 0.57]}
+{"kind": "work", "image": "code-server", "variant": "runc", "work": "terminal", "median": 0.88, "all": [0.88, 0.82, 1.59]}
+{"kind": "ram-after-work", "image": "code-server", "variant": "runc", "mb": 78}
+{"kind": "work", "image": "code-server", "variant": "runc-hard", "work": "git", "median": 0.45, "all": [0.61, 0.43, 0.45]}
+{"kind": "work", "image": "code-server", "variant": "runc-hard", "work": "terminal", "median": 0.83, "all": [0.83, 0.84, 0.72]}
+{"kind": "ram-after-work", "image": "code-server", "variant": "runc-hard", "mb": 64}
+{"kind": "work", "image": "code-server", "variant": "runc-userns", "work": "git", "median": 0.4, "all": [1.13, 0.37, 0.4]}
+{"kind": "work", "image": "code-server", "variant": "runc-userns", "work": "terminal", "median": 1.42, "all": [1.25, 1.89, 1.42]}
+{"kind": "ram-after-work", "image": "code-server", "variant": "runc-userns", "mb": 55}
+{"kind": "work", "image": "code-server", "variant": "runsc", "error": "rc=1 sudo: effective uid is not 0, is /usr/bin/sudo on a file system with the 'nosuid' option set or an NFS file system without root privileges?\ncommand terminated with exit code 1\n"}
+{"kind": "work", "image": "r", "variant": "runc", "work": "install-pkg", "median": 8.52, "all": [7.9, 8.87, 8.52]}
+{"kind": "work", "image": "r", "variant": "runc", "work": "model", "median": 1.82, "all": [1.82, 2.35, 1.75]}
+{"kind": "ram-after-work", "image": "r", "variant": "runc", "mb": 72}
+{"kind": "work", "image": "r", "variant": "runc-hard", "work": "install-pkg", "median": 7.54, "all": [9.13, 7.26, 7.54]}
+{"kind": "work", "image": "r", "variant": "runc-hard", "work": "model", "median": 1.77, "all": [2.3, 1.77, 1.68]}
+{"kind": "ram-after-work", "image": "r", "variant": "runc-hard", "mb": 51}
+{"kind": "work", "image": "r", "variant": "runc-userns", "work": "install-pkg", "median": 8.16, "all": [8.16, 7.89, 8.32]}
+{"kind": "work", "image": "r", "variant": "runc-userns", "work": "model", "median": 2.04, "all": [2.24, 1.71, 2.04]}
+{"kind": "ram-after-work", "image": "r", "variant": "runc-userns", "mb": 51}
+{"kind": "work", "image": "r", "variant": "runsc", "work": "install-pkg", "median": 20.24, "all": [22.64, 18.8, 20.24]}
+{"kind": "work", "image": "r", "variant": "runsc", "work": "model", "median": 4.33, "all": [7.15, 3.96, 4.33]}
+{"kind": "ram-after-work", "image": "r", "variant": "runsc", "mb": 80}

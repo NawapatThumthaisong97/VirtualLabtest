@@ -109,7 +109,7 @@ jobs:
               - ".github/workflows/backend-tests.yml"
 
   session:
-    name: Sky launch & session tests      # ชื่อเดิม ห้ามเปลี่ยน (ruleset ผูกด้วยชื่อนี้)
+    name: Sky launch & session tests      # ruleset ผูกที่ ci-ok ตัวเดียว (docs/CI.md)
     needs: changes
     if: needs.changes.outputs.backend == 'true' || github.event_name != 'pull_request'
     # ... steps เดิม ...
@@ -313,7 +313,7 @@ jobs:
 | กฎ | ค่า |
 |---|---|
 | Require a pull request | 1 approval, dismiss stale approvals, require review from Code Owners |
-| Required status checks | `Sky launch & session tests`, `Course & RBAC tests`, `Prewarm & class schedule tests`, `Monitor & SIEM telemetry tests`, `SSO & JWT auth tests`, `Lab image upload (R2) tests`, `Admin tests`, `Frontend lint, test & build`, `Images OK`, `Render & validate manifests` |
+| Required status checks | `ci-ok` (ดู [CI.md](CI.md)), `Images OK`, `Render & validate manifests` |
 | Block force pushes / deletions | เปิด |
 | Bypass list | GitHub App `vlab-deploy-bot` (ถ้า repo ส่วนตัวใส่ App ไม่ได้ ให้ใช้ deploy key แบบ write แทน) |
 

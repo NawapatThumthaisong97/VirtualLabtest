@@ -1,0 +1,151 @@
+# รับ security log ของเว็บจากเครื่อง webservice (web-portal/docker-compose.siem.yml) แล้วส่งต่อเข้า NATS
+# แยกเป็น Deployment ของตัวเอง: ไม่มี Secret siem-web-ingest = pod นี้ไม่ start อย่างเดียว ส่วนอื่นของ SIEM ไม่กระทบ
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-ingest-config
+  namespace: siem-system
+  labels:
+    app.kubernetes.io/name: web-ingest
+    app.kubernetes.io/component: web-log-receiver
+    app.kubernetes.io/part-of: vlab-siem
+    vlab.siem/layer: "3-processing"
+data:
+  web-ingest.yaml: |
+    data_dir: /var/lib/vector
+    sources:
+      web_portal_http:
+        type: http_server
+        address: 0.0.0.0:9100
+        path: /web
+        auth:
+          username: web-portal
+          password: "${SIEM_WEB_INGEST_TOKEN}"
+        decoding:
+          codec: json
+    transforms:
+      # token นี้ส่งได้แค่ event ของเว็บ เครื่อง webservice โดนยึดก็ปลอม alert ของ cluster ไม่ได้
+      web_events_only:
+        type: filter
+        inputs: [web_portal_http]
+        condition: 'includes(["WEB_REQUEST", "LAB_IMAGE_SCAN_FAILED"], .eventType) && includes(["web-portal-backend", "web-portal-nginx"], .source)'
+      fixed_fields:
+        type: remap
+        inputs: [web_events_only]
+        source: |
+          sev = if .eventType == "LAB_IMAGE_SCAN_FAILED" { "WARNING" } else { "INFO" }
+          msg = truncate(to_string(.message) ?? "", 1000)
+          http = if is_object(.metadata.http) { .metadata.http } else { {} }
+          time = ._time
+          . = {
+            "source": .source,
+            "eventType": .eventType,
+            "category": "INFRASTRUCTURE",
+            "severity": sev,
+            "message": msg,
+            "metadata": { "http": http }
+          }
+          if is_string(time) { ._time = time }
+      # client เดียวยิงรัว ๆ ต้องไม่เบียด alert ของ cluster ที่ใช้ aggregator ตัวเดียวกัน (rule นับไม่เกิน 20 ครั้ง)
+      limit_per_client:
+        type: throttle
+        inputs: [fixed_fields]
+        key_field: "{{ metadata.http.client_ip }}"
+        threshold: 600
+        window_secs: 60
+    sinks:
+      nats_web_logs:
+        type: nats
+        inputs: [limit_per_client]
+        url: "nats://nats-jetstream.siem-system.svc.cluster.local:4222"
+        subject: siem.logs.web
+        encoding:
+          codec: json
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-ingest
+  namespace: siem-system
+  labels:
+    app.kubernetes.io/name: web-ingest
+    app.kubernetes.io/component: web-log-receiver
+    app.kubernetes.io/part-of: vlab-siem
+    vlab.siem/layer: "3-processing"
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/name: web-ingest
+  ports:
+    - name: http
+      port: 9100
+      targetPort: 9100
+      nodePort: 30910
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-ingest
+  namespace: siem-system
+  labels:
+    app.kubernetes.io/name: web-ingest
+    app.kubernetes.io/component: web-log-receiver
+    app.kubernetes.io/part-of: vlab-siem
+    vlab.siem/layer: "3-processing"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: web-ingest
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: web-ingest
+        app.kubernetes.io/component: web-log-receiver
+        app.kubernetes.io/part-of: vlab-siem
+        vlab.siem/layer: "3-processing"
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: web-ingest
+          image: timberio/vector:0.42.0-debian
+          imagePullPolicy: IfNotPresent
+          args: ["--config", "/etc/web-ingest/web-ingest.yaml"]
+          env:
+            - name: SIEM_WEB_INGEST_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: siem-web-ingest
+                  key: token
+          ports:
+            - containerPort: 9100
+          readinessProbe:
+            tcpSocket:
+              port: 9100
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 65534
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 20m
+              memory: 48Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+          volumeMounts:
+            - name: config
+              mountPath: /etc/web-ingest
+              readOnly: true
+            - name: data
+              mountPath: /var/lib/vector
+      volumes:
+        - name: config
+          configMap:
+            name: web-ingest-config
+        - name: data
+          emptyDir: {}

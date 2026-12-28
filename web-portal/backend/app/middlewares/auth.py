@@ -27,7 +27,9 @@ def get_current_user(
         raise InvalidTokenError("ต้องแนบ Authorization: Bearer <token> หรือ Authentication Cookie")
 
     service = AuthService(db, UserRepository(db))
-    return service.get_user_from_token(token)
+    user = service.get_user_from_token(token)
+    request.state.user_id = user.id  # security log ใช้แยกว่าใครยิง (เก็บเป็นรหัสแฝง)
+    return user
     """
     Get current user (required auth)
     

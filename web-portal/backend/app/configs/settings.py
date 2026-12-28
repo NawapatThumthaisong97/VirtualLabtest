@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     # token ของตัวส่ง log SIEM (Vector / Falco / Sigma ใน namespace siem-system) ใช้ได้กับ POST /api/v1/logs อย่างเดียว
     # ว่าง = ปิด (ส่งได้เฉพาะ JWT admin) ต้องยาว ≥ 32 ตัว ไม่ใช่ SECRET_KEY — หลุดไปแย่สุดคือยิง log ปลอม
     SIEM_COLLECTOR_TOKEN: Optional[str] = None
+    # ไฟล์ security log ของเว็บ (JSON ต่อบรรทัด) ให้ Vector ส่งเข้า SIEM ว่าง = ปิด ไม่ใส่ middleware เลย
+    SECURITY_LOG_PATH: str = ""
 
     # Cookie Security Settings
     AUTH_COOKIE_SECURE: bool = False  # True ใน Production (HTTPS) / False ใน Dev (HTTP/Tailscale)

@@ -62,10 +62,8 @@ class AuthService:
     def resolve_sso_user_info(
         self,
         payload: SSOLoginRequest,
-        forwarded_email: str | None = None,
-        forwarded_name: str | None = None,
     ) -> SSOUserInfo:
-        """ดึงข้อมูลผู้ใช้จาก Google OAuth2 (code / id_token / access_token) หรือจาก SSO callback"""
+        """ดึงข้อมูลผู้ใช้จาก Google OAuth2 (code / id_token)"""
         adapter = sso_adapter_module.sso_adapter
 
         if payload.code:
@@ -74,27 +72,11 @@ class AuthService:
             )
         elif payload.id_token:
             sso_info = adapter.verify_id_token(payload.id_token)
-        elif payload.access_token:
-            sso_info = adapter.fetch_user_info(payload.access_token)
-        elif payload.email or forwarded_email:
-            raw_email = (payload.email or forwarded_email or "").strip()
-            raw_name = (payload.name or forwarded_name or "").strip()
-            sso_info = SSOUserInfo(
-                email=raw_email,
-                name=raw_name,
-                email_verified=payload.email_verified,
-                student_id=payload.student_id,
-            )
         else:
-            raise SSOAuthenticationError(
-                "ต้องส่ง code, id_token, access_token หรือข้อมูลผู้ใช้จากระบบ SSO"
-            )
+            raise SSOAuthenticationError("ต้องส่ง code หรือ id_token จากระบบ SSO")
 
         if not sso_info.email_verified:
             raise SSOAuthenticationError("อีเมลจากระบบ SSO ยังไม่ได้รับการยืนยัน")
-
-        if payload.student_id and not sso_info.student_id:
-            sso_info.student_id = payload.student_id.strip() or None
 
         return sso_info
 
@@ -133,9 +115,6 @@ class AuthService:
             if clean_name and clean_name != user.name:
                 user.name = clean_name
                 updated = True
-            if sso_info.student_id and not user.student_id:
-                user.student_id = sso_info.student_id.strip()
-                updated = True
             if updated:
                 self.user_repo.save(user)
                 self.db.commit()
@@ -146,9 +125,7 @@ class AuthService:
         local_part = email.split("@", 1)[0]
         display_name = (sso_info.name or "").strip() or local_part
 
-        student_id = (sso_info.student_id or "").strip() or None
-        if student_id is None and local_part.isdigit():
-            student_id = local_part
+        student_id = local_part if local_part.isdigit() else None
         if student_id and self.user_repo.find_by_login(student_id) is not None:
             student_id = None
 

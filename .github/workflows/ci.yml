@@ -1,0 +1,96 @@
+# ตัวรวมของ CI ตั้งให้ ci-ok เป็น required check ตัวเดียว (ดู docs/CI.md)
+# ไม่มี path / branch filter: ทุก PR ต้องได้ผล ci-ok ส่วนจะรันอะไร .github/scripts/ci.py เป็นตัวตัดสิน
+name: CI
+
+on:
+  pull_request:
+    # edited: การเปลี่ยน base ทำให้ไฟล์และช่วง commit ที่ต้องตรวจเปลี่ยน
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+  # ไม่มี workflow_dispatch: รอบสั่งเองข้าม lint และสแกน commit แต่จะได้ ci-ok เขียวชื่อเดียวกันบน SHA เดียวกัน
+
+permissions:
+  contents: read
+
+# PR เดียวกันยกเลิกรอบเก่า ส่วน push เข้า main แยกตาม sha จึงไม่ยกเลิกกัน
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: Changed paths
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.changes.outputs.backend }}
+      frontend: ${{ steps.changes.outputs.frontend }}
+      scan_runner: ${{ steps.changes.outputs.scan_runner }}
+      infra: ${{ steps.changes.outputs.infra }}
+      lint: ${{ steps.changes.outputs.lint }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Test the CI scripts
+        run: python3 -m unittest discover -s .github/scripts -v
+
+      - name: Find changed categories
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 .github/scripts/ci.py changes
+
+  backend:
+    name: Backend
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    uses: ./.github/workflows/backend-tests.yml
+
+  frontend:
+    name: Frontend
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    uses: ./.github/workflows/frontend-tests.yml
+
+  scan-runner:
+    name: Scan runner
+    needs: changes
+    if: needs.changes.outputs.scan_runner == 'true'
+    uses: ./.github/workflows/scan-runner-tests.yml
+
+  infra:
+    name: Infra
+    needs: changes
+    if: needs.changes.outputs.infra == 'true'
+    uses: ./.github/workflows/infra-checks.yml
+
+  lint:
+    name: Lint
+    needs: changes
+    if: needs.changes.outputs.lint == 'true'
+    uses: ./.github/workflows/lint.yml
+
+  secret-scan:
+    name: Secrets
+    uses: ./.github/workflows/secret-scan.yml
+
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [changes, backend, frontend, scan-runner, infra, lint, secret-scan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Check job results
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 .github/scripts/ci.py ci-ok

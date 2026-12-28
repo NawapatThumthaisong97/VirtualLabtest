@@ -4,7 +4,7 @@
 
 | กติกา | รายละเอียด |
 |-------|-----------|
-| Auth | oauth2-proxy + Google SSO กันคนนอกทั้งเว็บ — backend อ่าน identity จาก header ที่ proxy ส่ง ไม่มี endpoint login/logout เอง |
+| Auth | Google SSO (`code` / `id_token`) หรือรหัสผ่าน backend ตรวจเองที่ `/api/auth/*` — **ห้ามเชื่อ identity จาก header** เช่น `X-Forwarded-Email` |
 | Ownership | ทุกเส้น `sessions` เช็ค `session.user_id == ผู้ login` ไม่ใช่ → **403** |
 | Enrollment guard | เส้นที่ผูกวิชา/แลป เช็คว่า user enroll วิชานั้นจริง (`enrollments`) ไม่ใช่ → **403** |
 | Launch ไม่ block | `POST /api/sessions` ตอบ **202** ทันที งานช้า (SkyPilot) เป็น background task — frontend poll เอา (Constraint 2) |
