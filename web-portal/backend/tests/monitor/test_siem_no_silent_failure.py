@@ -1,9 +1,13 @@
 """
 SIEM ต้องไม่พังแบบเงียบ: ส่วนไหนหยุดทำงานต้องเห็นได้ และเวลาของเหตุต้องเป็นเวลาที่เกิดจริง
 """
+import json
 import shutil
 import subprocess
+import sys
+import threading
 from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
@@ -16,6 +20,7 @@ from test_siem_web_shipping import aggregator, load, run_vrl
 REPO_ROOT = Path(__file__).resolve().parents[4]
 LAYER1 = REPO_ROOT / "k8s/siem/layer1-collector"
 ANSIBLE_RULES = REPO_ROOT / "ansible/roles/siem-layer1-collector/templates/vlab_custom_rules.yaml.j2"
+SIGMA = REPO_ROOT / "k8s/siem/layer5-detection/02-sigma-rules-cronjob.yaml"
 
 needs_docker = pytest.mark.skipif(not shutil.which("docker"), reason="needs Docker")
 
@@ -102,3 +107,74 @@ class TestEventTime:
         assert agent["transforms"]["dedupe_falco_alerts"]["inputs"] == ["enrich_falco_ebpf_alerts"]
         inputs = agent["sinks"]["nats_jetstream_buffer"]["inputs"]
         assert "dedupe_falco_alerts" in inputs and "enrich_falco_ebpf_alerts" not in inputs
+
+
+@pytest.fixture
+def siem_server():
+    """VictoriaLogs (/query) และ backend (/logs) ปลอม ตั้ง status ของแต่ละตัวได้"""
+    state = {"query": 200, "logs": 201, "rows": [], "posted": []}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            name = self.path.strip("/")
+            if name == "logs":
+                state["posted"].append(json.loads(body))
+            self.send_response(state[name])
+            self.end_headers()
+            if name == "query":
+                self.wfile.write("\n".join(json.dumps(r) for r in state["rows"]).encode())
+
+        def log_message(self, *_):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    state["url"] = f"http://127.0.0.1:{server.server_port}"
+    yield state
+    server.shutdown()
+    server.server_close()
+
+
+class TestSigma:
+    """Sigma ค้นไม่ได้ต้องบอกว่าล้มเหลว"""
+
+    def scan(self, tmp_path, url):
+        config = next(d for d in yaml.safe_load_all(SIGMA.read_text(encoding="utf-8")) if d["kind"] == "ConfigMap")
+        for name, text in config["data"].items():
+            (tmp_path / name).write_text(text.replace("/etc/sigma-rules", str(tmp_path)), encoding="utf-8")
+        res = subprocess.run(
+            [sys.executable, str(tmp_path / "sigma_logsql_engine.py")], capture_output=True, text=True,
+            env={"VICTORIALOGS_QUERY_URL": f"{url}/query", "SIEM_CENTRAL_TAILSCALE_ENDPOINT": f"{url}/logs"},
+        )
+        return res.returncode, json.loads(res.stdout.strip().splitlines()[-1])
+
+    def test_healthy_scan(self, tmp_path, siem_server):
+        """ค้นได้ ไม่เจออะไร = สำเร็จ"""
+        code, out = self.scan(tmp_path, siem_server["url"])
+        assert (code, out["sigma_scan_status"], siem_server["posted"]) == (0, "completed", [])
+
+    def test_match_is_posted(self, tmp_path, siem_server):
+        """เจอเหตุ = ส่งแจ้งเตือน และยังถือว่าสำเร็จ"""
+        siem_server["rows"] = [{"_msg": "cat /etc/shadow"}]
+        code, out = self.scan(tmp_path, siem_server["url"])
+        assert code == 0 and len(siem_server["posted"]) == out["rules_evaluated"]
+
+    def test_victorialogs_down(self, tmp_path, siem_server):
+        """VictoriaLogs ล่ม = failed"""
+        siem_server["query"] = 503
+        code, out = self.scan(tmp_path, siem_server["url"])
+        assert (code, out["sigma_scan_status"]) == (1, "failed")
+        assert len(out["failed_rules"]) == out["rules_evaluated"]
+
+    def test_alert_not_delivered(self, tmp_path, siem_server):
+        """เจอเหตุแต่ส่งเข้า backend ไม่ได้ = failed"""
+        siem_server.update(rows=[{"_msg": "cat /etc/shadow"}], logs=500)
+        code, out = self.scan(tmp_path, siem_server["url"])
+        assert (code, out["sigma_scan_status"]) == (1, "failed")
+
+    def test_job_shows_the_failure(self):
+        """สแกนล้ม Job ต้องขึ้น Failed ไม่วนลองซ้ำจนบังรอบถัดไป"""
+        cron = next(d for d in yaml.safe_load_all(SIGMA.read_text(encoding="utf-8")) if d["kind"] == "CronJob")
+        job = cron["spec"]["jobTemplate"]["spec"]
+        assert job["backoffLimit"] == 0 and job["template"]["spec"]["restartPolicy"] == "Never"
