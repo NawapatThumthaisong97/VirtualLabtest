@@ -29,6 +29,7 @@ import SensorstreamHomePage from '../pages/sensorstream/SensorstreamHome.tsx';
 import StreamDesignerPage from '../pages/sensorstream/StreamDesigner.tsx';
 import YourStackPage from '../pages/sensorstream/YourStack.tsx';
 import StackDetailPage from '../pages/sensorstream/StackDetail.tsx';
+import InfrastructureKeysPage from '../pages/developer/InfrastructureKeys.tsx';
 
 export const router = createBrowserRouter([
   // Public auth pages: no navbar, no footer
@@ -40,6 +41,8 @@ export const router = createBrowserRouter([
     path: '/auth/callback',
     element: <SSOCallbackPage />,
   },
+  // DEMO: เปิดได้เฉพาะ npm run dev ยังไม่มีการ login
+  ...(import.meta.env.DEV ? [{ path: '/developer/keys', element: <InfrastructureKeysPage /> }] : []),
   // Protected Application Routes
   {
     element: <ProtectedRoute />,
