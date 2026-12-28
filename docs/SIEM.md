@@ -23,7 +23,7 @@
 |                  |  LAYER 4: DUAL-TIER STORAGE & RETENTION           |                 |
 |  +---------------+------------------------+   +----------------------+--------------+  |
 |  | HOT STORAGE (7 - 14 Days Fast Search)  |   | COLD STORAGE (90 Days - 1 Year)     |  |
-|  | เครื่องมือ: VictoriaLogs StatefulSet      |   | เครื่องมือ: AWS S3 (.parquet / PAR1)  |  |
+|  | เครื่องมือ: VictoriaLogs StatefulSet      |   | เครื่องมือ: AWS S3 (.ndjson.gz)       |  |
 |  | - พอร์ต :30428 (-retentionPeriod=14d)  |   | - Bucket: vlab-siem-cold-storage-*  |  |
 |  | - Schema-less Column-Oriented Store    |   | - Partition: year=YYYY/month=MM/... |  |
 |  | - กิน RAM ต่ำมาก (< 64-128 MB)          |   | - S3 Lifecycle: 30d Standard-IA ->  |  |
@@ -88,7 +88,7 @@ flowchart TD
 
     subgraph L4["Layer 4: Storage & Retention (Dual-Tier)"]
         VL[("Hot Tier: VictoriaLogs (:30428)<br/>Retention: 14 Days | Schema-less<br/>K3s PVC 10Gi (/vlogs-data)")]
-        S3[("Cold Tier: Real AWS S3 (:30900)<br/>s3://vlab-siem-cold-storage-568318158381<br/>Apache Parquet (.parquet PAR1)<br/>Lifecycle: 90d Glacier -> 365d Expire")]
+        S3[("Cold Tier: Real AWS S3 (:30900)<br/>s3://vlab-siem-cold-storage-568318158381<br/>NDJSON + gzip (.ndjson.gz)<br/>Lifecycle: 90d Glacier -> 365d Expire")]
     end
 
     subgraph L5["Layer 5: Detection & Visualization"]
@@ -100,7 +100,7 @@ flowchart TD
     VA -->|"Tailscale VPN (tailscale0)<br/>siem.logs.telemetry"| NATS
     NATS -->|"Queue Group:<br/>vector-aggregator-workers"| Agg
     VRL -->|"HTTP NDJSON"| VL
-    VRL -->|"Batch Zstd/Gzip<br/>Parquet Archive"| S3
+    VRL -->|"Batch Gzip<br/>NDJSON Archive"| S3
     Falco ==>|"CRITICAL Kernel Event!<br/>Fast-Track Express"| FT
     FT ==>|"Immediate Index"| VL
     VL -->|"LogsQL Scan"| Sigma
@@ -175,7 +175,7 @@ flowchart TD
 | :--- | :--- | :--- |
 | **เครื่องมือ** | **VictoriaLogs** (`v1.15.0-victorialogs`) บน K3s | **AWS S3** (`s3://vlab-siem-cold-storage-568318158381`) |
 | **ระยะเวลาเก็บข้อมูล** | **7 – 14 วันล่าสุด** (`-retentionPeriod=14d`) | **90 วัน – 1 ปี** (`365 Days` ตาม พ.ร.บ. คอมพิวเตอร์) |
-| **รูปแบบข้อมูล** | Schema-less Column-Oriented Blocks (`/vlogs-data` PVC `10Gi`) | ไฟล์บีบอัด **Apache Parquet (`.parquet` / `PAR1`)** |
+| **รูปแบบข้อมูล** | Schema-less Column-Oriented Blocks (`/vlogs-data` PVC `10Gi`) | ไฟล์ **NDJSON + gzip (`.ndjson.gz`)** 1 event ต่อบรรทัด |
 | **การใช้ทรัพยากร** | กิน RAM ต่ำมาก (`Request 64Mi / Limit 256Mi`) ประหยัดกว่า ELK 10 เท่า | จ่ายตามพื้นที่จริงบน AWS S3 (หลักสตางค์ต่อ GB) |
 | **การค้นหา / ใช้งาน** | ค้นหาข้อความด้วย **`LogsQL`** เร็วระดับมิลลิวินาที (`:30428`) | ตรวจสอบผ่าน AWS S3 Console หรือ Cold Storage Inspector (`:30900`) |
 
@@ -183,7 +183,7 @@ flowchart TD
   - **ไม่ต้องสร้าง Table / Migration ล่วงหน้า (100% Schema-less):** เมื่อ Vector ยิง JSON ที่มีฟิลด์ซ้อนกันลึกแค่ไหนเข้ามาที่ `/insert/jsonline` VictoriaLogs จะสร้าง Column อัตโนมัติทันที
   - **ลบข้อมูลเก่าอัตโนมัติ (Built-in Retention):** เพียงตั้ง `-retentionPeriod=14d` ระบบจะจัดการหมุนเวียนและลบบล็อกที่เกิน 14 วันให้เองโดยไม่ต้องทำ `VACUUM` เหมือน Postgres
 * **กฎ AWS S3 Lifecycle Policy จริงบน `ap-southeast-1` ([`01-aws-s3-cold-storage.yaml`](../k8s/siem/layer4-storage/01-aws-s3-cold-storage.yaml)):**
-  - พาธจัดเก็บแยกตามวัน: `siem-ecs-archive/year=YYYY/month=MM/day=DD/siem_ecs_*.parquet`
+  - พาธจัดเก็บแยกตามวัน: `siem-ecs-archive/year=YYYY/month=MM/day=DD/siem_ecs_*.ndjson.gz` (ไฟล์ที่ archive ก่อนเปลี่ยนรูปแบบลงท้าย `.parquet` ดูวิธีเปิดในข้อ 6.3)
   - **วันที่ 1 – 30:** เก็บใน `S3 Standard`
   - **วันที่ 30:** ย้ายเข้า `STANDARD_IA` (Infrequent Access) อัตโนมัติ
   - **วันที่ 90:** ย้ายเข้า `GLACIER_IR` (Glacier Instant Retrieval — ราคาถูกมากแต่ดึงไฟล์กลับมาตรวจได้ทันทีในระดับมิลลิวินาที)
@@ -242,7 +242,7 @@ VirtualLabtest/
 │   │   └── 02-vector-aggregator-deployment.yaml   # Vector Aggregator Deployment (Anti-Affinity แยกจาก Master Node)
 │   ├── layer4-storage/
 │   │   ├── 00-victorialogs-hot-storage.yaml       # VictoriaLogs StatefulSet (:30428, Retention 14d, 10Gi PVC)
-│   │   └── 01-aws-s3-cold-storage.yaml            # AWS S3 .parquet (PAR1) Cold Storage Archiver (:30900) + Lifecycle 90d-365d
+│   │   └── 01-aws-s3-cold-storage.yaml            # AWS S3 .ndjson.gz Cold Storage Archiver (:30900) + Lifecycle 90d-365d
 │   └── layer5-detection/
 │       ├── 00-grafana-deployment.yaml             # Grafana 11.2.0 Deployment (:30300) + Datasources & Alerting Provisioning
 │       ├── 01-grafana-dashboards-configmap.yaml   # 2 Dashboards: Threat Analytics (vlab-siem-analytics) & Command Center (vlab-siem-5layer)
@@ -287,7 +287,7 @@ VirtualLabtest/
 | **Layer 2 (Buffer)** | **NATS JetStream (`StatefulSet` + KV)** | Apache Kafka, RabbitMQ, Redis Streams | Kafka กิน RAM ระดับหลาย GB แต่ NATS JetStream ใช้ RAM เพียง `~50-128 MB` มีทั้ง Persistent File Stream และ Key-Value Store (`SIEM_ALERT_STATE`) ในตัวเดียว |
 | **Layer 3 (Processing)** | **Vector Aggregator (`VRL` -> `ECS v8.11.0`)** | Logstash Grok, Fluentd | ภาษา `VRL` คอมไพล์เร็วระดับ Native มี Type-safety ไม่เสี่ยงเกิด Regex ReDoS และแปลงเข้ามาตรฐาน `ECS v8.11.0` พร้อมทำ GeoIP/IOC ได้ในขั้นตอนเดียว |
 | **Layer 4 (Hot Storage)** | **VictoriaLogs (`14d` Schema-less)** | Elasticsearch / OpenSearch, Grafana Loki | Elasticsearch กิน RAM มหาศาล ส่วน Loki ทำ Index เฉพาะ Label แต่ `VictoriaLogs` ทำ Full-text & Field Index ทุกฟิลด์แบบ Schema-less กิน RAM น้อยกว่า 10 เท่า และค้นด้วย `LogsQL` เร็วมาก |
-| **Layer 4 (Cold Storage)** | **AWS S3 + `.parquet` (`PAR1`)** | เก็บไว้ใน Disk K3s หรือ RDS Postgres | การบีบอัดเป็น `.parquet` แล้วโยนเข้า S3 พร้อม Lifecycle `90d Glacier IR -> 365d Expire` ทำให้เก็บหลักฐานครบ 1 ปีตามกฎหมายได้ในราคาถูกที่สุดโดยดิสก์ K3s ไม่มีวันเต็ม |
+| **Layer 4 (Cold Storage)** | **AWS S3 + `.ndjson.gz`** | เก็บไว้ใน Disk K3s หรือ RDS Postgres | การบีบอัดเป็น `.ndjson.gz` แล้วโยนเข้า S3 พร้อม Lifecycle `90d Glacier IR -> 365d Expire` ทำให้เก็บหลักฐานครบ 1 ปีตามกฎหมายได้ในราคาถูกที่สุดโดยดิสก์ K3s ไม่มีวันเต็ม |
 | **Layer 5 (Detection & UI)** | **Full-Screen Grafana + Sigma (`LogsQL`) + Fast-Track** | เขียนตาราง React เองทั้งหมด, ElastAlert | `Grafana` ให้กราฟวิเคราะห์ระดับ SOC ครบเครื่อง (`Donut`, `MITRE Bar`, `GeoIP Pie`, `Heatmap`), `Sigma Rules` เป็นมาตรฐานสากล และมีท่อด่วน `Fast-Track` สำหรับเหตุวิกฤตระดับมิลลิวินาที |
 
 ---
@@ -310,7 +310,7 @@ VirtualLabtest/
 ## 6. คู่มือการรันทดสอบจริง (Zero-Mock Verification Guide)
 
 ### 6.1 รันทดสอบครบทั้ง 5 Layers บนคลัสเตอร์ K3s + AWS S3 จริง (End-to-End Production Test)
-คำสั่งเดียวที่จะทดสอบตั้งแต่การยิง Falco eBPF Fast-Track (`:30080`), การส่งผ่าน NATS JetStream -> Vector Aggregator ECS `v8.11.0`, การค้นหาใน VictoriaLogs (`:30428`), การอัปโหลดไฟล์ `.parquet` ขึ้น AWS S3 จริง (`s3://vlab-siem-cold-storage-568318158381`), การรัน Sigma Rules `LogsQL` ไปจนถึงการตรวจสอบหน้า Grafana (`:30300`):
+คำสั่งเดียวที่จะทดสอบตั้งแต่การยิง Falco eBPF Fast-Track (`:30080`), การส่งผ่าน NATS JetStream -> Vector Aggregator ECS `v8.11.0`, การค้นหาใน VictoriaLogs (`:30428`), การอัปโหลดไฟล์ `.ndjson.gz` ขึ้น AWS S3 จริง (`s3://vlab-siem-cold-storage-568318158381`), การรัน Sigma Rules `LogsQL` ไปจนถึงการตรวจสอบหน้า Grafana (`:30300`):
 
 ```bash
 python script/test_siem_5layers_production_e2e.py
@@ -328,7 +328,7 @@ python script/test_siem_layer2_live.py
 # Layer 3: ทดสอบ Vector Aggregator VRL แปลง ECS v8.11.0 + GeoIP + Threat Intel IOC
 python script/test_siem_layer3_live.py
 
-# Layer 4: ทดสอบ VictoriaLogs Hot Storage (14d) + อัปโหลดไฟล์ .parquet (PAR1) ขึ้น AWS S3 จริง
+# Layer 4: ทดสอบ VictoriaLogs Hot Storage (14d) + อัปโหลดไฟล์ .ndjson.gz ขึ้น AWS S3 จริง
 python script/test_siem_layer4_live.py
 
 # Layer 5: ทดสอบ Full-Screen Grafana (2 Dashboards) + Sigma Rules LogsQL + Falco Fast-Track
@@ -351,9 +351,15 @@ curl -X POST http://100.69.137.47:30080/falco-fast-track \
 curl -X POST http://100.69.137.47:30428/select/logsql/query \
   -d 'query=category:"SECURITY_VIOLATION" AND "/etc/shadow"&limit=5'
 
-# 3. ตรวจสอบรายการไฟล์ .parquet บน Cold Storage Gateway (:30900)
+# 3. ตรวจสอบรายการไฟล์บน Cold Storage Gateway (:30900)
 curl -H "Accept: application/json" http://100.69.137.47:30900/buckets
+
+# 4. อ่าน log ย้อนหลังจาก S3 (เลือกวันจาก path)
+aws s3 cp --recursive s3://vlab-siem-cold-storage-568318158381/siem-ecs-archive/year=2026/month=12/day=28/ ./archive/
+python3 script/read_siem_archive.py ./archive | jq 'select(.severity == "CRITICAL")'
 ```
+
+ไฟล์ `.ndjson.gz` เปิดด้วย `zcat` ได้เลย ส่วนไฟล์ `.parquet` รุ่นเก่า**ไม่ใช่ Parquet จริง** (เป็น JSON ที่บีบอัดแล้วคั่นด้วย `PAR1`) โปรแกรมที่อ่าน Parquet จึงเปิดไม่ได้ แต่ข้อมูลข้างในยังอยู่ และ `read_siem_archive.py` อ่านได้ทั้งสองแบบ
 
 ### 6.4 รัน Automated Test Suites (Backend Pytest + Frontend Vitest)
 
@@ -378,5 +384,5 @@ npx vitest run src/__tests__/AdminMonitor.test.tsx
 | **Grafana Tab 2: SIEM Command Center** | Layer 5 | `http://100.69.137.47:30300/d/vlab-siem-5layer/virtuallab-5-layer-siem-command-center-ecs-sigma-falco-fast-track?orgId=1` |
 | **Falco eBPF Fast-Track Express Endpoint** | Layer 5 | `http://100.69.137.47:30080/falco-fast-track` |
 | **VictoriaLogs Web UI (`vmui` — Hot Storage)** | Layer 4 | `http://100.69.137.47:30428/select/vmui` |
-| **AWS S3 Cold Storage `.parquet` Inspector** | Layer 4 | `http://100.69.137.47:30900` |
+| **AWS S3 Cold Storage Inspector** | Layer 4 | `http://100.69.137.47:30900` |
 | **Real AWS S3 Bucket Console (`ap-southeast-1`)** | Layer 4 | `https://ap-southeast-1.console.aws.amazon.com/s3/buckets/vlab-siem-cold-storage-568318158381?region=ap-southeast-1` |

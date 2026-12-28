@@ -1,7 +1,7 @@
 """
 Automated verification tests for SIEM Layer 4: Storage & Retention (Dual-Tier)
 - Tier 1 (Hot Storage): VictoriaLogs on K3s (7-14 days retention, Schema-less, low RAM, fast LogsQL search)
-- Tier 2 (Cold Storage): AWS S3 .parquet Archival (90 days - 1 year retention, compressed .parquet format)
+- Tier 2 (Cold Storage): AWS S3 Archival (90 days - 1 year retention, .ndjson.gz)
 - Dual-Tier fan-out from Layer 3 Vector Aggregator
 - Live CI Verification (when SIEM_CI_LIVE=1): ingests & queries real VictoriaLogs (:9428) and S3 .parquet Gateway (:9000)
 """
@@ -21,7 +21,7 @@ K8S_LAYER4_DIR = REPO_ROOT / "k8s" / "siem" / "layer4-storage"
 
 
 class TestLayer4DualTierStorageManifests:
-    """Verify K3s VictoriaLogs Hot Storage, AWS S3 .parquet Cold Storage, and Dual-Tier routing."""
+    """Verify K3s VictoriaLogs Hot Storage, AWS S3 Cold Storage, and Dual-Tier routing."""
 
     def test_all_layer4_k8s_manifests_are_valid_yaml(self):
         expected_files = [
@@ -68,7 +68,7 @@ class TestLayer4DualTierStorageManifests:
         assert vct["metadata"]["name"] == "victorialogs-hot-disk"
         assert "ReadWriteOnce" in vct["spec"]["accessModes"]
 
-    def test_aws_s3_cold_storage_compresses_parquet_with_90_to_365_days_retention(self):
+    def test_aws_s3_cold_storage_compresses_ndjson_with_90_to_365_days_retention(self):
         s3_docs = list(
             yaml.safe_load_all(
                 (K8S_LAYER4_DIR / "01-aws-s3-cold-storage.yaml").read_text(encoding="utf-8")
@@ -78,8 +78,8 @@ class TestLayer4DualTierStorageManifests:
         assert cm["metadata"]["labels"]["vlab.siem/storage-tier"] == "cold"
 
         lifecycle = json.loads(cm["data"]["s3-lifecycle-policy.json"])
-        assert lifecycle["Format"] == "apache-parquet"
-        assert lifecycle["Compression"] == "zstd"
+        assert lifecycle["Format"] == "ndjson"
+        assert lifecycle["Compression"] == "gzip"
 
         rule = lifecycle["Rules"][0]
         assert rule["Status"] == "Enabled"
@@ -90,8 +90,8 @@ class TestLayer4DualTierStorageManifests:
         ref_cfg = yaml.safe_load(cm["data"]["vector-aws-s3-parquet-reference.yaml"])
         s3_sink = ref_cfg["sinks"]["aws_s3_cold_storage_parquet"]
         assert s3_sink["type"] == "aws_s3"
-        assert s3_sink["filename_extension"] == "parquet"
-        assert s3_sink["compression"] == "zstd"
+        assert s3_sink["filename_extension"] == "ndjson.gz"
+        assert s3_sink["compression"] == "gzip"
 
     def test_vector_aggregator_fans_out_to_victorialogs_and_s3_parquet(self):
         agg_cm = yaml.safe_load(
@@ -178,11 +178,11 @@ class TestLayer4DualTierStorageManifests:
         with urllib.request.urlopen(s3_req, timeout=5) as s3_res:
             s3_out = json.loads(s3_res.read().decode("utf-8"))
         assert s3_out["status"] == "archived"
-        assert s3_out["s3_uri"].endswith(".parquet")
+        assert s3_out["s3_uri"].endswith(".ndjson.gz")
 
-        # Verify PAR1 magic bytes and columnar preview via /buckets API
+        # The gateway reads the file it just wrote back
         with urllib.request.urlopen("http://127.0.0.1:9000/buckets", timeout=5) as b_res:
             b_info = json.loads(b_res.read().decode("utf-8"))
         assert b_info["object_count"] >= 1
-        assert b_info["objects"][0]["format"] == "parquet (PAR1)"
-        assert "ecs_version" in b_info["latest_parquet_columns"]
+        assert b_info["objects"][0]["format"] == "ndjson.gz"
+        assert [r["message"] for r in b_info["latest_records"]] == [e["message"] for e in ecs_events]
