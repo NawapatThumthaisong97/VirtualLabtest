@@ -1,0 +1,45 @@
+# ทดสอบความปลอดภัยทุกคืน บน K3s จำลองที่สร้างใหม่ในเครื่องของ GitHub ไม่แตะเครื่องจริง (ดู docs/NIGHTLY_SECURITY.md)
+# ไม่อยู่ใน ci-ok: PR ที่แก้ไฟล์ที่เทสใช้จะรันให้เห็นผล แต่ไม่บังคับก่อน merge
+name: Nightly security
+
+on:
+  schedule:
+    - cron: "0 19 * * *" # 02:00 เวลาไทย GitHub อาจเริ่มช้ากว่านี้
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/nightly-security.yml
+      - script/test_lab_network.py
+      - k8s/lab-*-networkpolicy.yaml
+      - web-portal/backend/app/services/warm_pod_service.py
+      - ansible/group_vars/all.yml.example # k3s_version
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lab-network:
+    name: Lab cannot reach internal systems
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: web-portal/backend/requirement.txt
+
+      # เทสสร้าง pod ของ lab ด้วยโค้ดจริงของ backend
+      - name: Install backend packages
+        run: pip install -r web-portal/backend/requirement.txt
+
+      - name: Attack from a lab
+        run: python3 script/test_lab_network.py

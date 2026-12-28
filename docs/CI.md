@@ -2,7 +2,7 @@
 
 `.github/workflows/ci.yml` รันทุก PR และทุก push เข้า `main` แล้วเรียก workflow ย่อยตามไฟล์ที่ PR แก้ push ใหม่ใน PR เดิมยกเลิกรอบเก่า
 สั่ง `ci.yml` เองไม่ได้ สั่ง workflow ย่อยเองได้ (ยกเว้น Lint) แต่ไม่ได้ผล `ci-ok`
-ไม่มี workflow ไหน deploy
+ไม่มี workflow ไหน deploy ส่วนเทสความปลอดภัยรายคืนแยกอยู่ใน [NIGHTLY_SECURITY.md](NIGHTLY_SECURITY.md)
 
 | check | รันบน PR เมื่อแก้ | push `main` |
 |---|---|---|
