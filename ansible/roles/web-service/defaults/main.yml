@@ -68,6 +68,8 @@ webservice_prewarm_enabled: true
 webservice_prewarm_lead_minutes: 30
 webservice_warm_pod_enabled: true
 webservice_lab_isolation_enabled: true
+# root ใน lab ไม่ใช่ root ของเครื่อง: ลองกับ worker จริงก่อนเปิด (uname -r ต้อง >= 6.3)
+webservice_lab_user_namespaces: false
 # กดจากเครื่องแลปแต่ไม่มี warm pod: pod = สร้าง pod ตรง (ค่าเริ่ม) / skypilot = ทางเดิม SkyPilot in-cluster (สำรอง)
 # ดู docs/archive/LAB_DIRECT_POD.md สลับตอนรัน: -e webservice_lab_machine_launch=skypilot
 webservice_lab_machine_launch: pod

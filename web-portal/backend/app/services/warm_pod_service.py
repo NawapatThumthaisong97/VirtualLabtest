@@ -86,8 +86,12 @@ def _memory(requirement_gb: Optional[str], times: int = 1) -> Optional[str]:
     return f"{max(1, int(n * 1024 * times))}Mi" if n else None
 
 
-# นักศึกษาเป็น root ใน lab ได้ แต่ต้องไม่ได้ token ของ K8s ติดไป (docs/LAB_IMAGE_UPLOAD.md Phase 6 ชั้น 1)
-_LAB_POD_SPEC = {"automountServiceAccountToken": False, "enableServiceLinks": False}
+def _lab_pod_spec() -> dict:
+    # นักศึกษาเป็น root ใน lab ได้ แต่ต้องไม่ได้ token ของ K8s ติดไป (docs/LAB_IMAGE_UPLOAD.md Phase 6 ชั้น 1)
+    spec = {"automountServiceAccountToken": False, "enableServiceLinks": False}
+    if settings.LAB_USER_NAMESPACES:
+        spec["hostUsers"] = False
+    return spec
 
 
 def lab_envs(lab_image, env: str = "staging") -> dict[str, str]:
@@ -172,7 +176,7 @@ def build_warm_daemonset(lab_image) -> dict:
                     "annotations": {LAB_IMAGE_ANNOTATION: str(lab_image.id)},
                 },
                 "spec": {
-                    **_LAB_POD_SPEC,
+                    **_lab_pod_spec(),
                     "affinity": {"nodeAffinity": {"requiredDuringSchedulingIgnoredDuringExecution": {
                         "nodeSelectorTerms": [{"matchExpressions": [
                             {"key": CONTROL_PLANE_LABEL, "operator": "DoesNotExist"},
@@ -205,7 +209,7 @@ def build_lab_pod(lab_image, node: str, session_id) -> dict:
             "annotations": {LAB_IMAGE_ANNOTATION: str(lab_image.id), SESSION_ANNOTATION: str(session_id)},
         },
         "spec": {
-            **_LAB_POD_SPEC,
+            **_lab_pod_spec(),
             "nodeSelector": {"kubernetes.io/hostname": node},
             "restartPolicy": "Always",
             "terminationGracePeriodSeconds": 5,
