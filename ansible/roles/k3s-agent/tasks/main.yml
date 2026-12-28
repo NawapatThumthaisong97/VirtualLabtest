@@ -98,8 +98,6 @@
     export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
     k3s kubectl get nodes -o wide --no-headers | awk -v ip="{{ ansible_host }}" '$6==ip {print $2}'
   delegate_to: "{{ groups['master'][0] }}"
-  vars:
-    ansible_become: false
   changed_when: false
   register: node_status
 
@@ -113,8 +111,6 @@
     done
     exit 1
   delegate_to: "{{ groups['master'][0] }}"
-  vars:
-    ansible_become: false  #อํานาจเยอะกว่า become=false!
   when: node_status.stdout != "Ready"
   retries: 3
   delay: 10
@@ -135,8 +131,6 @@
   args:
     executable: /bin/bash
   delegate_to: "{{ groups['master'][0] }}"
-  vars:
-    ansible_become: false
   register: room_label
   changed_when: "'changed' in room_label.stdout"
   when: vlab_room is defined

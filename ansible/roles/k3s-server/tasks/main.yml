@@ -62,11 +62,26 @@
     mode: "0644"
   register: k3s_config
 
-- name: Restart k3s to apply registries.yaml (ถ้า config เปลี่ยนและ k3s ติดตั้งไปแล้ว)
+# k3s.yaml คือสิทธิ์ cluster-admin ไม่ใส่ flag นี้ K3s ให้ root อ่านได้คนเดียว (0600) kubectl บน master จึงต้องใช้ sudo
+# เครื่องที่ลงไปแล้วมี --write-kubeconfig-mode 644 ค้างใน unit และ flag ใน unit ชนะ config.yaml จึงต้องลบที่ unit
+- name: Check for an installed k3s unit
+  ansible.builtin.stat:
+    path: /etc/systemd/system/k3s.service
+  register: k3s_unit_file
+
+- name: Remove the old --write-kubeconfig-mode flag from the k3s unit
+  ansible.builtin.replace:
+    path: /etc/systemd/system/k3s.service
+    regexp: '^[ \t]*''--write-kubeconfig-mode'' \\\n[ \t]*''[0-7]+'' \\\n'
+  register: k3s_unit
+  when: k3s_unit_file.stat.exists
+
+- name: Restart k3s to apply config changes (ถ้า config เปลี่ยนและ k3s ติดตั้งไปแล้ว)
   ansible.builtin.systemd:
     name: k3s
     state: restarted
-  when: registries_yaml.changed or k3s_resolv.changed or k3s_config.changed
+    daemon_reload: true
+  when: registries_yaml.changed or k3s_resolv.changed or k3s_config.changed or k3s_unit.changed
   ignore_errors: true # ครั้งแรกสุด service ยังไม่มี ก็ข้ามไป (server จะอ่านไฟล์นี้ตอนติดตั้งเองอยู่แล้ว)
 
 - name: Install K3s server
@@ -77,8 +92,7 @@
       --node-ip {{ ansible_host }} \
       --flannel-iface {{ flannel_iface }} \
       --cluster-cidr {{ k3s_cluster_cidr }} \
-      --service-cidr {{ k3s_service_cidr }} \
-      --write-kubeconfig-mode 644
+      --service-cidr {{ k3s_service_cidr }}
   args:
     creates: /usr/local/bin/k3s
 
@@ -92,6 +106,18 @@
 - name: Ensure node is Ready
   ansible.builtin.command: >-
     k3s kubectl wait --for=condition=Ready node/{{ ansible_hostname | lower }} --timeout=120s
+
+- name: Read admin kubeconfig permissions
+  ansible.builtin.stat:
+    path: /etc/rancher/k3s/k3s.yaml
+  register: k3s_kubeconfig
+
+- name: Check only root can read the admin kubeconfig
+  ansible.builtin.assert:
+    that: k3s_kubeconfig.stat.mode == '0600'
+    fail_msg: /etc/rancher/k3s/k3s.yaml ยังเป็น {{ k3s_kubeconfig.stat.mode | default('ไม่มีไฟล์') }} ดูว่ามี --write-kubeconfig-mode ค้างใน k3s.service ไหม
+    quiet: true
+  when: not ansible_check_mode
 
 - name: Fetch kubeconfig to local machine
   ansible.builtin.fetch:

@@ -146,7 +146,7 @@ webserver เปิดให้เข้าเฉพาะใน Tailscale (`BIN
 | ต้องมี | ค่า |
 |---|---|
 | `web-portal/backend/.env` | `DOCKER_REGISTRY_HOST=100.105.120.38:5001`, `LAB_IMAGE_SCAN_ENABLED=True`, `K8S_ENABLED=True`, `R2_WEBHOOK_SECRET` = `WEBHOOK_SECRET` ของ Worker (= `vault_r2_webhook_secret`) |
-| `web-portal/backend/kubeconfig.yaml` | ของ master (`/etc/rancher/k3s/k3s.yaml` อ่านได้โดยไม่ต้อง sudo) แก้ `server:` เป็น `https://100.77.79.61:6443` (อยู่ใน `.gitignore`) |
+| `web-portal/backend/kubeconfig.yaml` | ของ master (`/etc/rancher/k3s/k3s.yaml` ต้องใช้ sudo) แก้ `server:` เป็น `https://100.77.79.61:6443` (อยู่ใน `.gitignore`) |
 | DB ในเครื่อง | `.venv/bin/alembic upgrade head` |
 | webhook | `ngrok http 8000` แล้วตั้ง `WEBHOOK_URL` ของ Worker เป็น `https://<ngrok>/api/webhook/upload-trigger` (**เปลี่ยนกลับหลังเทส**) |
 | CORS ของ R2 | อนุญาต origin ของ frontend ในเครื่อง |
