@@ -67,7 +67,7 @@
 flowchart TD
     subgraph L1["Layer 1: Collector (K3s Worker DaemonSet & AWS Baked AMI)"]
         SysLogs["System / Auth / Squid / Kyverno / Tailscale Logs"] --> VA["Vector Agent<br/>(timberio/vector:0.42.0-debian)"]
-        Kernel["Linux Kernel Syscalls<br/>(execve, openat, connect)"] -->|"modern_ebpf"| Falco["Falco Runtime Security<br/>(falcosecurity/falco:0.39.2)"]
+        Kernel["Linux Kernel Syscalls<br/>(execve, openat, connect)"] -->|"modern_ebpf"| Falco["Falco Runtime Security<br/>(falcosecurity/falco:0.45.2)"]
         Falco -->|"Local Loopback HTTP<br/>127.0.0.1:8687/falco"| VA
     end
 
@@ -115,7 +115,7 @@ flowchart TD
 ## 2. เจาะลึกสถาปัตยกรรมและการตัดสินใจทางวิศวกรรมทั้ง 5 เลเยอร์
 
 ### 🔹 Layer 1: Collector (หน่วยรวบรวมข้อมูลและตรวจจับระดับเคอร์เนล)
-* **เครื่องมือ:** **Vector Agent** (`timberio/vector:0.42.0-debian`) + **Falco** (`falcosecurity/falco:0.39.2` โหมด `modern_ebpf`)
+* **เครื่องมือ:** **Vector Agent** (`timberio/vector:0.42.0-debian`) + **Falco** (`falcosecurity/falco:0.45.2` โหมด `modern_ebpf`)
 * **รูปแบบการติดตั้ง:**
   1. **บน K3s Worker Nodes:** รันเป็น `DaemonSet` ([`02-falco-daemonset.yaml`](../k8s/siem/layer1-collector/02-falco-daemonset.yaml) และ [`04-vector-agent-daemonset.yaml`](../k8s/siem/layer1-collector/04-vector-agent-daemonset.yaml)) กระจายตัวอัตโนมัติทุกโหนด
   2. **บน AWS EC2 Auto-Scaling (SkyPilot):** ฝังลงใน Golden AMI ล่วงหน้าผ่าน Ansible Role [`ansible/roles/siem-layer1-collector/`](../ansible/roles/siem-layer1-collector/) เพื่อให้เครื่องที่เพิ่งถูก Auto-Scale ขึ้นมาพร้อมส่ง Log และตรวจจับ eBPF ตั้งแต่วินาทีแรกที่บูต
