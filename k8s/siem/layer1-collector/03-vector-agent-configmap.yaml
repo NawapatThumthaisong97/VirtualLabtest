@@ -192,6 +192,8 @@ data:
             ev = "FALCO_CONTAINER_ESCAPE_ATTEMPT"
           }
           msg = to_string(.output) ?? to_string(.message) ?? "Falco eBPF kernel security alert"
+          # เวลาที่ Falco เจอเหตุจริง ใช้แทนเวลาที่ส่ง (log ค้างจะได้ไม่กลายเป็นเหตุของวันนี้)
+          event_time = .time
           . = {
             "severity": sev,
             "category": "SECURITY_VIOLATION",
@@ -210,6 +212,18 @@ data:
               "fast_track": fast
             }
           }
+          if is_string(event_time) { ._time = event_time }
+
+      # Falco ส่งเหตุเดียวกันทั้งทาง HTTP และไฟล์ เก็บไว้ทางเดียว (ข้อความมีเวลาระดับ ns จึงไม่ชนกัน)
+      dedupe_falco_alerts:
+        type: dedupe
+        inputs:
+          - enrich_falco_ebpf_alerts
+        fields:
+          match:
+            - message
+        cache:
+          num_events: 5000
 
     # ---------------------
     # 3. SINKS (Layer 2 NATS JetStream Buffer Transport)
@@ -223,7 +237,7 @@ data:
         inputs:
           - enrich_system_and_app_logs
           - enrich_boundary_logs
-          - enrich_falco_ebpf_alerts
+          - dedupe_falco_alerts
         url: "nats://nats-jetstream.siem-system.svc.cluster.local:4222"
         subject: "siem.logs.telemetry"
         encoding:

@@ -3,12 +3,15 @@ SIEM ต้องไม่พังแบบเงียบ: ส่วนไห�
 """
 import shutil
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 import yaml
 
-from test_siem_web_shipping import load
+from app.schemas.monitor_schema import CreateInfrastructureLogRequest
+
+from test_siem_web_shipping import aggregator, load, run_vrl
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 LAYER1 = REPO_ROOT / "k8s/siem/layer1-collector"
@@ -66,3 +69,36 @@ class TestFalco:
             capture_output=True, text=True, encoding="utf-8",
         )
         assert res.returncode == 0, res.stdout + res.stderr
+
+
+class TestEventTime:
+    """log ที่ส่งช้าต้องไม่กลายเป็นเหตุของวันนี้"""
+
+    FALCO = {
+        "time": "2026-12-08T12:59:58.682676053Z", "priority": "Critical",
+        "rule": "VLab Sensitive System File Read in Container", "output": "cat /etc/shadow",
+    }
+
+    @needs_docker
+    def test_falco_time_reaches_the_backend(self, tmp_path):
+        """เวลาจาก Falco ผ่าน agent และ aggregator ไปถึง backend ครบ"""
+        agent = yaml.safe_load(load(LAYER1 / "03-vector-agent-configmap.yaml")["data"]["vector.yaml"])
+        sent = run_vrl(tmp_path, agent["transforms"]["enrich_falco_ebpf_alerts"]["source"], self.FALCO)
+        out = run_vrl(tmp_path, aggregator()["transforms"]["ecs_normalize_and_enrich"]["source"], sent)
+        assert out["_time"] == out["timestamp"] == self.FALCO["time"]
+        saved = CreateInfrastructureLogRequest.model_validate(out).timestamp
+        assert saved.replace(microsecond=0) == datetime(2026, 12, 8, 12, 59, 58, tzinfo=timezone.utc)
+
+    @needs_docker
+    def test_other_sources_cannot_set_the_time(self, tmp_path):
+        """log ทั่วไปตั้งเวลาเองไม่ได้"""
+        event = {"eventType": "SYSTEM_LOG", "message": "x", "_time": "2020-01-01T00:00:00Z"}
+        out = run_vrl(tmp_path, aggregator()["transforms"]["ecs_normalize_and_enrich"]["source"], event)
+        assert "_time" not in out and "timestamp" not in out
+
+    def test_falco_alerts_are_deduplicated(self):
+        """Falco ส่งทั้ง HTTP และไฟล์ ต้องผ่าน dedupe ก่อนส่งต่อ"""
+        agent = yaml.safe_load(load(LAYER1 / "03-vector-agent-configmap.yaml")["data"]["vector.yaml"])
+        assert agent["transforms"]["dedupe_falco_alerts"]["inputs"] == ["enrich_falco_ebpf_alerts"]
+        inputs = agent["sinks"]["nats_jetstream_buffer"]["inputs"]
+        assert "dedupe_falco_alerts" in inputs and "enrich_falco_ebpf_alerts" not in inputs
