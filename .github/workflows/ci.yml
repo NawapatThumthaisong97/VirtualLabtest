@@ -28,6 +28,7 @@ jobs:
       frontend: ${{ steps.changes.outputs.frontend }}
       scan_runner: ${{ steps.changes.outputs.scan_runner }}
       infra: ${{ steps.changes.outputs.infra }}
+      ansible: ${{ steps.changes.outputs.ansible }}
       lint: ${{ steps.changes.outputs.lint }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -69,6 +70,12 @@ jobs:
     if: needs.changes.outputs.infra == 'true'
     uses: ./.github/workflows/infra-checks.yml
 
+  ansible:
+    name: Ansible
+    needs: changes
+    if: needs.changes.outputs.ansible == 'true'
+    uses: ./.github/workflows/ansible-tests.yml
+
   lint:
     name: Lint
     needs: changes
@@ -82,7 +89,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [changes, backend, frontend, scan-runner, infra, lint, secret-scan]
+    needs: [changes, backend, frontend, scan-runner, infra, ansible, lint, secret-scan]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

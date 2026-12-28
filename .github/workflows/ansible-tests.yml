@@ -1,31 +1,19 @@
-# ทดสอบ playbook ของ ansible/ บน runner ของ GitHub ไม่แตะเครื่องจริง
+# ทดสอบ playbook ของ ansible/ บน runner ของ GitHub ไม่แตะเครื่องจริง ถูกเรียกจาก ci.yml
 # - registry: runner มี docker-ce มาแล้ว = เคสที่ registry อยู่เครื่องเดียวกับ web-service
 # - siem-stack: ลงบน K3s จริงใน runner แล้วรันซ้ำต้องไม่มีอะไรเปลี่ยน
 name: Ansible tests
 
 on:
-  pull_request:
-    paths:
-      - "ansible/**"
-      - "k8s/siem/**"
-      - ".github/workflows/ansible-tests.yml"
-  push:
-    branches: [main]
-    paths:
-      - "ansible/**"
-      - "k8s/siem/**"
-      - ".github/workflows/ansible-tests.yml"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: ansible-${{ github.ref }}
-  cancel-in-progress: true
-
 env:
   ANSIBLE_CORE: "ansible-core==2.16.14"
+  # ansible.posix 1.5.4 จาก GitHub (pin commit) เพราะ Galaxy ล่มแล้ว CI แดง
+  ANSIBLE_POSIX: "git+https://github.com/ansible-collections/ansible.posix.git,f48515aad3f253fd7f8a2830b42b0bd0fa6cd727"
   ANSIBLE_FORCE_COLOR: "1"
 
 jobs:
@@ -34,11 +22,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - name: Install Ansible
         run: |
           pipx install "$ANSIBLE_CORE"
-          ansible-galaxy collection install ansible.posix:1.5.4 community.general:8.3.0
+          ansible-galaxy collection install "$ANSIBLE_POSIX"
       - name: Check syntax
         working-directory: ansible
         run: |
@@ -61,11 +51,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - name: Install Ansible
         run: |
           pipx install "$ANSIBLE_CORE"
-          ansible-galaxy collection install ansible.posix:1.5.4 community.general:8.3.0
+          ansible-galaxy collection install "$ANSIBLE_POSIX"
       - name: Deploy twice
         working-directory: ansible
         run: |
@@ -84,11 +76,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - name: Install Ansible
         run: |
           pipx install "$ANSIBLE_CORE"
-          ansible-galaxy collection install ansible.posix:1.5.4 community.general:8.3.0
+          ansible-galaxy collection install "$ANSIBLE_POSIX"
       - name: Replace docker-ce with Ubuntu's docker.io
         run: |
           sudo apt-get purge -y -qq docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
@@ -117,11 +111,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - name: Install Ansible
         run: |
           pipx install "$ANSIBLE_CORE"
-          ansible-galaxy collection install ansible.posix:1.5.4 community.general:8.3.0
+          ansible-galaxy collection install "$ANSIBLE_POSIX"
       - name: Install K3s
         run: |
           version=$(awk '/^k3s_version:/ {print $2}' ansible/group_vars/all.yml.example)
