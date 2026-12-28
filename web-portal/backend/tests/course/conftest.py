@@ -1,25 +1,13 @@
 """
 Fixture ฝั่ง DB สำหรับเทส course / announcement / RBAC ของ course
 
-ใช้ Postgres เดียวกับ tests/session (virtual_lab_test) ดูรายละเอียดการตั้งค่าที่
-tests/session/conftest.py — ที่นี่ประกาศ db_engine/db ซ้ำเพราะ pytest ไม่แชร์ fixture
-ข้ามโฟลเดอร์ย่อยที่ไม่ได้อยู่ใต้ conftest เดียวกัน
-
-เปลี่ยน DB ได้ด้วย env TEST_DATABASE_URL (ชื่อ DB ต้องลงท้ายด้วย _test กันลบข้อมูลจริง)
+fixture db / db_engine และการตั้งค่า DB เทสอยู่ใน tests/conftest.py
 """
-import os
 import uuid
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import create_engine
-from sqlalchemy.engine import make_url
-from sqlalchemy.exc import OperationalError
-from sqlalchemy.orm import Session
 
-import app.models  # noqa: F401  ให้ทุก table อยู่ใน Base.metadata
-from app.configs.db import Base
-from app.configs.settings import settings
 from app.models.announcement import Announcement
 from app.models.courses import Course
 from app.models.enrollment import Enrollment, RoleInCourse
@@ -29,40 +17,6 @@ from app.repositories.courses_repositories import CourseRepository
 from app.repositories.rbac_repository import RBACRepository
 from app.services.courses_service import CourseService
 from app.services.rbac_service import RBACService, ResourceContextPolicy
-
-
-def _test_db_url() -> str:
-    url = os.getenv("TEST_DATABASE_URL") or make_url(settings.DATABASE_URL).set(
-        database="virtual_lab_test"
-    ).render_as_string(hide_password=False)
-    if not make_url(url).database.endswith("_test"):
-        raise RuntimeError(f"test DB name must end with _test: {make_url(url).database}")
-    return url
-
-
-@pytest.fixture(scope="session")
-def db_engine():
-    engine = create_engine(_test_db_url())
-    try:
-        with engine.connect():
-            pass
-    except OperationalError as e:
-        pytest.skip(f"test database not available: {e.orig}")
-    Base.metadata.drop_all(engine)
-    Base.metadata.create_all(engine)
-    yield engine
-    engine.dispose()
-
-
-@pytest.fixture
-def db(db_engine):
-    connection = db_engine.connect()
-    transaction = connection.begin()
-    session = Session(bind=connection, join_transaction_mode="create_savepoint")
-    yield session
-    session.close()
-    transaction.rollback()
-    connection.close()
 
 
 @pytest.fixture

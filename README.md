@@ -16,3 +16,5 @@
 และ Persistent Storage (Cloudflare R2) สำหรับเก็บ image และข้อมูลถาวร
 
 <img width="3958" height="1892" alt="Frame 2 (1)" src="https://github.com/user-attachments/assets/a651bc9a-e31e-481c-b204-a7b0ba78e2c7" />
+
+ก่อน commit ครั้งแรก ให้ติดตั้งตัวตรวจ secret ตาม [docs/SECRET_SCANNING.md](docs/SECRET_SCANNING.md)
