@@ -4,7 +4,6 @@ Live End-to-End Deployment & Verification Script for SIEM Layer 4: Storage & Ret
 - Tier 2 (Cold Storage): Real AWS S3 Bucket (vlab-siem-cold-storage-568318158381 in ap-southeast-1, 90d-365d Lifecycle, .ndjson.gz)
 """
 
-import ast
 import json
 import os
 from pathlib import Path
