@@ -51,6 +51,40 @@ vlab approve mon                       # ให้ mon ไข key ได้
 
 ชื่อ key ต้องตรงกับตัวแปรที่แอปอ่าน เช่น `R2_SECRET_ACCESS_KEY` คือ `dev/r2-secret-access-key`
 
+## ส่ง key เข้าเครื่องของตัวเอง
+
+```bash
+vlab push --dry-run    # ดูว่าอะไรจะเปลี่ยน ยังไม่ส่ง
+vlab push              # ส่งทุกเครื่อง
+vlab push webserver    # ส่งเครื่องเดียว
+```
+
+ต้องมี `machines/<ชื่อเรา>.yaml` ใน `vlab-keys` ก่อน บอกว่าเครื่องไหนใช้ key ชื่ออะไร (มีแค่ชื่อ ไม่มีค่า key):
+
+```yaml
+r2_bucket: https://<account-id>.r2.cloudflarestorage.com/<bucket>   # ไม่ใส่ก็ได้ ใช้ลอง key ของ R2 ก่อนส่ง
+machines:
+  webserver:
+    ssh: web@webserver
+    type: compose
+    folder: /opt/web-service
+    files: [docker-compose.prod.yml, docker-compose.vlab.yml]
+    service: backend
+    keys: [R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY]
+  master:
+    ssh: user@master
+    type: k8s-secret
+    secrets:
+      - name: skypilot/aws-credentials             # namespace/ชื่อ Secret
+        restart: deploy/skypilot-api-api-server
+        keys: {AWS_ACCESS_KEY_ID: aws_access_key_id, AWS_SECRET_ACCESS_KEY: aws_secret_access_key}
+```
+
+- ต้อง `ssh` เข้าเครื่องได้โดยไม่ถามรหัส และเครื่องมี `python3`
+- ไฟล์ compose ต้องรับค่าเองด้วย `${R2_ACCESS_KEY_ID:?missing from vlab}` ใน `environment:`
+- key ที่มีแค่เครื่องเราใช้ เช่น tunnel ให้เก็บด้วย `vlab keys set <ชื่อเรา>/<key>` เปิดได้เฉพาะเรา
+- แอปไม่ขึ้นด้วย key ใหม่ vlab จะใส่ตัวเดิมคืนให้ แล้วหยุด ไม่ไปเครื่องถัดไป
+
 ## คนแรกของทีม
 
 สร้าง private repo ว่างชื่อ `vlab-keys` แล้วรัน `vlab init <git-url>` ครั้งเดียว อย่าเปิด branch protection ที่บังคับ pull request บน `main` เพราะ `keys set` และ `approve` ต้อง push ตรง
@@ -90,5 +124,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[test]"
 | `sops.py`, `identity.py` | ส่วน SOPS และกุญแจ age |
 | `members.py`, `names.py` | รายชื่อคน และกติกาชื่อ |
 | `runner.py` | เปิดแอป |
+| `machines.py`, `verify.py` | รายการเครื่อง และลอง key กับเจ้าของก่อนส่ง |
+| `remote.py`, `remote_agent.py` | ส่งงานผ่าน ssh และส่วนที่รันบนเครื่องปลายทาง |
 
 เทสต์ใช้ bare repo ในเครื่องแทน GitHub และ key ปลอมทั้งหมด
