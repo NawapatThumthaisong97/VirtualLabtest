@@ -259,12 +259,15 @@ async def lifespan(app: FastAPI):
 
 
 # สร้าง FastAPI app
+# ปิด Swagger/ReDoc/openapi.json ใน production ไม่ให้คนนอกดึง schema ของทุก route มา map ระบบ
+_docs_enabled = not settings.is_production
 app = FastAPI(
     title=settings.APP_NAME,
     version=settings.APP_VERSION,
     description="FastAPI Backend with PostgreSQL, Cloudflare R2, and more",
-    docs_url="/docs",
-    redoc_url="/redoc",
+    docs_url="/docs" if _docs_enabled else None,
+    redoc_url="/redoc" if _docs_enabled else None,
+    openapi_url="/openapi.json" if _docs_enabled else None,
     lifespan=lifespan,
 )
 
