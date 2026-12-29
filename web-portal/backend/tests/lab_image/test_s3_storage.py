@@ -118,11 +118,8 @@ def test_shared_doc_is_kept_when_one_lab_drops_it(s3, client, db, world, auth, p
 
     lab_id = published_lab["id"]
     upload_doc(client, auth, world.owner, lab_id)
-    other = client.post(
-        "/api/labs", json={"courseId": str(world.course.id), "title": "twin", "docUrl": f"labs/{lab_id}/guide.pdf"},
-        headers=auth(world.owner),
-    ).json()["data"]
-    assert db.get(Lab, other["id"]) is not None
+    db.add(Lab(course_id=world.course.id, title="twin", order_no=99, doc_url=f"labs/{lab_id}/guide.pdf"))
+    db.commit()
     client.delete(f"/api/labs/{lab_id}/doc", headers=auth(world.owner))
     assert f"labs/{lab_id}/guide.pdf" in s3.objects
 

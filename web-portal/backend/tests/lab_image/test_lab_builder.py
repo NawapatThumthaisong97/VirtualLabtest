@@ -207,3 +207,29 @@ def test_outsider_cannot_list_or_open_labs_of_course_they_are_not_in(client, wor
     listing = client.get(f"/api/labs?courseId={world.course.id}", headers=auth(world.outsider))
     detail = client.get(f"/api/labs/{lab['id']}", headers=auth(world.outsider))
     assert (listing.status_code, detail.status_code) == (403, 404)
+
+
+@pytest.mark.parametrize("field", ["docUrl", "doc_url"])
+def test_doc_url_cannot_be_set_by_client(client, world, auth, create_lab, tmp_storage, field):
+    """doc_url ตั้งได้จากการอัปโหลดเท่านั้น ส่งมาตอนสร้าง / แก้ lab ไม่มีผล"""
+    key = "course-docs/other/file.pdf"
+    target = tmp_storage.resolve(key)
+    target.parent.mkdir(parents=True)
+    target.write_bytes(PDF)
+
+    lab = create_lab(**{field: key})
+    assert lab["docUrl"] is None
+    updated = client.patch(f"/api/labs/{lab['id']}", json={field: key}, headers=auth(world.owner))
+    assert updated.status_code == 200 and updated.json()["data"]["docUrl"] is None
+
+    assert client.get(f"/api/labs/{lab['id']}/doc", headers=auth(world.owner)).status_code == 404
+    assert client.delete(f"/api/labs/{lab['id']}/doc", headers=auth(world.owner)).status_code == 404
+    assert target.read_bytes() == PDF
+
+
+def test_editing_lab_keeps_uploaded_doc(client, world, auth, create_lab):
+    lab = create_lab()
+    url = f"/api/labs/{lab['id']}"
+    client.post(f"{url}/doc", files={"document": ("intro.pdf", PDF, "application/pdf")}, headers=auth(world.owner))
+    response = client.patch(url, json={"title": "new title", "docUrl": None}, headers=auth(world.owner))
+    assert response.json()["data"]["docUrl"] == f"labs/{lab['id']}/intro.pdf"
