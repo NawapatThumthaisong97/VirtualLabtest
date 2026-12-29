@@ -11,33 +11,33 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@tailwindcss/vite": "^4.3.3",
-    "@tanstack/react-query": "^5.101.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/react-query": "^5.108.10",
     "axios": "^1.18.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "lucide-react": "^1.24.0",
-    "pdfjs-dist": "5.4.296",
-    "react": "^19.2.7",
-    "react-dom": "^19.2.7",
-    "react-pdf": "^10.4.1",
+    "lucide-react": "^1.96.0",
+    "pdfjs-dist": "5.7.284",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-pdf": "^10.5.0",
     "react-router-dom": "^7.18.1",
-    "recharts": "^3.9.2",
-    "swiper": "^14.0.5",
-    "tailwind-merge": "^3.6.0",
+    "recharts": "^3.11.3",
+    "swiper": "^14.5.0",
+    "tailwind-merge": "^3.7.3",
     "tailwindcss": "^4.3.3",
-    "zustand": "^5.0.15"
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
     "@testing-library/react": "^16.3.3",
-    "@types/node": "^24.13.2",
-    "@types/react": "^19.2.17",
-    "@types/react-dom": "^19.2.3",
-    "@vitejs/plugin-react": "^6.0.3",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
     "jsdom": "^29.1.1",
-    "oxlint": "^1.71.0",
+    "oxlint": "^1.99.0",
     "typescript": "~6.0.2",
     "vite": "^8.1.1",
-    "vitest": "^5.0.5"
+    "vitest": "^5.1.2"
   }
 }
