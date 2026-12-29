@@ -24,6 +24,20 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # ต้องอัปเองเป็นชุด (ignore มีผลกับ version update เท่านั้น ไม่กระทบ security update)
+      # - skypilot ต้องตรงกับ SkyPilot server (skypilot_chart_version ใน ansible/group_vars) และจำกัดรุ่น uvicorn
+      - dependency-name: "skypilot"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "uvicorn"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      # - aioboto3 ล็อกรุ่น boto3 ไว้ แยกอัปแล้ว pip ติดตั้งไม่ได้
+      - dependency-name: "boto3"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      - dependency-name: "aioboto3"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
+      # - SQLAlchemy 2.1 เปลี่ยน driver ของ postgresql:// จาก psycopg2 เป็น psycopg
+      - dependency-name: "sqlalchemy"
+        update-types: ["version-update:semver-minor"]
     commit-message:
       prefix: "deps"
     labels:
