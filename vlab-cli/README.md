@@ -4,6 +4,8 @@
 
 ใช้ได้บน Linux และ macOS ส่วน Windows ใช้ผ่าน WSL แบบเต็มอยู่ที่ [docs/vlab-key-archive.md](../docs/vlab-key-archive.md)
 
+คู่มือทีละขั้นตั้งแต่ลงโปรแกรมจนส่ง key เข้าเครื่อง: [docs/VLAB_GUIDE.md](../docs/VLAB_GUIDE.md)
+
 ## เพื่อนใหม่เริ่มตรงนี้
 
 **1. ลงโปรแกรมที่ต้องใช้**
