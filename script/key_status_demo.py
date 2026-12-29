@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """DEMO: ตรวจว่า key ที่แต่ละเครื่องถืออยู่ยังใช้ได้ไหม แล้วเขียนผลให้หน้า Infrastructure key
 
-    KEY_MASTER=user@host KEY_WEB=user@host KEY_REGISTRY=host:5002 vlab run dev -- python3 script/key_status_demo.py
+    KEY_MASTER=user@host KEY_WEB=user@host KEY_REGISTRY=host:5002 KEY_REGISTER=user@host vlab run dev -- python3 script/key_status_demo.py
 
 อ่านอย่างเดียว ผลมีแค่ชื่อ สถานะ และ 4 ตัวท้ายของ key ID ไม่มีค่า key
 ตัวจริงจะให้แต่ละเครื่องตรวจเองแล้วส่งผลมา ไม่ใช่ ssh เข้าไปจากเครื่องเดียวแบบนี้
@@ -17,7 +17,8 @@ from pathlib import Path
 
 OUT = Path(__file__).resolve().parent.parent / "web-portal/frontend/public/dev/key-status.local.json"
 SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=6"]
-MASTER, WEB, REGISTRY = (os.environ.get(name, "") for name in ("KEY_MASTER", "KEY_WEB", "KEY_REGISTRY"))
+MASTER, WEB, REGISTRY, REGISTER = (
+    os.environ.get(name, "") for name in ("KEY_MASTER", "KEY_WEB", "KEY_REGISTRY", "KEY_REGISTER"))
 POD = "kubectl -n skypilot exec -i deploy/skypilot-api-api-server -c skypilot-api -- sh -c 'exec $(command -v python3 || command -v python) -'"
 BACKEND = "docker exec -i virtual_lab_backend python -"
 
@@ -53,6 +54,14 @@ echo "RESULT{\"tail\": \"\", \"code\": \"$http\"}"
 TUNNEL_PROBE = r"""
 ready=$(kubectl -n skypilot-ingress get deploy cloudflare-tunnel -o 'jsonpath={.status.readyReplicas}')
 echo "RESULT{\"tail\": \"\", \"code\": \"${ready:-0}\"}"
+"""
+# key อ่านได้เฉพาะ root จึงดูผลรอบล่าสุดแทน (ทุก 2 นาที และล้มเมื่อ AWS ไม่รับ) ล้มได้หลายเหตุ จึงไม่ฟันธงว่า key ตาย
+ECR_PROBE = r"""
+unit=vlab-ecr-sync.service
+result=$(systemctl show $unit -p Result --value)
+ended=$(date -d "$(systemctl show $unit -p ExecMainExitTimestamp --value)" +%s 2>/dev/null || echo 0)
+[ $(( $(date +%s) - ended )) -lt 900 ] || result=stale
+echo "RESULT{\"tail\": \"\", \"code\": \"$result\"}"
 """
 
 DEAD = {"InvalidClientTokenId", "UnrecognizedClientException", "SignatureDoesNotMatch", "InvalidAccessKeyId",
@@ -103,7 +112,7 @@ def main() -> None:
         ("master", "AWS Key", "SkyPilot", lambda: remote(MASTER, POD, AWS_PROBE), "ok", aws),
         ("master", "Cloudflare tunnel", "Upload webhook", lambda: remote(MASTER, "sh -s", TUNNEL_PROBE), "1", ""),
         ("master", "Registry push", "Image scan", lambda: remote(MASTER, "sh -s", push), "200", ""),
-        ("register", "AWS Key", "ECR sync", lambda: {"tail": "", "code": "no access"}, "ok", ""),
+        ("register", "AWS Key", "ECR sync", lambda: remote(REGISTER, "sh -s", ECR_PROBE), "success", ""),
         ("web", "Cloudflare R2", "File storage", lambda: remote(WEB, BACKEND, R2_PROBE), "ok", r2),
         ("web", "AWS Key", "Billing, ECR", lambda: remote(WEB, BACKEND, AWS_PROBE), "ok", aws),
         ("workstation", "AWS Key", "vlab dev", lambda: local(), "ok", aws),
