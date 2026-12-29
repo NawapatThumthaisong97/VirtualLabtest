@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.configs.db import get_db
+from app.middlewares.rbac import verify_permission
 from app.schemas.prewarm_schema import PrewarmResponse, PrewarmScheduleResponse, WarmPodResponse
 from app.schemas.response import ApiResponse
 from app.services.kubernetes_service import get_kubernetes_service
@@ -11,7 +12,8 @@ from app.services.prewarm_scheduler import build_schedule
 from app.services.prewarm_service import PrewarmService
 from app.services.warm_pod_service import WarmPodService
 
-router = APIRouter()
+# ข้อมูล cluster ภายใน (warm pod / DaemonSet / IP ของ worker) — admin เท่านั้น เหมือน monitor route
+router = APIRouter(dependencies=[Depends(verify_permission("monitoring:read:all"))])
 
 
 def get_prewarm_service() -> PrewarmService:
