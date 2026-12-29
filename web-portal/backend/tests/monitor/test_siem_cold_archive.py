@@ -2,15 +2,19 @@
 
 รันโค้ด gateway จาก ConfigMap แล้วเปิดไฟล์ที่ได้ด้วย gzip + json ธรรมดา ไม่ใช้ตัวอ่านของ gateway เอง
 """
+import contextlib
 import gzip
 import http.server
 import json
 import subprocess
 import sys
 import threading
+import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -35,8 +39,8 @@ EVENTS = [
 
 
 @pytest.fixture
-def gateway(tmp_path, monkeypatch):
-    """gateway ตัวจริงที่เก็บลง tmp_path และไม่มี AWS credential จึงไม่อัปโหลด"""
+def gateway_module(tmp_path, monkeypatch):
+    """โค้ด gateway ตัวจริงที่เก็บลง tmp_path และไม่มี AWS credential จึงไม่อัปโหลด"""
     monkeypatch.delenv("AWS_ACCESS_KEY_ID", raising=False)
     monkeypatch.delenv("AWS_SECRET_ACCESS_KEY", raising=False)
     config = next(d for d in yaml.safe_load_all(MANIFEST.read_text(encoding="utf-8")) if d["kind"] == "ConfigMap")
@@ -44,8 +48,12 @@ def gateway(tmp_path, monkeypatch):
     assert '"/s3-cold-archive"' in source
     module = {"__name__": "gateway"}
     exec(source.replace('"/s3-cold-archive"', repr(str(tmp_path))), module)
+    return module
 
-    server = http.server.HTTPServer(("127.0.0.1", 0), module["S3ArchiveHandler"])
+
+@pytest.fixture
+def gateway(gateway_module, tmp_path):
+    server = http.server.HTTPServer(("127.0.0.1", 0), gateway_module["S3ArchiveHandler"])
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{server.server_port}", tmp_path
     server.shutdown()
@@ -96,6 +104,36 @@ def test_archived_events_come_back_complete(gateway):
 
     assert read_with_script(root) == (0, records, "")
     assert json.loads(request(f"{url}/buckets"))["latest_records"] == records
+
+
+def test_failed_s3_upload_is_reported_so_the_sender_retries(gateway, gateway_module):
+    """S3 ล่มต้องได้ 503 และไม่มีไฟล์ที่ดูเหมือนเก็บแล้ว พอ S3 กลับมาส่งซ้ำแล้วต้องขึ้นครบ"""
+    url, root = gateway
+    s3_up = False
+    uploaded = []
+
+    def fake_s3(req, timeout):
+        if not s3_up:
+            raise urllib.error.URLError("S3 is down")
+        uploaded.append(req.data)
+        return contextlib.nullcontext(SimpleNamespace(status=200))
+
+    gateway_module.update(
+        AWS_ACCESS_KEY_ID="test",
+        AWS_SECRET_ACCESS_KEY="test",
+        urllib=SimpleNamespace(
+            parse=urllib.parse, request=SimpleNamespace(Request=urllib.request.Request, urlopen=fake_s3)
+        ),
+    )
+    with pytest.raises(urllib.error.HTTPError) as failed:
+        request(f"{url}/archive", EVENTS)
+    assert failed.value.code == 503
+    assert not [p for p in root.rglob("*") if p.is_file()]
+
+    s3_up = True
+    assert json.loads(request(f"{url}/archive", EVENTS))["status"] == "archived"
+    [payload] = uploaded
+    assert len(gzip.decompress(payload).splitlines()) == len(EVENTS)
 
 
 def test_inspector_page_escapes_log_text(gateway):

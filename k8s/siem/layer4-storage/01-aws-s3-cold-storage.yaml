@@ -85,8 +85,8 @@ data:
     def _sign(key: bytes, msg: str) -> bytes:
         return hmac.new(key, msg.encode("utf-8"), hashlib.sha256).digest()
 
-    def upload_to_real_aws_s3(object_key: str, payload: bytes) -> str:
-        """Uploads archive bytes to real AWS S3 using SigV4 (zero external dependencies)."""
+    def upload_to_real_aws_s3(object_key: str, payload: bytes) -> str | None:
+        """Uploads archive bytes to real AWS S3 using SigV4 (zero external dependencies). None = upload failed."""
         if not AWS_ACCESS_KEY_ID or not AWS_SECRET_ACCESS_KEY:
             return "local-only (no AWS credentials)"
         try:
@@ -142,7 +142,8 @@ data:
             with urllib.request.urlopen(req, timeout=10) as res:
                 return f"AWS S3 Live Uploaded (HTTP {res.status} -> ap-southeast-1)"
         except Exception as exc:
-            return f"AWS S3 Error: {exc}"
+            print(f"S3 upload failed, sender must retry: {object_key}: {exc}", flush=True)
+            return None
 
     def build_archive_bytes(records: list) -> bytes:
         """1 event ต่อ 1 บรรทัด เก็บทุก field ที่ได้รับ เปิดด้วย zcat / jq / Athena / DuckDB ได้โดยไม่ต้องมีโค้ดนี้"""
@@ -177,7 +178,7 @@ data:
                     "key": rel,
                     "size_bytes": f.stat().st_size,
                     "format": "ndjson.gz",
-                    "aws_sync": AWS_SYNC_STATUS.get(rel, "Synced to AWS S3"),
+                    "aws_sync": AWS_SYNC_STATUS.get(rel, "unknown (gateway restarted)"),
                     "retention_policy": "90d-365d (AWS S3 Glacier IR)",
                 })
 
@@ -272,9 +273,16 @@ data:
             filepath = partition_dir / filename
 
             payload = build_archive_bytes(records)
-            filepath.write_bytes(payload)
             rel_key = filepath.relative_to(ARCHIVE_ROOT).as_posix()
             aws_status = upload_to_real_aws_s3(rel_key, payload)
+            if aws_status is None:
+                # 503 ทำให้ Vector เก็บ batch ไว้ใน disk buffer แล้วส่งใหม่เอง (4xx จะถูกทิ้ง)
+                self.send_response(503)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(b'{"status":"failed","error":"S3 upload failed, retry"}')
+                return
+            filepath.write_bytes(payload)
             AWS_SYNC_STATUS[rel_key] = aws_status
 
             resp = json.dumps({
@@ -293,7 +301,10 @@ data:
             return
 
     if __name__ == "__main__":
-        server = http.server.HTTPServer(("0.0.0.0", 9000), S3ArchiveHandler)
+        if not AWS_ACCESS_KEY_ID or not AWS_SECRET_ACCESS_KEY:
+            print("WARNING: no AWS credentials, logs stay in this pod only and are lost with it", flush=True)
+        # หลาย thread: ตอน S3 ค้าง /health ยังต้องตอบได้
+        server = http.server.ThreadingHTTPServer(("0.0.0.0", 9000), S3ArchiveHandler)
         print(f"S3 Cold-Storage Gateway listening on :9000 (Bucket={BUCKET_NAME})", flush=True)
         server.serve_forever()
 ---
