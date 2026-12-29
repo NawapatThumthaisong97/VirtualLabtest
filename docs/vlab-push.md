@@ -1,6 +1,14 @@
 # vlab push: ส่ง key เข้าเครื่องของตัวเอง
 
-สถานะ: **ขั้น 1–4 และ 6 มีโค้ดแล้วส่งจริงผ่านทั้ง `k8s-secret` และ `compose` (29 ธ.ค.) Ansible อ่านจาก vlab แล้วแต่ยังไม่ได้รันกับเครื่องจริง เหลือ `vlab status` และ Console** ต่อจาก [vlab-key-archive.md](vlab-key-archive.md) (v1)
+เอกสารนี้อธิบายว่าออกแบบไว้ยังไงและเพราะอะไร วิธีใช้และคำสั่งทั้งหมดอยู่ที่ [VLAB_GUIDE.md](VLAB_GUIDE.md) ส่วน v1 อยู่ที่ [vlab-key-archive.md](vlab-key-archive.md)
+
+| ส่วน | สถานะ (30 ธ.ค. 2026) |
+|---|---|
+| `vlab push` | ใช้ได้ ลองส่งจริงทั้ง master และเว็บ VM แล้ว |
+| Ansible อ่าน key จาก vlab | เทสแล้ว ยังไม่ได้รันกับเครื่องจริง |
+| `vlab status` | ยังไม่ทำ |
+| Console ตัวจริง | ยังไม่ทำ มีแค่ demo |
+| `push` เข้า `register` | ยังไม่ทำ |
 
 ## ทำไมถึงทำ
 
@@ -78,11 +86,11 @@ VIRTUAL LAB  Key Archive
 
 Will change:
   webserver   AWS ...HCX3 -> ...QHBC    restart backend
-  master      AWS ...HCX3 -> ...QHBC    restart skypilot
+  master      AWS ...HCX3 -> ...QHBC    restart skypilot-api-api-server
 Continue? [y/N] y
 
-✓ webserver   updated, backend is healthy
-✓ master      updated, skypilot is healthy
+✓ webserver   updated, backend is ready
+✓ master      updated, skypilot-api-api-server is ready
 ```
 
 ลำดับการทำงาน:
@@ -98,7 +106,7 @@ Continue? [y/N] y
 
 `vlab push webserver` ส่งแค่เครื่องเดียว ส่วน `vlab push --dry-run` ดูอย่างเดียว ไม่ส่ง
 
-### `vlab status`
+### `vlab status` (ยังไม่ทำ)
 
 ```
 $ vlab status
@@ -116,7 +124,7 @@ Do not turn off AWS ...HCX3 yet.
 - ใบรับบอกว่า "ส่งครั้งล่าสุดคือตัวไหน" ไม่ใช่สถานะสด คนที่ไม่เคย push ให้ขึ้นว่าไม่รู้ ห้ามนับว่าครบ
 - key ที่ไม่มี ID เช่น token ของ tunnel ให้โชว์เวลาที่ส่งแทน ห้ามโชว์ท้ายของค่าลับ
 
-## Console: หน้า Infrastructure key
+## Console: หน้า Infrastructure key (ยังไม่ทำตัวจริง)
 
 ดูอย่างเดียว setup และการเปลี่ยน key อยู่ใน CLI ทั้งหมด หน้าตาตาม prototype (`docs/key-management.zip`)
 
@@ -143,24 +151,22 @@ Do not turn off AWS ...HCX3 yet.
 
 ## Ansible ต้องไม่ทับกลับ
 
-ตอนนี้ Ansible มี key ชุดของตัวเองใน `group_vars/all.yml` รันเมื่อไหร่ก็เขียนตัวเก่าทับทันที ต้องให้มันอ่านจาก vlab แทน:
+เดิม Ansible มี key ชุดของตัวเองใน `group_vars/all.yml` รันเมื่อไหร่ก็เขียนตัวเก่าทับทันที ตอนนี้ key ของ AWS กับ R2 อ่านจาก vlab แทน:
 
 ```bash
 vlab run dev -- ansible-playbook site.yml
 ```
 
-ถ้าไม่มีค่าจาก vlab ให้หยุด ห้ามใช้ค่าเดิมเงียบๆ ข้อนี้ต้องเสร็จก่อนถือว่า `push` ใช้งานจริงได้
+ถ้าลืมรันผ่าน vlab `site.yml` จะหยุดก่อนแตะเครื่องไหน ใครมี `all.yml` อยู่ก่อนต้องแก้ 4 บรรทัดตาม `all.yml.example`
 
-## แผนทำ
+## ขั้นที่ทำ
 
-PR เดียว แยก commit ตามขั้น แต่ละขั้นใช้ได้และย้อนกลับได้เอง
-
-1. ไฟล์ key ของแต่ละคน และการหยุดเมื่อชื่อซ้ำ
-2. อ่านรายการเครื่อง และเทียบว่าอะไรจะเปลี่ยน (ยังไม่เขียนอะไร)
-3. `push` แบบ `k8s-secret`
-4. `push` แบบ `compose`
+1. ✅ ไฟล์ key ของแต่ละคน และการหยุดเมื่อชื่อซ้ำ
+2. ✅ อ่านรายการเครื่อง และเทียบว่าอะไรจะเปลี่ยน
+3. ✅ `push` แบบ `k8s-secret`
+4. ✅ `push` แบบ `compose`
 5. ใบรับ และ `vlab status`
-6. Ansible อ่านจาก vlab
+6. ✅ Ansible อ่านจาก vlab
 7. Console ตัวจริง แยกเป็นอีก PR เพราะแตะ backend และต้อง deploy
 
 ## เสร็จเมื่อ
@@ -173,11 +179,11 @@ PR เดียว แยก commit ตามขั้น แต่ละขั�
 6. ค้นค่า key ใน argument, log และ repo แล้วไม่เจอ
 7. ลองกับ master และ webserver จริง ไม่ใช่แค่ตัวแทน
 
-## ขอให้ Pete ตัดสิน
+## ที่ตัดสินใจไว้
 
-| เรื่อง | ที่แนะนำ | เพราะ |
+| เรื่อง | เลือก | เพราะ |
 |---|---|---|
 | ชื่อซ้ำกันสองไฟล์ | หยุดและบอก | ของส่วนตัวชนะเงียบๆ จะทำให้ค้างตัวเก่า |
 | ใบรับอยู่ที่ไหน | ใน `vlab-keys` | ไม่มีเครื่องกลาง และ GitHub เปิดตลอด |
 | ปิด key ตัวเก่า | คนปิดเอง vlab แค่บอกว่าปิดได้ | ปิดผิดแล้วพังทั้งทีม และ vlab ไม่ต้องถือสิทธิ์จัดการ IAM |
-| `register` | ยังไม่รวมรอบแรก | ยังไม่ได้เช็กวิธีเข้าเครื่องและ key ที่มันใช้จริง |
+| `register` | ยังไม่รวมรอบแรก | ใช้ key แยกของ ECR sync ซึ่งเก็บเป็นไฟล์ของ root ต้องทำการส่งแบบที่สาม |
