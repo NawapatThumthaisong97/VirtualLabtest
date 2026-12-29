@@ -114,19 +114,18 @@
 
 # AWS credential ของ IAM user Skypilot-IAM (ไม่ใช่ root) ให้ server กลาง launch lab บน EC2
 # helm อ่านจาก secret นี้ (awsCredentials.enabled ข้างล่าง) ถ้าไม่มี pod ของ server ขึ้นไม่ได้
-# apply ทับทุกรอบ เปลี่ยน key ใน group_vars แล้วรันใหม่ได้เลย (ต้อง restart pod ให้อ่านค่าใหม่)
+# apply ทับทุกรอบ (ต้อง restart pod ให้อ่านค่าใหม่) ค่าไปทาง stdin จึงไม่โผล่ใน ps ของเครื่อง
 - name: Create AWS credentials secret (Skypilot-IAM)
   ansible.builtin.shell: |
     set -o pipefail
     k3s kubectl create secret generic aws-credentials -n skypilot \
-      --from-literal=aws_access_key_id="$AWS_ACCESS_KEY_ID" \
-      --from-literal=aws_secret_access_key="$AWS_SECRET_ACCESS_KEY" \
+      --from-env-file=/dev/stdin \
       --dry-run=client -o yaml | k3s kubectl apply -f -
   args:
     executable: /bin/bash
-  environment:
-    AWS_ACCESS_KEY_ID: "{{ skypilot_aws_access_key_id }}"
-    AWS_SECRET_ACCESS_KEY: "{{ skypilot_aws_secret_access_key }}"
+    stdin: |
+      aws_access_key_id={{ skypilot_aws_access_key_id }}
+      aws_secret_access_key={{ skypilot_aws_secret_access_key }}
   register: aws_secret
   changed_when: "'unchanged' not in aws_secret.stdout"
   no_log: true
@@ -335,10 +334,15 @@
 # ติดตั้ง Cloudflare Tunnel
 - name: Create Cloudflare Tunnel secret
   ansible.builtin.shell: |
+    set -o pipefail
     k3s kubectl create secret generic cloudflare-tunnel-token \
-      --from-literal=token={{ cloudflare_tunnel_token }} \
+      --from-env-file=/dev/stdin \
       --namespace skypilot-ingress \
       --dry-run=client -o yaml | k3s kubectl apply -f -
+  args:
+    executable: /bin/bash
+    stdin: "token={{ cloudflare_tunnel_token }}"
+  no_log: true
 
 - name: Deploy Cloudflare Tunnel
   ansible.builtin.copy:

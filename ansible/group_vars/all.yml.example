@@ -33,8 +33,9 @@ skypilot_backend_token: <SKYPILOT_BACKEND_TOKEN>
 
 # key ของ IAM user Skypilot-IAM (ห้ามใช้ root) — role skypilot-node สร้าง secret aws-credentials ให้ server กลาง
 # launch EC2, role web-service ใส่ให้ backend ขอ ECR token (lab AWS / AUTO จากข้างนอก)
-skypilot_aws_access_key_id: <SKYPILOT_IAM_ACCESS_KEY_ID>
-skypilot_aws_secret_access_key: <SKYPILOT_IAM_SECRET_ACCESS_KEY>
+# ค่ามาจาก vlab ไม่เก็บในไฟล์นี้ จึงต้องรันผ่าน: vlab run dev -- ansible-playbook -i inventory.yml site.yml -K
+skypilot_aws_access_key_id: "{{ lookup('env', 'AWS_ACCESS_KEY_ID') }}"
+skypilot_aws_secret_access_key: "{{ lookup('env', 'AWS_SECRET_ACCESS_KEY') }}"
 
 # --- Optional: skypilot-node role ---
 # ปกติ role ไม่ลบ namespace skypilot เดิมทิ้ง (idempotent) จะรีเซ็ตแบบลบทิ้งแล้วลงใหม่ได้ก็ต่อเมื่อ
@@ -42,7 +43,7 @@ skypilot_aws_secret_access_key: <SKYPILOT_IAM_SECRET_ACCESS_KEY>
 # skypilot_reset: false
 
 #วิธีเรียกใช้งาน
-#เวลารันให้เรียกคําสั่ง ansible-playbook -i inventory.yml site.yml -K
+#เวลารันให้เรียกคําสั่ง vlab run dev -- ansible-playbook -i inventory.yml site.yml -K
 #หากต้องการดูว่าสิ่งที่เราต้องทํามีอะไรบ้าง ansible-playbook -i inventory.yml site.yml --list-tasks
 #หากต้องการดูว่าเราพร้อมรันยังให้ดู ansible-playbook -i inventory.yml site.yml --check -K
 # --- web-service (backend) — ยาว >= 32 ตัว สร้างด้วย python3 -c 'import secrets;print(secrets.token_urlsafe(48))'
@@ -86,8 +87,9 @@ webservice_storage_s3_bucket: ""
 # bucket ต้องตั้ง CORS ให้ origin ของเว็บ PUT ได้ (AllowedMethods PUT, AllowedHeaders *)
 vault_r2_account_id: <R2_ACCOUNT_ID>
 vault_r2_bucket_name: <R2_BUCKET_NAME>
-vault_r2_access_key_id: <R2_ACCESS_KEY_ID>
-vault_r2_secret_access_key: <R2_SECRET_ACCESS_KEY>
+# มาจาก vlab เหมือน key ของ AWS ข้างบน ไม่ใช้ R2 ให้ลบสองบรรทัดนี้ (เว้นว่างแล้ว site.yml จะหยุด)
+vault_r2_access_key_id: "{{ lookup('env', 'R2_ACCESS_KEY_ID') }}"
+vault_r2_secret_access_key: "{{ lookup('env', 'R2_SECRET_ACCESS_KEY') }}"
 # สุ่มเอง (openssl rand -hex 32) ต้องตรงกับ secret WEBHOOK_SECRET ของ Cloudflare Worker
 vault_r2_webhook_secret: <WEBHOOK_SECRET>
 
