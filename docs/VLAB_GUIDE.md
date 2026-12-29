@@ -43,6 +43,8 @@ pipx install ./vlab-cli
 
 ✅ `vlab version` แล้วเห็นเลขเวอร์ชัน
 
+ลงไว้แล้วและจะอัปเดต: `git pull` แล้ว `pipx install --force ./vlab-cli`
+
 ### 3. ขอเข้าตู้
 
 บัญชี GitHub ต้องมีสิทธิ์เขียนใน `vlab-keys` ก่อน ขอจากคนในทีมได้
@@ -109,39 +111,13 @@ services:
 
 ### 7. บอก vlab ว่าเรามีเครื่องอะไร
 
-ไฟล์นี้เหมือนสมุดที่อยู่: เครื่องไหน เข้ายังไง ใช้ key ชื่ออะไร เครื่องใครคนนั้นแก้เอง
-
-บนหน้า GitHub ของ `vlab-keys` กด **Add file → Create new file** ตั้งชื่อ `machines/<ชื่อเรา>.yaml` (ชื่อเดียวกับข้อ 3) แล้ววาง:
-
-```yaml
-r2_bucket: https://<account-id>.r2.cloudflarestorage.com/<bucket>   # ใช้ลอง key ของ R2 ก่อนส่ง
-machines:
-  webserver:                          # ชื่อที่เราตั้งเอง
-    ssh: web@<IP เครื่องเว็บ>
-    type: compose
-    folder: /opt/web-service
-    files: [docker-compose.prod.yml, docker-compose.vlab.yml]
-    service: backend                  # แอปที่จะเปิดใหม่หลังได้ key
-    keys: [AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY]
-  master:
-    ssh: <user>@<IP master>
-    type: k8s-secret
-    secrets:
-      - name: skypilot/aws-credentials
-        restart: deploy/skypilot-api-api-server
-        keys:
-          AWS_ACCESS_KEY_ID: aws_access_key_id
-          AWS_SECRET_ACCESS_KEY: aws_secret_access_key
-    watch: [tunnel, registry-push: <IP register>:5002]
-  register:
-    ssh: <user>@<IP register>
-    watch: [ecr-sync]
+```bash
+vlab machines add
 ```
 
-แก้แค่ตรงที่มี `<...>` ในไฟล์นี้มีแค่ชื่อ key **ห้ามใส่ค่า key**
+ตอบชื่อเครื่องกับ ssh แล้วตอบ `y` ที่เหลือ vlab หาให้เอง มีหลายเครื่องก็รันทีละเครื่อง ทำครั้งเดียวต่อเครื่อง
 
-- `keys` = vlab ส่งให้และดูให้
-- `watch` = ดูอย่างเดียว ไม่ส่ง ไม่มีเครื่องหรือบริการไหนก็ลบบรรทัดนั้นได้
+✅ เห็น `Saved <ชื่อเครื่อง> to ...`
 
 ### 8. เปิดหน้าเว็บดูก่อน
 
@@ -149,16 +125,9 @@ machines:
 vlab console
 ```
 
-เบราว์เซอร์จะเปิด http://localhost:5190 ให้เอง กดที่เครื่องเพื่อดู key กด **Check again** เพื่อตรวจใหม่ เปิด terminal นี้ทิ้งไว้ เลิกใช้กด Ctrl+C
+เปิด http://localhost:5190 ให้เอง ถ้าเห็น Deprecated หรือ Dead ให้ทำข้อ 9
 
-ครั้งแรกจะถาม `Are these your machines?` ใน terminal ดู IP ให้ถูกก่อนตอบ `y`
-
-| เห็นว่า | แปลว่า | ทำอะไร |
-|---|---|---|
-| Active | ใช้ได้ และเป็นตัวล่าสุด | ไม่ต้องทำอะไร |
-| Deprecated | ยังใช้ได้ แต่เป็นตัวเก่า | `vlab push` |
-| Dead | key ใช้ไม่ได้แล้ว | `vlab push` ถ้ายัง Dead แปลว่าตัวในตู้ก็ตาย ให้ทำส่วน C |
-| Can't check | เครื่องปิดหรือต่อไม่ติด ไม่ได้แปลว่า key ตาย | เปิดเครื่อง แล้วกด Check again |
+คำถามแต่ละข้อ ความหมายของสถานะ และวิธีแก้ตอนติด อยู่ใน [DEVELOPER_CONSOLE.md](DEVELOPER_CONSOLE.md)
 
 ### 9. ส่ง
 
@@ -203,6 +172,7 @@ vlab run dev -- ansible-playbook -i inventory.yml site.yml -K
 | `vlab run <ชื่อเรา> -- <คำสั่ง>` | เหมือนกัน แต่ใช้ไฟล์ส่วนตัวของเรา |
 | `vlab keys set dev/<key>` | เพิ่มหรือเปลี่ยน key กลาง |
 | `vlab keys set <ชื่อเรา>/<key>` | เพิ่มหรือเปลี่ยน key ที่ใช้คนเดียว |
+| `vlab machines add` | เพิ่มเครื่องของเรา ครั้งเดียวต่อเครื่อง |
 | `vlab console` | เปิดหน้าเว็บดู key ของทุกเครื่องเรา |
 | `vlab push --dry-run` | ดูว่าอะไรจะเปลี่ยน ยังไม่ส่ง |
 | `vlab push` | ส่ง key ให้ทุกเครื่องของเรา |
@@ -236,12 +206,9 @@ token ของ tunnel ห้ามใช้ร่วมกัน เพรา�
 | `you are not in members.yaml` | รอคนในทีม merge PR ของเรา |
 | `nobody has approved you` | ขอให้คนในทีมรัน `vlab approve <ชื่อเรา>` |
 | `is off or can't be reached` | เปิด VM แล้วรันใหม่ |
-| `Port 5190 is in use` | เปิด console ไว้แล้วในอีก terminal หรือใช้ `vlab console --port 5195` |
-| `Your machines file changed` | ปิด `vlab console` แล้วเปิดใหม่ ดูจุดที่เปลี่ยนก่อนตอบ `y` |
 | `ssh to ... failed` | ลอง ssh เข้าเองก่อน แล้วทำข้อ 5 ใหม่ |
 | `refused the new key` | ID กับ secret อาจไม่ใช่คู่กัน ใส่ใหม่ทั้งคู่ แล้วเช็กนาฬิกาของเครื่อง |
 | `The old keys are back` | แอปไม่ขึ้นด้วย key ใหม่ vlab ใส่ตัวเดิมคืนแล้ว ดู log ของแอป |
-| `Are these your machines?` ทั้งที่ไม่ได้แก้ไฟล์ | ตอบ `n` แล้วถามในทีมว่าใครแก้ |
 
 ## ห้าม
 
@@ -249,5 +216,7 @@ token ของ tunnel ห้ามใช้ร่วมกัน เพรา�
 - ใส่ค่า key ใน `machines/*.yaml`
 
 สำรอง `~/.vlab/key.txt` ไว้ที่ปลอดภัยนอกเครื่อง ถ้าหายต้อง `join` ใหม่และให้คนในทีม approve อีกครั้ง
+
+หน้าเว็บดู key: [DEVELOPER_CONSOLE.md](DEVELOPER_CONSOLE.md)
 
 รายละเอียดเบื้องหลัง: [vlab-key-archive.md](vlab-key-archive.md) และ [vlab-push.md](vlab-push.md)

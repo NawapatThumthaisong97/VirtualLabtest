@@ -61,7 +61,7 @@ vlab push              # ส่งทุกเครื่อง
 vlab push webserver    # ส่งเครื่องเดียว
 ```
 
-ต้องมี `machines/<ชื่อเรา>.yaml` ใน `vlab-keys` ก่อน บอกว่าเครื่องไหนใช้ key ชื่ออะไร (มีแค่ชื่อ ไม่มีค่า key):
+เพิ่มเครื่องก่อนด้วย `vlab machines add` ([วิธีใช้](../docs/DEVELOPER_CONSOLE.md)) มันเขียน `machines/<ชื่อเรา>.yaml` ใน `vlab-keys` ให้ จะแก้เองก็ได้ ไฟล์นี้บอกว่าเครื่องไหนใช้ key ชื่ออะไร (มีแค่ชื่อ ไม่มีค่า key):
 
 ```yaml
 r2_bucket: https://<account-id>.r2.cloudflarestorage.com/<bucket>   # ไม่ใส่ก็ได้ ใช้ลอง key ของ R2 ก่อนส่ง
@@ -80,6 +80,10 @@ machines:
       - name: skypilot/aws-credentials             # namespace/ชื่อ Secret
         restart: deploy/skypilot-api-api-server
         keys: {AWS_ACCESS_KEY_ID: aws_access_key_id, AWS_SECRET_ACCESS_KEY: aws_secret_access_key}
+    watch: [tunnel, registry-push: 100.64.0.5:5002]   # ดูอย่างเดียว ไม่ส่ง key
+  register:
+    ssh: user@register
+    watch: [ecr-sync]
 ```
 
 - ต้อง `ssh` เข้าเครื่องได้โดยไม่ถามรหัส และเครื่องมี `python3`
@@ -127,6 +131,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[test]"
 | `members.py`, `names.py` | รายชื่อคน และกติกาชื่อ |
 | `runner.py` | เปิดแอป |
 | `machines.py`, `verify.py` | รายการเครื่อง และลอง key กับเจ้าของก่อนส่ง |
+| `commands/machines.py` | `vlab machines add` ดูเครื่องแล้วเขียนรายการให้ |
 | `health.py`, `commands/console.py`, `web/` | หน้า `vlab console` |
 | `remote.py`, `remote_agent.py` | ส่งงานผ่าน ssh และส่วนที่รันบนเครื่องปลายทาง |
 
