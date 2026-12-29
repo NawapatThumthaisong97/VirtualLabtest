@@ -4,6 +4,7 @@ vlab คือตู้เก็บ key ของทีม ไม่ต้อง
 
 - `set` = เก็บเข้าตู้
 - `run` = หยิบมาใช้
+- `console` = เปิดหน้าเว็บดูว่าเครื่องไหนถือ key อะไร
 - `push` = เอาไปใส่เครื่อง
 
 | คุณคือใคร | ทำส่วนไหน |
@@ -131,11 +132,35 @@ machines:
         keys:
           AWS_ACCESS_KEY_ID: aws_access_key_id
           AWS_SECRET_ACCESS_KEY: aws_secret_access_key
+    watch: [tunnel, registry-push: <IP register>:5002]
+  register:
+    ssh: <user>@<IP register>
+    watch: [ecr-sync]
 ```
 
 แก้แค่ตรงที่มี `<...>` ในไฟล์นี้มีแค่ชื่อ key **ห้ามใส่ค่า key**
 
-### 8. ส่ง
+- `keys` = vlab ส่งให้และดูให้
+- `watch` = ดูอย่างเดียว ไม่ส่ง ไม่มีเครื่องหรือบริการไหนก็ลบบรรทัดนั้นได้
+
+### 8. เปิดหน้าเว็บดูก่อน
+
+```bash
+vlab console
+```
+
+เบราว์เซอร์จะเปิด http://localhost:5190 ให้เอง กดที่เครื่องเพื่อดู key กด **Check again** เพื่อตรวจใหม่ เปิด terminal นี้ทิ้งไว้ เลิกใช้กด Ctrl+C
+
+ครั้งแรกจะถาม `Are these your machines?` ใน terminal ดู IP ให้ถูกก่อนตอบ `y`
+
+| เห็นว่า | แปลว่า | ทำอะไร |
+|---|---|---|
+| Active | ใช้ได้ และเป็นตัวล่าสุด | ไม่ต้องทำอะไร |
+| Deprecated | ยังใช้ได้ แต่เป็นตัวเก่า | `vlab push` |
+| Dead | key ใช้ไม่ได้แล้ว | `vlab push` ถ้ายัง Dead แปลว่าตัวในตู้ก็ตาย ให้ทำส่วน C |
+| Can't check | เครื่องปิดหรือต่อไม่ติด ไม่ได้แปลว่า key ตาย | เปิดเครื่อง แล้วกด Check again |
+
+### 9. ส่ง
 
 ```bash
 vlab push --dry-run      # ดูก่อน ยังไม่ส่ง
@@ -143,9 +168,9 @@ vlab push                # ส่งทุกเครื่อง ตอบ y
 vlab push webserver      # ส่งเครื่องเดียว
 ```
 
-ครั้งแรกจะถาม `Are these your machines?` ดู IP ให้ถูกก่อนตอบ `y` แอปที่ได้ key ใหม่จะ restart
+ใช้อีก terminal หนึ่ง เพราะอันแรกเปิดหน้าเว็บอยู่ แอปที่ได้ key ใหม่จะ restart
 
-✅ รัน `vlab push` ซ้ำ แล้วเห็น `Every machine already has the latest keys`
+✅ กลับไปที่หน้าเว็บ กด **Check again** แล้วเป็น Active ครบ
 
 ### Ansible
 
@@ -167,7 +192,7 @@ vlab run dev -- ansible-playbook -i inventory.yml site.yml -K
    vlab keys set dev/r2-secret-access-key
    ```
 
-3. ทุกคนที่มีเครื่องรัน `vlab push`
+3. ทุกคนที่มีเครื่องเปิด `vlab console` จะเห็น Deprecated แล้วรัน `vlab push` จนกลับเป็น Active
 4. ครบทุกคนแล้วค่อยปิดตัวเก่า
 
 ## คำสั่งทั้งหมด
@@ -178,6 +203,7 @@ vlab run dev -- ansible-playbook -i inventory.yml site.yml -K
 | `vlab run <ชื่อเรา> -- <คำสั่ง>` | เหมือนกัน แต่ใช้ไฟล์ส่วนตัวของเรา |
 | `vlab keys set dev/<key>` | เพิ่มหรือเปลี่ยน key กลาง |
 | `vlab keys set <ชื่อเรา>/<key>` | เพิ่มหรือเปลี่ยน key ที่ใช้คนเดียว |
+| `vlab console` | เปิดหน้าเว็บดู key ของทุกเครื่องเรา |
 | `vlab push --dry-run` | ดูว่าอะไรจะเปลี่ยน ยังไม่ส่ง |
 | `vlab push` | ส่ง key ให้ทุกเครื่องของเรา |
 | `vlab push <เครื่อง>` | ส่งเครื่องเดียว |
@@ -210,6 +236,8 @@ token ของ tunnel ห้ามใช้ร่วมกัน เพรา�
 | `you are not in members.yaml` | รอคนในทีม merge PR ของเรา |
 | `nobody has approved you` | ขอให้คนในทีมรัน `vlab approve <ชื่อเรา>` |
 | `is off or can't be reached` | เปิด VM แล้วรันใหม่ |
+| `Port 5190 is in use` | เปิด console ไว้แล้วในอีก terminal หรือใช้ `vlab console --port 5195` |
+| `Your machines file changed` | ปิด `vlab console` แล้วเปิดใหม่ ดูจุดที่เปลี่ยนก่อนตอบ `y` |
 | `ssh to ... failed` | ลอง ssh เข้าเองก่อน แล้วทำข้อ 5 ใหม่ |
 | `refused the new key` | ID กับ secret อาจไม่ใช่คู่กัน ใส่ใหม่ทั้งคู่ แล้วเช็กนาฬิกาของเครื่อง |
 | `The old keys are back` | แอปไม่ขึ้นด้วย key ใหม่ vlab ใส่ตัวเดิมคืนแล้ว ดู log ของแอป |

@@ -127,6 +127,7 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[test]"
 | `members.py`, `names.py` | รายชื่อคน และกติกาชื่อ |
 | `runner.py` | เปิดแอป |
 | `machines.py`, `verify.py` | รายการเครื่อง และลอง key กับเจ้าของก่อนส่ง |
+| `health.py`, `commands/console.py`, `web/` | หน้า `vlab console` |
 | `remote.py`, `remote_agent.py` | ส่งงานผ่าน ssh และส่วนที่รันบนเครื่องปลายทาง |
 
 เทสต์ใช้ bare repo ในเครื่องแทน GitHub และ key ปลอมทั้งหมด
