@@ -8,11 +8,16 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    event,
+    inspect,
+    select,
+    update,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import UUID, insert
 from sqlalchemy.sql import func
 
 from app.configs.db import Base
+from app.models.user import User, UserRole
 
 
 class Role(Base):
@@ -84,3 +89,48 @@ class RolePermission(Base):
     is_seeded = Column(Boolean, nullable=False, server_default="false")
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     deleted_at = Column(DateTime(timezone=True), nullable=True)
+
+
+# users.role -> roles.role_name
+ROLE_NAMES = {UserRole.STUDENT: "Student", UserRole.INSTRUCTOR: "Instructor", UserRole.ADMIN: "Admin"}
+
+
+def _as_user_role(value) -> UserRole:
+    # หน้า /admin (SQLAdmin) ส่งมาเป็นชื่อ enum แบบ string
+    return value if isinstance(value, UserRole) else UserRole[value]
+
+
+@event.listens_for(User, "after_update")
+def _sync_user_roles(mapper, connection, user: User) -> None:
+    """users.role เปลี่ยน -> ถอด role เดิมใน user_roles แล้วให้ role ใหม่ ใน transaction เดียวกัน
+
+    API ตรวจสิทธิ์จาก user_roles ถ้าแก้แค่ users.role สิทธิ์เดิมจะยังอยู่ ทำที่ระดับ model
+    เพื่อให้ครอบทุกทางที่แก้ผ่าน ORM รวมทั้งหน้า /admin (UPDATE ด้วย SQL ตรง ๆ ไม่ผ่านตรงนี้)
+    บันทึกโดย role เท่าเดิม = ไม่แตะ จะได้ไม่คืนสิทธิ์ที่ถูกถอนไว้
+    """
+    history = inspect(user).attrs.role.history
+    if not history.added:
+        return
+    new_role = _as_user_role(history.added[0])
+    if history.deleted and _as_user_role(history.deleted[0]) is new_role:
+        return
+
+    role_ids = dict(
+        connection.execute(select(Role.role_name, Role.id).where(Role.role_name.in_(ROLE_NAMES.values()))).all()
+    )
+    new_role_id = role_ids.pop(ROLE_NAMES[new_role], None)
+    connection.execute(
+        update(UserRoleAssignment)
+        .where(
+            UserRoleAssignment.user_id == user.id,
+            UserRoleAssignment.role_id.in_(role_ids.values()),
+            UserRoleAssignment.deleted_at.is_(None),
+        )
+        .values(deleted_at=func.now())
+    )
+    if new_role_id is not None:
+        connection.execute(
+            insert(UserRoleAssignment)
+            .values(user_id=user.id, role_id=new_role_id)
+            .on_conflict_do_update(index_elements=["user_id", "role_id"], set_={"deleted_at": None})
+        )

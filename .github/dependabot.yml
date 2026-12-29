@@ -1,0 +1,66 @@
+# Dependabot: อัปเดต dependency อัตโนมัติ + รับ security update (เปิด alerts ใน repo settings แล้ว)
+# รวมเป็นกลุ่มต่อ ecosystem ให้เปิดค้างได้ไม่เกิน 3 PR (pip / npm / actions) ทีมตรวจทัน
+# ไม่อัป major ให้เอง เพราะมักต้องแก้โค้ดตาม ต้องอัปเองแยก PR
+# limit คุมเฉพาะ version update ส่วน security update เปิดแยกได้เสมอ แต่รวมกลุ่มเช่นกัน
+version: 2
+updates:
+  # backend ใช้ชื่อไฟล์ requirement.txt (เอกพจน์) — ถ้า Dependabot ไม่เจอ manifest ให้เปลี่ยนชื่อไฟล์
+  - package-ecosystem: "pip"
+    directories:
+      - "/web-portal/backend"
+      - "/sensorstream/bridge"
+      - "/sensorstream/camera"
+      - "/sensorstream/edge_agent"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 1
+    groups:
+      python:
+        applies-to: version-updates
+        patterns: ["*"]
+      python-security:
+        applies-to: security-updates
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: "deps"
+    labels:
+      - "dependencies"
+
+  - package-ecosystem: "npm"
+    directories:
+      - "/web-portal/frontend"
+      - "/web-prototype"
+      - "/music-lab/client"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 1
+    groups:
+      npm:
+        applies-to: version-updates
+        patterns: ["*"]
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: "deps"
+    labels:
+      - "dependencies"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 1
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"
+    labels:
+      - "dependencies"
