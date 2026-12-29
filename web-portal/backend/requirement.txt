@@ -1,61 +1,61 @@
 # Web Framework
-fastapi==0.136.1              # Web framework สำหรับสร้าง API (เทียบเท่า Express.js)
-uvicorn[standard]==0.35.0     # ASGI server สำหรับรัน FastAPI
+fastapi==0.168.5              # Web framework สำหรับสร้าง API (เทียบเท่า Express.js)
+uvicorn[standard]==0.58.0     # ASGI server สำหรับรัน FastAPI
 
 # Database
-sqlalchemy==2.0.51            # ORM สำหรับจัดการฐานข้อมูล
-alembic==1.15.0               # Database migration tool
-psycopg2-binary==2.9.10       # PostgreSQL adapter (ถ้าใช้ PostgreSQL)
+sqlalchemy==2.1.10            # ORM สำหรับจัดการฐานข้อมูล
+alembic==1.20.1               # Database migration tool
+psycopg2-binary==2.9.13       # PostgreSQL adapter (ถ้าใช้ PostgreSQL)
 # pymysql==1.1.1              # MySQL adapter (ถ้าใช้ MySQL)
 
 # Authentication & Security
-python-jose[cryptography]==3.3.0  # JWT token generation/validation (เทียบเท่า jsonwebtoken)
-passlib[bcrypt]==1.7.4        # Password hashing (เทียบเท่า bcrypt)
-python-multipart==0.0.20      # สำหรับ form data และ file uploads
+python-jose[cryptography]==3.5.0  # JWT token generation/validation (เทียบเท่า jsonwebtoken)
+passlib[bcrypt]==1.9.6        # Password hashing (เทียบเท่า bcrypt)
+python-multipart==0.0.37      # สำหรับ form data และ file uploads
 
 # CORS & Security Headers
 fastapi-cors==0.0.6           # CORS middleware (เทียบเท่า cors)
 # หรือใช้ built-in: from fastapi.middleware.cors import CORSMiddleware
 
 # Validation
-pydantic==2.10.6              # Data validation (เทียบเท่า zod, built-in ใน FastAPI)
-pydantic-settings==2.7.0      # Environment variables management
-email-validator==2.3.0        # Email validation
+pydantic==2.14.4              # Data validation (เทียบเท่า zod, built-in ใน FastAPI)
+pydantic-settings==2.16.4      # Environment variables management
+email-validator==2.4.0        # Email validation
 
 # HTTP & Networking
-httpx==0.28.1                 # HTTP client (async-ready)
+httpx==0.29.0                 # HTTP client (async-ready)
 aiofiles==24.1.0              # Async file operations
-aiosmtplib==5.1.2             # Async SMTP client (เทียบเท่า nodemailer)
+aiosmtplib==5.1.5             # Async SMTP client (เทียบเท่า nodemailer)
 
 # Cloud Storage (Cloudflare R2 / S3-compatible)
-boto3==1.35.80                # AWS SDK สำหรับ S3-compatible storage (Cloudflare R2)
-aioboto3==13.3.0              # Async version ของ boto3
+boto3==1.45.8                # AWS SDK สำหรับ S3-compatible storage (Cloudflare R2)
+aioboto3==13.4.0              # Async version ของ boto3
 
 # Compression
-brotli==1.1.0                 # Brotli compression (เทียบเท่า compression)
+brotli==1.2.1                 # Brotli compression (เทียบเท่า compression)
 
 # Logging & Monitoring
 # ใช้ Python built-in logging module แทน
 
 # Session Management
 itsdangerous==2.2.0           # Secure session cookies (เทียบเท่า cookie-parser)
-redis==5.2.1                  # สำหรับ session storage (optional)
+redis==5.3.1                  # สำหรับ session storage (optional)
 
 # Environment Variables
-python-dotenv==1.0.1          # โหลด .env files
+python-dotenv==1.2.5          # โหลด .env files
 
 # Development Tools
-pytest==8.3.4                 # Testing framework
-pytest-asyncio==0.25.0        # Async testing support
+pytest==8.4.2                 # Testing framework
+pytest-asyncio==0.26.0        # Async testing support
 black==24.10.0                # Code formatter
-flake8==7.1.1                 # Code linter
-mypy==1.13.0                  # Type checker
+flake8==7.5.0                 # Code linter
+mypy==1.20.2                  # Type checker
 
 # Optional: Rate Limiting & Caching
-slowapi==0.1.9                # Rate limiting
-cachetools==5.5.0             # Caching utilities
+slowapi==0.1.10                # Rate limiting
+cachetools==5.5.2             # Caching utilities
 
-skypilot==0.12.3.post1
+skypilot==0.15.0
 
 # ตรวจ JSON ของ Sensorstream กับ FaaSr.schema.json (เดิมได้มาพร้อม skypilot ใส่ไว้ตรงๆ กันหาย)
 jsonschema==4.26.0
@@ -66,7 +66,7 @@ jsonschema==4.26.0
 #   InvalidCloudConfigs: Validation error in metadata.labels:
 #   No module named 'kubernetes.client.models.dict[str, str]'
 # เพราะ 36.x เปลี่ยนรูปแบบ type annotation ของ model แล้ว skypilot หาไม่เจอ
-kubernetes>=20.0.0,<36.0.0,!=32.0.0
+kubernetes!=32.0.0,>=32.0.1,<36.0.0
 pyyaml
 
 sqladmin
