@@ -58,6 +58,8 @@ echo "RESULT{\"tail\": \"\", \"code\": \"${ready:-0}\"}"
 # key อ่านได้เฉพาะ root จึงดูผลรอบล่าสุดแทน (ทุก 2 นาที และล้มเมื่อ AWS ไม่รับ) ล้มได้หลายเหตุ จึงไม่ฟันธงว่า key ตาย
 ECR_PROBE = r"""
 unit=vlab-ecr-sync.service
+# กำลังรันอยู่จะยังไม่มีเวลาจบ รอให้จบก่อน
+for _ in 1 2 3 4 5 6 7 8; do [ "$(systemctl show $unit -p ActiveState --value)" = activating ] || break; sleep 2; done
 result=$(systemctl show $unit -p Result --value)
 ended=$(date -d "$(systemctl show $unit -p ExecMainExitTimestamp --value)" +%s 2>/dev/null || echo 0)
 [ $(( $(date +%s) - ended )) -lt 900 ] || result=stale
