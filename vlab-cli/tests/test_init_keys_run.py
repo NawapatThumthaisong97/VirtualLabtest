@@ -100,8 +100,9 @@ def test_failed_push_leaves_copy_unchanged(team):
     result = pete.vlab("keys", "set", "dev/a", stdin="abc123")
     assert result.code == 1
     assert "✗" in result.err and "abc123" not in result.err + result.out
-    assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=pete.home / "repo") == before
-    assert subprocess.check_output(["git", "status", "--porcelain"], cwd=pete.home / "repo") == b""
+    after = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=pete.home / "repo")
+    changed = subprocess.check_output(["git", "status", "--porcelain"], cwd=pete.home / "repo")
+    assert (after, changed) == (before, b"")
 
 
 def test_run_output_is_clean_and_exit_code_is_the_apps(team):
