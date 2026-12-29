@@ -112,7 +112,8 @@ def make_server(checker: Checker, port: int) -> ThreadingHTTPServer:
                 return
             # เว็บอื่นในเบราว์เซอร์เดียวกันส่ง header นี้ข้ามมาไม่ได้ จึงสั่งตรวจแทนเราไม่ได้
             if self.path != "/api/check" or self.headers.get("X-Vlab") != "1":
-                return self._answer(403, "text/plain", b"Forbidden")
+                self._answer(403, "text/plain", b"Forbidden")
+                return
             checker.start()
             self._answer(202, "application/json", b"{}")
 

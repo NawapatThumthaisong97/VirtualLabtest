@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 
 from vlab.errors import VlabError
-from vlab.remote_agent import ask_owner, send, sign  # noqa: F401  ask_owner ใช้จาก health
+from vlab.remote_agent import send, sign
 
 STS = "https://sts.ap-southeast-1.amazonaws.com/?Action=GetCallerIdentity&Version=2011-06-15"
 

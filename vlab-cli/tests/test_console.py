@@ -7,7 +7,7 @@ import threading
 import pytest
 from test_push import MACHINES, NEW, OLD, World
 
-from vlab import health, machines, remote, remote_agent, verify
+from vlab import health, machines, remote, remote_agent
 from vlab.archive import Archive
 from vlab.commands import console
 
@@ -23,7 +23,7 @@ WATCHING = MACHINES + """\
 def world(team, tmp_path, monkeypatch, capsys):
     world = World(team, tmp_path, monkeypatch, capsys)
     world.list_machines(WATCHING)
-    monkeypatch.setattr(verify, "ask_owner", lambda *args: "ok")
+    monkeypatch.setattr(remote_agent, "ask_owner", lambda *args: "ok")
     # เครื่องปลอมรันในโปรเซสอื่นและห้ามออกเน็ต จึงตอบแทนเจ้าของ key ตรงนี้
     world.owner_says, world.watching = {"AWS": "ok", "Cloudflare R2": "ok"}, {"tunnel": "ok", "registry-push": "ok", "ecr-sync": "ok"}
     monkeypatch.setattr(remote, "check", lambda m, t, pairs: (remote.read(m, t), {name: world.owner_says[name] for name in pairs}))

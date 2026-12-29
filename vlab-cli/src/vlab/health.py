@@ -4,7 +4,7 @@ import hashlib
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from vlab import remote, verify
+from vlab import remote, remote_agent, verify
 from vlab.errors import VlabError
 from vlab.machines import Machine, Machines, Target
 
@@ -90,7 +90,7 @@ def _this_computer(keys: dict[str, str], bucket: str | None) -> list[dict]:
     rows = []
     for p in _pairs(keys, keys):
         asked = verify.question(p, bucket)
-        answer = verify.ask_owner(*asked, keys[p.id_name], keys[p.secret_name]) if asked else "not tested"
+        answer = remote_agent.ask_owner(*asked, keys[p.id_name], keys[p.secret_name]) if asked else "not tested"
         status = {"ok": ACTIVE, "refused": DEAD}.get(answer, UNKNOWN)
         rows.append(row(LABEL[p], "vlab run", status, keys[p.id_name][-4:], answer if status == UNKNOWN else ""))
     return rows
