@@ -25,7 +25,7 @@ def ansible_env() -> dict[str, str]:
         line for line in (ROLE / "templates/backend.env.j2").read_text(encoding="utf-8").splitlines()
         if line.startswith(("ENVIRONMENT=", "TAILSCALE_"))
     ]
-    jinja = Environment()
+    jinja = Environment(autoescape=True)
     values = {"webservice_bind_ip": SERVE_IP}
     for key in ("webservice_environment", "webservice_tailscale_trusted_proxy_cidrs"):
         values[key] = jinja.from_string(defaults[key]).render(values)
