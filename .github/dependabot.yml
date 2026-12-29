@@ -1,53 +1,52 @@
 # Dependabot: อัปเดต dependency อัตโนมัติ + รับ security update (เปิด alerts ใน repo settings แล้ว)
-# คุมเฉพาะแอปจริง (backend, frontend, sensorstream) + github-actions เลี่ยง PR noise จาก sample/docker
+# รวมเป็นกลุ่มต่อ ecosystem ให้เปิดค้างได้ไม่เกิน 3 PR (pip / npm / actions) ทีมตรวจทัน
+# ไม่อัป major ให้เอง เพราะมักต้องแก้โค้ดตาม ต้องอัปเองแยก PR
+# limit คุมเฉพาะ version update ส่วน security update เปิดแยกได้เสมอ แต่รวมกลุ่มเช่นกัน
 version: 2
 updates:
-  # backend ใช้ชื่อไฟล์ requirement.txt (เอกพจน์) — ถ้า Dependabot ไม่เจอ manifest ให้เปลี่ยน directory/ชื่อไฟล์
+  # backend ใช้ชื่อไฟล์ requirement.txt (เอกพจน์) — ถ้า Dependabot ไม่เจอ manifest ให้เปลี่ยนชื่อไฟล์
   - package-ecosystem: "pip"
-    directory: "/web-portal/backend"
+    directories:
+      - "/web-portal/backend"
+      - "/sensorstream/bridge"
+      - "/sensorstream/camera"
+      - "/sensorstream/edge_agent"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 5
-    commit-message:
-      prefix: "deps"
-    labels:
-      - "dependencies"
-
-  - package-ecosystem: "pip"
-    directory: "/sensorstream/bridge"
-    schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 3
-    commit-message:
-      prefix: "deps"
-    labels:
-      - "dependencies"
-
-  - package-ecosystem: "pip"
-    directory: "/sensorstream/camera"
-    schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 3
-    commit-message:
-      prefix: "deps"
-    labels:
-      - "dependencies"
-
-  - package-ecosystem: "pip"
-    directory: "/sensorstream/edge_agent"
-    schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 1
+    groups:
+      python:
+        applies-to: version-updates
+        patterns: ["*"]
+      python-security:
+        applies-to: security-updates
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "deps"
     labels:
       - "dependencies"
 
   - package-ecosystem: "npm"
-    directory: "/web-portal/frontend"
+    directories:
+      - "/web-portal/frontend"
+      - "/web-prototype"
+      - "/music-lab/client"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 1
+    groups:
+      npm:
+        applies-to: version-updates
+        patterns: ["*"]
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "deps"
     labels:
@@ -57,6 +56,10 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    open-pull-requests-limit: 1
+    groups:
+      actions:
+        patterns: ["*"]
     commit-message:
       prefix: "ci"
     labels:
