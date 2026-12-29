@@ -86,7 +86,9 @@ def local(profile: str = "") -> dict:
     if profile:
         env = {name: value for name, value in env.items() if not name.startswith("AWS_")}
         extra = ["--profile", profile]
-        key = subprocess.run(["aws", "configure", "get", "aws_access_key_id", *extra], env=env, capture_output=True, text=True).stdout.strip()
+        # export-credentials รองรับทั้ง key ที่เขียนไว้ในไฟล์ และ profile ที่ดึงจาก vlab
+        found = subprocess.run(["aws", "configure", "export-credentials", *extra], env=env, capture_output=True, text=True)
+        key = json.loads(found.stdout)["AccessKeyId"] if found.returncode == 0 else ""
     if not key:
         return {"tail": "", "code": "NoCredentials"}
     done = subprocess.run(["aws", "sts", "get-caller-identity", "--region", "ap-southeast-1", *extra], env=env, capture_output=True, text=True, timeout=30)
@@ -116,7 +118,7 @@ def main() -> None:
         ("web", "Cloudflare R2", "File storage", lambda: remote(WEB, BACKEND, R2_PROBE), "ok", r2),
         ("web", "AWS Key", "Billing, ECR", lambda: remote(WEB, BACKEND, AWS_PROBE), "ok", aws),
         ("workstation", "AWS Key", "vlab dev", lambda: local(), "ok", aws),
-        ("workstation", "AWS Key (old profile)", "~/.aws skypilot", lambda: local("skypilot"), "ok", aws),
+        ("workstation", "AWS Key (profile)", "~/.aws skypilot", lambda: local("skypilot"), "ok", aws),
     ]
     with ThreadPoolExecutor() as pool:
         results = list(pool.map(lambda check: check[3](), checks))
