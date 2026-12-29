@@ -329,33 +329,10 @@ async def domain_exception_handler(request, exc: DomainError):
 
     logger.warning(f"[{exc.code}] {exc.message}")
     request.state.error_code = exc.code
-    
-    # Generic message based on error type for top-level message
-    generic_messages = {
-        status.HTTP_404_NOT_FOUND: "Resource not found",
-        status.HTTP_403_FORBIDDEN: "Access denied",
-        status.HTTP_401_UNAUTHORIZED: "Authentication required",
-        status.HTTP_409_CONFLICT: "Resource conflict",
-        status.HTTP_400_BAD_REQUEST: "Invalid request",
-        status.HTTP_500_INTERNAL_SERVER_ERROR: "Internal server error",
-    }
-    
-    generic_message = generic_messages.get(status_code, "Request failed")
 
     return JSONResponse(
         status_code=status_code,
         content=error_response_content(exc.code, exc.message),
-    )
-
-
-@app.exception_handler(RequestValidationError)
-async def request_validation_exception_handler(request, exc: RequestValidationError):
-    logger.warning("Request validation failed")
-    return JSONResponse(
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-        content=error_response_content(
-            "validation_error", "Request validation failed"
-        ),
     )
 
 
@@ -384,21 +361,13 @@ async def validation_exception_handler(request, exc: RequestValidationError):
     error_msg = first_error.get("msg", "Validation error")
     
     message = f"Invalid {field_name}: {error_msg}"
-    
+
     logger.warning(f"Validation error: {message}")
-    
+
+    # ไม่ใส่ exc.errors() (มี field "input" = ค่าดิบที่ client ส่งมา) ลง response กัน echo input กลับ
     return JSONResponse(
         status_code=status.HTTP_400_BAD_REQUEST,
-        content={
-            "success": False,
-            "message": message,
-            "data": None,
-            "error": {
-                "code": "validation_error",
-                "message": message,
-                "details": errors,  # รายละเอียดเต็มสำหรับ debug
-            },
-        },
+        content=error_response_content("validation_error", message),
     )
 
 
