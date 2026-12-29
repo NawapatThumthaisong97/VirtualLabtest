@@ -5,6 +5,7 @@ import os
 import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 
 from vlab import identity, members, sops
@@ -14,6 +15,7 @@ from vlab.members import Member
 from vlab.names import check_loaded
 
 PUSH_ATTEMPTS = 5
+SHARED = members.SHARED
 
 
 def default_home() -> Path:
@@ -78,16 +80,41 @@ class Archive:
             except OfflineError:
                 latest = False
             self.repo.reset()
-            try:
-                keys = sops.read(self.file(env), self.key_file)
-            except NoAccessError as error:
-                raise self._explain_no_access(env) from error
+            return self._read(env), latest
+
+    def _read(self, env: str) -> dict[str, str]:
+        try:
+            keys = sops.read(self.file(env), self.key_file)
+        except NoAccessError as error:
+            raise self._explain_no_access(env) from error
         check_loaded(keys)
-        return keys, latest
+        return keys
+
+    def me(self) -> Member | None:
+        mine = identity.public_key(self.key_file)
+        return next((m for m in self.members().values() if m.public_key == mine), None)
+
+    def load_mine(self) -> tuple[str, dict[str, str]]:
+        """คืน (ชื่อเรา, key กลาง + key ของเรา) ต้องเป็นค่าล่าสุดเท่านั้น เพราะจะเอาไปใส่เครื่อง"""
+        keys, latest = self.load(SHARED)
+        if not latest:
+            raise OfflineError("Can't reach the vlab-keys repo, so the keys here may be old. Nothing was sent.", "Check your internet connection.")
+        me = self.me()
+        if me is None:
+            raise self._explain_no_access(SHARED)
+        if SHARED == me.name or not (self.repo.path / f"{me.name}.env").exists():
+            return me.name, keys
+        own = self._read(me.name)
+        # ไม่ให้ไฟล์ไหนชนะเงียบๆ: เปลี่ยนตัวกลางแล้วเครื่องจะค้างตัวเก่าโดยไม่มีใครรู้
+        if both := sorted(keys.keys() & own.keys()):
+            raise VlabError(
+                f"{', '.join(both)} is in both {SHARED}.env and {me.name}.env. Nothing was sent.",
+                f"Keep it in one file: {SHARED} if the team shares it, {me.name} if only your machines use it.",
+            )
+        return me.name, keys | own
 
     def _explain_no_access(self, env: str) -> NoAccessError:
-        mine = identity.public_key(self.key_file)
-        me = next((m for m in self.members().values() if m.public_key == mine), None)
+        me = self.me()
         if me is None:
             return NoAccessError(
                 f"You can't open {env} yet: you are not in members.yaml.",
@@ -95,7 +122,7 @@ class Archive:
             )
         return NoAccessError(
             f"You can't open {env} yet: nobody has approved you.",
-            f"Send your public key to a teammate and ask them to run: vlab approve {me.name}\n  {mine}",
+            f"Send your public key to a teammate and ask them to run: vlab approve {me.name}\n  {me.public_key}",
         )
 
     # --- เขียน ---
@@ -124,8 +151,24 @@ class Archive:
                     raise
         raise VlabError("Teammates keep pushing at the same time. Nothing was changed.", "Try again in a moment.")
 
+    def is_new_own_file(self, env: str) -> bool:
+        """ไฟล์ส่วนตัวของเราที่ยังไม่เคยสร้าง"""
+        me = self.me()
+        return me is not None and env == me.name != SHARED and not (self.repo.path / f"{env}.env").exists()
+
+    def _create_own_file(self) -> list[str]:
+        everyone = self.members()
+        me = self.me()
+        if others := [m.name for m in everyone.values() if m != me and me.name in m.envs]:
+            raise VlabError(f"{', '.join(others)} is listed for {me.name}.env, which must be yours only.", "Remove it from members.yaml first.")
+        members.save(self.repo.path, {**everyone, me.name: replace(me, envs=tuple(dict.fromkeys((*me.envs, me.name))))})
+        sops.create_empty(self.repo.path / f"{me.name}.env")
+        return [members.MEMBERS_FILE, members.SOPS_FILE]
+
     def locked_value(self, env: str, env_name: str) -> str | None:
         """ข้อความที่ล็อกอยู่ตอนนี้ ใช้เช็กว่ามี key นี้แล้วหรือยัง โดยไม่ต้องไข"""
+        if self.is_new_own_file(env):
+            return None
         return sops.locked_values(self.file(env)).get(env_name)
 
     def set_key(self, ref: str, env: str, env_name: str, value: str, replacing: str | None) -> int:
@@ -136,6 +179,7 @@ class Archive:
             raise VlabError("The value contains characters that can't be stored. Nothing was changed.")
 
         def change() -> tuple[str, list[str]]:
+            created = self._create_own_file() if self.is_new_own_file(env) else []
             file = self.file(env)
             if self.locked_value(env, env_name) != replacing:
                 raise VlabError(f"Someone else just changed {ref}. Your value was not saved.", "Check with them, then try again.")
@@ -143,13 +187,16 @@ class Archive:
                 sops.set_value(file, self.key_file, env_name, value)
             except NoAccessError as error:
                 raise self._explain_no_access(env) from error
-            return f"Set {ref}", [file.name]
+            return f"Set {ref}", [file.name, *created]
 
         self._change(change)
         return len(sops.recipients(self.file(env)))
 
     def approve(self, member: Member) -> None:
         """ให้สิทธิ์เฉพาะคนนี้ member คือข้อมูลที่ผู้ใช้เห็นและยืนยันแล้ว"""
+
+        if private := [env for env in member.envs if env != SHARED and env != member.name and env in self.members()]:
+            raise VlabError(f"{member.name} asks to open {private[0]}.env, which belongs to {private[0]}. Nobody was approved.", "Fix members.yaml first.")
 
         def change() -> tuple[str, list[str]]:
             # ระหว่างรอคนตอบ y อาจมีคนสลับ key ใน members.yaml

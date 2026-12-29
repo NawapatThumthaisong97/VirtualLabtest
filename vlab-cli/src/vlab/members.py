@@ -11,6 +11,7 @@ from vlab.names import NAME
 
 MEMBERS_FILE = "members.yaml"
 SOPS_FILE = ".sops.yaml"
+SHARED = "dev"  # ไฟล์กลางที่ทุกคนเปิดได้ ส่วน <ชื่อคน>.env เปิดได้เฉพาะเจ้าของ
 
 
 @dataclass(frozen=True)

@@ -13,7 +13,7 @@ from vlab.errors import VlabError
 from vlab.gitrepo import MAIN, GitRepo, PushRejected
 from vlab.members import Member
 
-FIRST_ENV = "dev"
+FIRST_ENV = members.SHARED
 GITHUB = re.compile(r"(?:https://(?:[^/@]+@)?github\.com/|git@github\.com:|ssh://git@github\.com/)([^/]+/[^/]+?)(?:\.git)?/?")
 
 
