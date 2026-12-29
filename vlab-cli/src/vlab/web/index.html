@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Developer Console · Infrastructure key</title>
+  <link rel="icon" href="/node-server.png">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <button type="button" class="menu" aria-label="Open menu"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    <div class="search-wrap">
+      <label class="search">
+        <svg width="14" height="14" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input type="search" placeholder="Search labs, courses..." aria-label="Search labs and courses">
+        <span>⌘K</span>
+      </label>
+    </div>
+    <button type="button" class="account" aria-label="Account"><svg width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="9" r="3.5"/><path d="M5.5 19c1.2-3 3.7-4.5 6.5-4.5s5.3 1.5 6.5 4.5"/></svg></button>
+  </header>
+  <div class="page">
+    <div class="side">
+      <nav aria-label="Main">
+        <img src="/devconsole-logo.png" alt="Virtual Lab Developer Console">
+        <button type="button" id="section" aria-expanded="true"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M1 3h8L5 8z"/></svg>Key management</button>
+        <a href="#keys" id="link" aria-current="page">Infrastructure key</a>
+      </nav>
+    </div>
+    <main id="keys" aria-label="Infrastructure key">
+      <h1>Infrastructure Key management</h1>
+      <p class="intro">Select a node to see the keys it uses.</p>
+      <div id="map" role="group" aria-label="Infrastructure map">
+        <div id="layer">
+          <svg id="lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path id="base"/><path id="route"/></svg>
+          <div id="nodes"></div>
+        </div>
+        <div id="card"></div>
+        <p id="hint"></p>
+        <p id="status" role="status"></p>
+        <button type="button" id="again">Check again</button>
+      </div>
+    </main>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>

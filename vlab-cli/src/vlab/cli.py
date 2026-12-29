@@ -5,7 +5,7 @@ import sys
 from collections.abc import Sequence
 
 from vlab import __version__
-from vlab.commands import approve, init, join, keys, push, run
+from vlab.commands import approve, console, init, join, keys, push, run
 from vlab.errors import VlabError
 
 
@@ -21,7 +21,7 @@ def build_parser() -> argparse.ArgumentParser:
     # คำสั่งใหม่: add_parser แล้วผูกฟังก์ชันด้วย set_defaults(func=...)
     version = commands.add_parser("version", help="Show the CLI version")
     version.set_defaults(func=cmd_version)
-    for command in (init, join, approve, keys, run, push):
+    for command in (init, join, approve, keys, run, push, console):
         command.register(commands)
 
     return parser

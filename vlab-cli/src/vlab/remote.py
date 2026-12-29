@@ -13,6 +13,7 @@ from vlab.tools import require
 AGENT = Path(__file__).with_name("remote_agent.py")
 # BatchMode: ไม่ถามรหัส และเครื่องที่ไม่เคยรู้จักต้องถูกปฏิเสธ ไม่ใช่เชื่อเงียบๆ
 OPTIONS = ["-T", "-a", "-x", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "ServerAliveInterval=15"]
+CHECK_TIMEOUT = 30
 OFF = re.compile(r"timed? ?out|no route to host|connection refused|network is unreachable|could not resolve", re.IGNORECASE)
 
 
@@ -47,6 +48,20 @@ def read(machine: Machine, target: Target) -> dict[str, dict]:
     if "error" in answer:
         raise VlabError(f"{machine.name}: {answer['error']}")
     return {name: answer["has"][field] for name, field in target.keys.items() if field in answer["has"]}
+
+
+def check(machine: Machine, target: Target, pairs: dict[str, dict]) -> tuple[dict[str, dict], dict[str, str]]:
+    """(ของที่เครื่องถืออยู่, ผลลอง key ของแต่ละเจ้า) เครื่องลองเองด้วย key ของมัน"""
+    job = {"do": "read", "kind": target.kind, "place": target.place, "names": list(target.keys.values()), "pairs": pairs}
+    answer = _ask(machine, job, timeout=CHECK_TIMEOUT)
+    if "error" in answer:
+        raise VlabError(answer["error"])
+    return {name: answer["has"][field] for name, field in target.keys.items() if field in answer["has"]}, answer["works"]
+
+
+def watch(machine: Machine, what: str, address: str) -> str:
+    answer = _ask(machine, {"do": "watch", "what": what, "address": address}, timeout=CHECK_TIMEOUT)
+    return answer.get("result") or answer["error"]
 
 
 def push(machine: Machine, target: Target, keys: dict[str, str]) -> dict:

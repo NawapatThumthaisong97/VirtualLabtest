@@ -6,14 +6,23 @@
 """
 
 import base64
+import datetime
 import hashlib
+import hmac
 import json
 import os
+import re
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
+from urllib.parse import urlsplit
 
 APP_TIMEOUT = 240
+ASK_TIMEOUT = 8
+# เจ้าของ key ตอบแบบนี้ = key ตาย นอกนั้นถือว่ายังไม่รู้
+REFUSED = {"InvalidClientTokenId", "InvalidAccessKeyId", "SignatureDoesNotMatch", "UnrecognizedClientException", "Unauthorized"}
 
 
 class Failed(Exception):
@@ -137,11 +146,110 @@ def push(place, values):
     return {"result": "restored", "why": why}
 
 
-def main():
-    job = json.load(sys.stdin)
-    place = {"compose": Compose, "k8s-secret": K8sSecret}[job["kind"]](job["place"])
+# --- ลอง key กับเจ้าของ ---
+
+
+def sign(url, region, service, key_id, secret, now):
+    """AWS Signature v4 สำหรับ GET ที่ไม่มี body (R2 ใช้แบบเดียวกัน) query ใน url ต้องเรียงชื่อมาแล้ว"""
+    parts = urlsplit(url)
+    stamp, day = now.strftime("%Y%m%dT%H%M%SZ"), now.strftime("%Y%m%d")
+    empty = hashlib.sha256(b"").hexdigest()
+    headers = {"host": parts.netloc, "x-amz-content-sha256": empty, "x-amz-date": stamp}
+    signed = ";".join(headers)
+    request = "\n".join(["GET", parts.path, parts.query, *(f"{k}:{v}" for k, v in headers.items()), "", signed, empty])
+    scope = f"{day}/{region}/{service}/aws4_request"
+    text = f"AWS4-HMAC-SHA256\n{stamp}\n{scope}\n{hashlib.sha256(request.encode()).hexdigest()}"
+    key = f"AWS4{secret}".encode()
+    for part in (day, region, service, "aws4_request"):
+        key = hmac.new(key, part.encode(), hashlib.sha256).digest()
+    signature = hmac.new(key, text.encode(), hashlib.sha256).hexdigest()
+    headers["Authorization"] = f"AWS4-HMAC-SHA256 Credential={key_id}/{scope}, SignedHeaders={signed}, Signature={signature}"
+    return headers
+
+
+def send(url, headers):
     try:
-        answer = push(place, job["values"]) if job["do"] == "push" else {"has": describe(place.read(), job["names"])}
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=ASK_TIMEOUT) as answer:
+            return answer.status, ""
+    except urllib.error.HTTPError as error:
+        return error.code, error.read(4000).decode(errors="replace")
+
+
+def ask_owner(url, region, service, key_id, secret):
+    """ok = ใช้ได้, refused = key ตาย, อย่างอื่นคือเหตุผลที่ยังสรุปไม่ได้"""
+    try:
+        status, body = send(url, sign(url, region, service, key_id, secret, datetime.datetime.now(datetime.timezone.utc)))
+    except (OSError, ValueError):
+        return "could not reach the provider"
+    if status == 200:
+        return "ok"
+    # นาฬิกาเพี้ยนก็ได้ SignatureDoesNotMatch เหมือนกัน ต่างกันที่ข้อความ
+    if re.search(r"expired|not yet current|too skewed|TimeTooSkewed", body, re.IGNORECASE):
+        return "this machine's clock is wrong"
+    found = re.search(r"<Code>(\w{1,60})</Code>", body)
+    code = found.group(1) if found else str(status)
+    return "refused" if code in REFUSED else "the provider answered " + code
+
+
+def try_keys(current, pairs):
+    """ลอง key ที่เครื่องถืออยู่จริง ไม่ใช่ตัวในตู้"""
+    results = {}
+    for name, pair in pairs.items():
+        key_id, secret = current.get(pair["id"]), current.get(pair["secret"])
+        results[name] = ask_owner(*pair["ask"], key_id, secret) if key_id and secret else "not on this machine yet"
+    return results
+
+
+# --- ดูอย่างเดียว (watch) ---
+
+
+def watch_tunnel(_):
+    ready = call(["kubectl", "-n", "skypilot-ingress", "get", "deploy", "cloudflare-tunnel", "-o", "jsonpath={.status.readyReplicas}"])
+    return "ok" if ready.strip() not in ("", "0") else "the tunnel is not running"
+
+
+def watch_registry_push(address):
+    login = K8sSecret({"namespace": "vlab-scan", "secret": "registry-push"}).read()
+    pair = "%s:%s" % (login.get("username", ""), login.get("password", ""))
+    try:
+        status, _ = send("http://%s/v2/" % address, {"Authorization": "Basic " + base64.b64encode(pair.encode()).decode()})
+    except (OSError, ValueError):
+        return "could not reach the registry"
+    return {200: "ok", 401: "refused"}.get(status, "the registry answered %d" % status)
+
+
+def watch_ecr_sync(_):
+    """key อ่านได้เฉพาะ root จึงดูผลรอบล่าสุดแทน ล้มได้หลายเหตุ จึงไม่ฟันธงว่า key ตาย"""
+    for _ in range(8):  # กำลังรันอยู่จะยังไม่มีเวลาจบ
+        lines = call(["systemctl", "show", "vlab-ecr-sync.service", "-p", "LoadState,ActiveState,Result,ExecMainExitTimestampMonotonic"])
+        unit = dict(line.partition("=")[::2] for line in lines.splitlines())
+        if unit.get("ActiveState") != "activating":
+            break
+        time.sleep(2)
+    if unit.get("LoadState") != "loaded":
+        return "ECR sync is not installed"
+    if unit.get("Result") != "success":
+        return "the last sync failed"
+    age = time.clock_gettime(time.CLOCK_MONOTONIC) - int(unit.get("ExecMainExitTimestampMonotonic") or 0) / 1e6
+    return "ok" if age < 900 else "no sync in the last 15 minutes"
+
+
+WATCH = {"tunnel": watch_tunnel, "registry-push": watch_registry_push, "ecr-sync": watch_ecr_sync}
+
+
+def work(job):
+    if job["do"] == "watch":
+        return {"result": WATCH[job["what"]](job["address"])}
+    place = {"compose": Compose, "k8s-secret": K8sSecret}[job["kind"]](job["place"])
+    if job["do"] == "push":
+        return push(place, job["values"])
+    current = place.read()
+    return {"has": describe(current, job["names"]), "works": try_keys(current, job.get("pairs", {}))}
+
+
+def main():
+    try:
+        answer = work(json.load(sys.stdin))
     except Failed as error:
         answer = {"error": str(error)}
     print("VLAB " + json.dumps(answer))

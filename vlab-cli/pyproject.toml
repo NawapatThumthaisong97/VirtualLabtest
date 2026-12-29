@@ -18,6 +18,9 @@ vlab = "vlab.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+vlab = ["web/*"]
+
 # เลขเวอร์ชันอยู่ที่เดียวคือ src/vlab/__init__.py
 [tool.setuptools.dynamic]
 version = { attr = "vlab.__version__" }

@@ -21,7 +21,7 @@ def run(args) -> int:
     listed = machines.load(archive.repo.path, me)
     ui.done(f"Pulled the latest keys ({', '.join(dict.fromkeys((SHARED, me)))})")
     chosen = _choose(listed, args.machine)
-    if not _trusted(archive, me, listed):
+    if not trusted(archive, me, listed):
         print("Nothing was sent.")
         return 1
     _check_keys(chosen, keys, me, listed.r2_bucket)
@@ -51,14 +51,20 @@ def run(args) -> int:
 
 def _choose(listed: machines.Machines, only: str | None) -> list[Machine]:
     if only is None:
-        return list(listed.machines.values())
+        return [machine for machine in listed.machines.values() if machine.targets]
     if only not in listed.machines:
         raise VlabError(f"You have no machine named '{only}'.", f"Yours: {', '.join(listed.machines)}")
+    if not listed.machines[only].targets:
+        raise VlabError(f"{only} is only watched, so there are no keys to send.", f"To send keys, add them to {only} in your machines file.")
     return [listed.machines[only]]
 
 
-def _trusted(archive: Archive, me: str, listed: machines.Machines) -> bool:
-    copy = archive.home / "machines.yaml"
+def trusted_copy(archive: Archive):
+    return archive.home / "machines.yaml"
+
+
+def trusted(archive: Archive, me: str, listed: machines.Machines) -> bool:
+    copy = trusted_copy(archive)
     changes = machines.changes_since_trusted(copy, listed)
     if not changes:
         return True

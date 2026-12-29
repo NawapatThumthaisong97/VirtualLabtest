@@ -22,6 +22,8 @@ SERVICE = re.compile(r"[A-Za-z0-9][\w.-]*", re.ASCII)
 SECRET = re.compile(f"{K8S}/{K8S}")
 DEPLOY = re.compile(f"deploy/{K8S}")
 FIELD = re.compile(r"[A-Za-z0-9_][\w.-]*", re.ASCII)
+ADDRESS = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]*:\d{1,5}", re.ASCII)
+WATCH = {"tunnel": False, "ecr-sync": False, "registry-push": True}  # ค่าคือต้องบอกที่อยู่ไหม
 R2_BUCKET = re.compile(r"https://[0-9a-f]{32}\.r2\.cloudflarestorage\.com/[a-z0-9][a-z0-9-]*")
 
 
@@ -40,6 +42,7 @@ class Machine:
     name: str
     ssh: str
     targets: tuple[Target, ...]
+    watch: dict[str, str]  # ดูอย่างเดียว ไม่ส่ง key: {สิ่งที่ดู: ที่อยู่ หรือ ""}
 
     @property
     def key_names(self) -> set[str]:
@@ -92,7 +95,7 @@ def parse(text: str, name: str) -> Machines:
         return value
 
     def compose(machine: dict, where: str) -> tuple[Target, ...]:
-        fields(machine, where, {"ssh", "type", "folder", "files", "service", "keys"})
+        fields(machine, where, {"ssh", "type", "folder", "files", "service", "keys"}, {"watch"})
         if not isinstance(machine["files"], list) or not machine["files"]:
             raise bad(f"'files' of {where} must be a list")
         if not isinstance(machine["keys"], list) or not machine["keys"]:
@@ -106,7 +109,7 @@ def parse(text: str, name: str) -> Machines:
         return (Target("compose", place, keys, place["service"]),)
 
     def k8s(machine: dict, where: str) -> tuple[Target, ...]:
-        fields(machine, where, {"ssh", "type", "secrets"})
+        fields(machine, where, {"ssh", "type", "secrets"}, {"watch"})
         if not isinstance(machine["secrets"], list) or not machine["secrets"]:
             raise bad(f"'secrets' of {where} must be a list")
         targets = []
@@ -123,6 +126,25 @@ def parse(text: str, name: str) -> Machines:
             targets.append(Target("k8s-secret", place, keys, place["deploy"].removeprefix("deploy/")))
         return tuple(targets)
 
+    def watch_only(machine: dict, where: str) -> tuple[Target, ...]:
+        fields(machine, where, {"ssh", "watch"})
+        return ()
+
+    def watched(items, where: str) -> dict[str, str]:
+        found = {}
+        if not isinstance(items, list):
+            raise bad(f"'watch' of {where} must be a list")
+        for item in items:
+            what, address = next(iter(item.items())) if isinstance(item, dict) and len(item) == 1 else (item, "")
+            if not isinstance(what, str) or what not in WATCH:
+                raise bad(f"{where} can't watch {what!r}, only {', '.join(WATCH)}")
+            if WATCH[what]:
+                match(ADDRESS, address, f"the address of {what} in {where}, written like '{what}: host:5002',")
+            elif address != "":
+                raise bad(f"{what} of {where} takes no address")
+            found[what] = address
+        return found
+
     try:
         data = yaml.safe_load(text)
     except yaml.YAMLError:
@@ -130,14 +152,15 @@ def parse(text: str, name: str) -> Machines:
     fields(data, "the file", {"machines"}, {"r2_bucket"})
     if not isinstance(data["machines"], dict) or not data["machines"]:
         raise bad("'machines' must be a list of machines")
-    kinds = {"compose": compose, "k8s-secret": k8s}
+    kinds = {"compose": compose, "k8s-secret": k8s, None: watch_only}
     machines = {}
     for machine_name, machine in data["machines"].items():
         match(NAME, machine_name, "a machine name")
-        if not isinstance(machine, dict) or machine.get("type") not in kinds:
+        kind = machine.get("type") if isinstance(machine, dict) else ""
+        if not isinstance(kind, str | None) or kind not in kinds or (kind is None and "watch" not in machine):
             raise bad(f"'type' of {machine_name} must be compose or k8s-secret")
-        targets = kinds[machine["type"]](machine, machine_name)
-        machines[machine_name] = Machine(machine_name, match(SSH, machine["ssh"], f"'ssh' of {machine_name}"), targets)
+        targets = kinds[kind](machine, machine_name)
+        machines[machine_name] = Machine(machine_name, match(SSH, machine["ssh"], f"'ssh' of {machine_name}"), targets, watched(machine.get("watch", []), machine_name))
     bucket = data.get("r2_bucket")
     return Machines(text, machines, None if bucket is None else match(R2_BUCKET, bucket, "'r2_bucket'"))
 
