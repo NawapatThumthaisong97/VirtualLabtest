@@ -12,6 +12,7 @@ import hmac
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -237,7 +238,101 @@ def watch_ecr_sync(_):
 WATCH = {"tunnel": watch_tunnel, "registry-push": watch_registry_push, "ecr-sync": watch_ecr_sync}
 
 
+# --- หาว่าเครื่องนี้มีอะไร (vlab machines add) ตอบแค่ชื่อ ไม่มีค่า key ---
+
+VLAB_FILE = "docker-compose.vlab.yml"
+
+
+def compose_projects():
+    """{(โฟลเดอร์, ไฟล์): {service: env ของ container}}"""
+    ids = call(["docker", "ps", "-aq"]).split()
+    found = {}
+    for container in json.loads(call(["docker", "inspect"] + ids)) if ids else []:
+        labels = container["Config"].get("Labels") or {}
+        folder = labels.get("com.docker.compose.project.working_dir")
+        if not folder or labels.get("com.docker.compose.oneoff") == "True":
+            continue
+        paths = labels.get("com.docker.compose.project.config_files", "").split(",")
+        files = [os.path.basename(path) for path in paths]
+        if [os.path.join(folder, file) for file in files] != paths:
+            continue  # ไฟล์อยู่นอกโฟลเดอร์ push ใช้ไม่ได้
+        # เพิ่งสร้างไฟล์นี้ แต่ยังไม่เคยเปิดแอปด้วยมัน
+        if VLAB_FILE not in files and os.path.exists(os.path.join(folder, VLAB_FILE)):
+            files.append(VLAB_FILE)
+        env = dict(line.partition("=")[::2] for line in container["Config"].get("Env") or [])
+        # service เดียวกันอาจมาจากไฟล์คนละชุด (เปิดไม่พร้อมกัน) ใช้ชุดที่ครบที่สุด
+        project = found.setdefault(folder, {"files": [], "services": {}})
+        project["files"] = max(project["files"], files, key=len)
+        project["services"][labels.get("com.docker.compose.service")] = env
+    return found
+
+
+def find_compose(names):
+    apps = []
+    for folder, project in sorted(compose_projects().items()):
+        files = [part for file in project["files"] for part in ("-f", file)]
+        # ไม่แทนค่า จึงเห็นว่าช่องไหนรอรับ ${ชื่อ} จากข้างนอก
+        config = json.loads(call(["docker", "compose"] + files + ["config", "--no-interpolate", "--format", "json"], cwd=folder))
+        for service, env in sorted(project["services"].items()):
+            settings = config["services"].get(service, {}).get("environment") or {}
+            if isinstance(settings, list):
+                settings = dict(line.partition("=")[::2] for line in settings)
+            takes = [name for name in names if re.match(r"\$(\{%s\b|%s\b)" % (name, name), str(settings.get(name)))]
+            misses = [name for name in names if name in env and name not in takes]
+            if takes or misses:
+                # แบบเดียวกับ settings.py ของเว็บ
+                r2 = env.get("R2_ENDPOINT_URL") or "https://%s.r2.cloudflarestorage.com" % env.get("R2_ACCOUNT_ID", "")
+                apps.append({"kind": "compose", "folder": folder, "files": project["files"], "service": service, "keys": takes, "misses": misses,
+                             "r2_bucket": r2.rstrip("/") + "/" + env.get("R2_BUCKET_NAME", "")})
+    return apps
+
+
+def find_k8s(names):
+    apps = []
+    for deploy in json.loads(call(["kubectl", "get", "deploy", "-A", "-o", "json"]))["items"]:
+        spec, namespace = deploy["spec"]["template"]["spec"], deploy["metadata"]["namespace"]
+        secrets = {}
+        for container in spec["containers"] + (spec.get("initContainers") or []):
+            for item in container.get("env") or []:
+                source = (item.get("valueFrom") or {}).get("secretKeyRef")
+                if source and item["name"] in names:
+                    secrets.setdefault(source["name"], {})[item["name"]] = source["key"]
+        if secrets:
+            apps.append({"kind": "k8s-secret", "deploy": deploy["metadata"]["name"],
+                         "secrets": {namespace + "/" + name: keys for name, keys in sorted(secrets.items())}})
+    return apps
+
+
+def exists(args):
+    return bool(call(args + ["--ignore-not-found", "-o", "name"]).strip())
+
+
+def find(names):
+    apps, watch, problems = [], [], []
+
+    def attempt(look, *args):
+        try:
+            return look(*args)
+        except Failed as error:
+            problems.append(str(error))
+            return []
+
+    if shutil.which("docker"):
+        apps += attempt(find_compose, names)
+    if shutil.which("kubectl"):
+        apps += attempt(find_k8s, names)
+        if attempt(exists, ["kubectl", "-n", "skypilot-ingress", "get", "deploy", "cloudflare-tunnel"]):
+            watch.append("tunnel")
+        if attempt(exists, ["kubectl", "-n", "vlab-scan", "get", "secret", "registry-push"]):
+            watch.append("registry-push")
+    if shutil.which("systemctl") and "=loaded" in (attempt(call, ["systemctl", "show", "vlab-ecr-sync.service", "-p", "LoadState"]) or ""):
+        watch.append("ecr-sync")
+    return {"apps": apps, "watch": watch, "problems": problems}
+
+
 def work(job):
+    if job["do"] == "find":
+        return find(job["names"])
     if job["do"] == "watch":
         return {"result": WATCH[job["what"]](job["address"])}
     place = {"compose": Compose, "k8s-secret": K8sSecret}[job["kind"]](job["place"])

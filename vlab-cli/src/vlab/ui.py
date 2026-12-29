@@ -23,6 +23,12 @@ def confirm(question: str) -> bool:
     return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
 
 
+def ask(question: str) -> str:
+    if not sys.stdin.isatty():
+        raise VlabError(f"Missing an answer for: {question}.", "Run it in a terminal.")
+    return input(f"{question}: ").strip()
+
+
 def ask_name(given: str | None) -> str:
     if given is None:
         given = re.sub(r"[^a-z0-9]+", "-", getpass.getuser().lower()).strip("-")

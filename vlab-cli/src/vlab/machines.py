@@ -165,6 +165,23 @@ def parse(text: str, name: str) -> Machines:
     return Machines(text, machines, None if bucket is None else match(R2_BUCKET, bucket, "'r2_bucket'"))
 
 
+def add(before: Machines | None, name: str, machine: dict, r2_bucket: str | None, file: str) -> Machines:
+    """ต่อเครื่องใหม่ท้ายไฟล์ ของเดิมและ comment อยู่ครบ ค่าจากเครื่องปลายทางผ่าน parse ก่อนเสมอ"""
+    block = yaml.safe_dump({name: machine}, sort_keys=False, default_flow_style=None, width=1000)
+    block = "".join(f"  {line}\n" for line in block.splitlines())
+    text = f"{before.text.rstrip()}\n{block}" if before else f"machines:\n{block}"
+    if r2_bucket and not (before and before.r2_bucket):
+        text = f"r2_bucket: {r2_bucket}\n{text}"
+    alone = parse(f"machines:\n{block}", f"What {name} answered")
+    try:
+        after = parse(text, file)
+    except VlabError:
+        after = None
+    if after is None or after.machines != {**(before.machines if before else {}), **alone.machines}:
+        raise VlabError(f"{file} is laid out in a way vlab can't add to. Nothing was saved.", f"Add this under 'machines:' yourself:\n{block}")
+    return after
+
+
 # --- ฉบับที่เจ้าของยืนยันแล้ว ---
 
 

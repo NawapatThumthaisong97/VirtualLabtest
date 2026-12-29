@@ -192,6 +192,19 @@ class Archive:
         self._change(change)
         return len(sops.recipients(self.file(env)))
 
+    def save_machines(self, name: str, text: str, replacing: str | None, message: str) -> None:
+        """บันทึก machines/<คน>.yaml replacing คือฉบับที่ผู้ใช้เห็นตอนยืนยัน (None = ยังไม่มีไฟล์)"""
+
+        def change() -> tuple[str, list[str]]:
+            path = self.repo.path / name
+            if (path.read_text(encoding="utf-8") if path.exists() else None) != replacing:
+                raise VlabError(f"Someone else just changed {name}. Nothing was saved.", "Run it again.")
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+            return message, [name]
+
+        self._change(change)
+
     def approve(self, member: Member) -> None:
         """ให้สิทธิ์เฉพาะคนนี้ member คือข้อมูลที่ผู้ใช้เห็นและยืนยันแล้ว"""
 

@@ -64,6 +64,14 @@ def watch(machine: Machine, what: str, address: str) -> str:
     return answer.get("result") or answer["error"]
 
 
+def find(machine: Machine, names: list[str]) -> dict:
+    """เครื่องนี้มีแอปไหนใช้ key ชื่อพวกนี้ และมีอะไรให้ดู ได้กลับมาแค่ชื่อ"""
+    answer = _ask(machine, {"do": "find", "names": names}, timeout=90)
+    if "error" in answer:
+        raise VlabError(f"{machine.name}: {answer['error']}")
+    return answer
+
+
 def push(machine: Machine, target: Target, keys: dict[str, str]) -> dict:
     """คืน result: same / updated / restored (แอปไม่ขึ้น ใส่ตัวเดิมคืนแล้ว) / broken"""
     values = {field: keys[name] for name, field in target.keys.items()}

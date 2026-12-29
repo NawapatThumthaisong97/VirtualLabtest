@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ตัวปลอมของ ssh, docker และ kubectl (ชื่อไฟล์บอกว่าเป็นตัวไหน) สถานะอยู่ใน $FAKE/state.json
+"""ตัวปลอมของ ssh, docker, kubectl และ systemctl (ชื่อไฟล์บอกว่าเป็นตัวไหน) สถานะอยู่ใน $FAKE/state.json
 
 จดทุก argument ลง $FAKE/argv.log เพื่อให้เทสต์ค้นได้ว่าไม่มีค่า key
 """
@@ -44,7 +44,10 @@ if me == "docker":
     elif args[0] == "inspect":
         health = "unhealthy" if web["env"].get("R2_SECRET_ACCESS_KEY") in state["breaks_app"] else "healthy"
         env = [f"{k}={v}" for k, v in web["env"].items()]
-        print(json.dumps([{"Config": {"Env": env}, "State": {"Status": "running", "Health": {"Status": health}}}]))
+        print(json.dumps([{"Config": {"Env": env, "Labels": web.get("labels")}, "State": {"Status": "running", "Health": {"Status": health}}}]))
+    elif args[0] == "compose" and "config" in args:
+        # ค่าที่เขียนตรงๆ ในไฟล์ compose ก็ออกมาทางนี้ด้วย จึงใส่ key ปลอมไว้ให้เทสต์จับ
+        print(json.dumps({"services": {"backend": {"environment": [f"{n}=${{{n}:?missing}}" for n in web["passes"]] + ["PLAIN=" + web["env"]["R2_SECRET_ACCESS_KEY"]]}}}))
     elif args[0] == "compose":
         if state["compose_error"]:
             fail("bad value " + os.environ["R2_SECRET_ACCESS_KEY"])
@@ -54,7 +57,11 @@ if me == "docker":
 
 if me == "kubectl":
     secret = state["secret"]
-    if "get" in args:
+    if "-A" in args:
+        print(json.dumps({"items": state.get("deploys", [])}))
+    elif "--ignore-not-found" in args:
+        print("found" if args[-4] in state.get("watch", []) else "")
+    elif "get" in args:
         print(json.dumps({"data": {k: base64.b64encode(v.encode()).decode() for k, v in secret["data"].items()}}))
     elif "patch" in args:
         patch = json.loads(Path(args[args.index("--patch-file") + 1]).read_text())
@@ -63,3 +70,6 @@ if me == "kubectl":
     elif "restart" in args:
         secret["restarts"] += 1
         save()
+
+if me == "systemctl":
+    print("LoadState=" + ("loaded" if "ecr-sync" in state.get("watch", []) else "not-found"))
