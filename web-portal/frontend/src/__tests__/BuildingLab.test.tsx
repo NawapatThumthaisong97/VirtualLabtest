@@ -217,7 +217,9 @@ describe('continue a lab', () => {
       return Promise.resolve({} as Lab);
     });
     show({ status: 'approved', scanStatus: 'passed' }, '/instructor/build/l1?step=sheet');
-    fireEvent.change(await screen.findByLabelText('Choose your PDF file'), { target: { files: [new File(['x'], 'sheet.pdf')] } });
+    // ช่องเลือกไฟล์อยู่ใน DOM ตั้งแต่ตอนโหลด (ชั้นที่ซ่อน) ต้องรอปุ่มที่กดได้จริง
+    await screen.findByRole('button', { name: 'Upload PDF' });
+    fireEvent.change(screen.getByLabelText('Choose your PDF file'), { target: { files: [new File(['x'], 'sheet.pdf')] } });
     fireEvent.click(button('Upload PDF'));
     expect(await screen.findByText('UPLOAD FINISHED')).toBeTruthy();
     expect(send.mock.calls[0][0]).toBe('l1');
