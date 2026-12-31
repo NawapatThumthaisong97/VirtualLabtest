@@ -4,6 +4,7 @@ GET /api/v1/me/activity — กล่อง Activity Logging หน้า home
 นักศึกษา: lab ที่รันอยู่ขึ้นก่อน แล้วตามด้วยประวัติ / lab ที่ทำเสร็จ เรียงใหม่ → เก่า, เห็นแต่ของตัวเอง
 อาจารย์: image สแกนผ่าน / ไม่ผ่าน, lab draft, จำนวนครั้งที่นักศึกษาเปิด lab วันนี้ — เฉพาะวิชาที่สอน
 """
+import itertools
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -19,8 +20,11 @@ NOW = datetime.now(timezone.utc)
 
 @pytest.fixture
 def lab(db, world):
+    # order_no ห้ามซ้ำในวิชาเดียวกัน (unique_course_order) จึงนับขึ้น ไม่สุ่ม
+    order = itertools.count(1)
+
     def _make(title="Lab A", status=LabStatus.PUBLISHED, course=None):
-        row = Lab(course_id=(course or world.course).id, title=title, order_no=len(title) + int(uuid.uuid4().int % 1000), status=status)
+        row = Lab(course_id=(course or world.course).id, title=title, order_no=next(order), status=status)
         db.add(row)
         db.commit()
         return row
@@ -79,7 +83,7 @@ def test_instructor_feed_for_taught_courses(client, db, world, auth, lab):
     ))
     db.commit()
     published = lab("Open lab")
-    session(db, world.student, published, SessionStatus.RUNNING, NOW - timedelta(minutes=5))
+    session(db, world.student, published, SessionStatus.RUNNING, NOW)  # นับเฉพาะวันนี้ตามเวลาไทย ย้อนเวลาแล้วล้มช่วงหลังเที่ยงคืน
 
     kinds = {i["kind"]: i for i in activity(client, auth, world.owner)}
     assert kinds["image_passed"]["title"] == "vlab/act:v1"
