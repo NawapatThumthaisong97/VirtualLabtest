@@ -5,6 +5,12 @@
     that: webservice_lab_machine_launch in ['pod', 'skypilot']
     fail_msg: "webservice_lab_machine_launch ต้องเป็น pod หรือ skypilot (ได้ '{{ webservice_lab_machine_launch }}')"
 
+# สะกดผิด (เช่น prod) backend จะถือว่าไม่ใช่ production แล้วเปิด /docs โดยไม่มีอะไรเตือน
+- name: Validate webservice_environment
+  ansible.builtin.assert:
+    that: webservice_environment in ['production', 'development']
+    fail_msg: "webservice_environment ต้องเป็น production หรือ development (ได้ '{{ webservice_environment }}')"
+
 - name: Require backend token when using the central SkyPilot API server
   ansible.builtin.assert:
     that: webservice_skypilot_token | length > 0
