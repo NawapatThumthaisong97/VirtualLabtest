@@ -1,3 +1,24 @@
+# key ที่ประกาศไว้แต่ว่าง = ลืมรันผ่าน vlab ถ้าปล่อยไปจะเขียนค่าว่างทับ key ที่เครื่องใช้อยู่
+# assert ทำงานบนเครื่องที่สั่ง จึงหยุดก่อนต่อไปเครื่องไหน
+- name: Check that keys came from vlab
+  hosts: all
+  become: false
+  gather_facts: false
+  any_errors_fatal: true
+  tags: always
+  tasks:
+    - name: Keys are not empty
+      ansible.builtin.assert:
+        that: lookup('ansible.builtin.vars', item, default='not used') | length > 0
+        fail_msg: "{{ item }} is empty. Run it through vlab: vlab run dev -- ansible-playbook ..."
+        quiet: true
+      loop:
+        - skypilot_aws_access_key_id
+        - skypilot_aws_secret_access_key
+        - vault_r2_access_key_id
+        - vault_r2_secret_access_key
+      run_once: true
+
 #ใช้ Tags สําหรับการ Debug เราสามารถเลือกได้ว่าจะทํา role ไหน หากเราเคยทําไปแล้ว
 - name: Provision Virtual-Lab master
   hosts: master

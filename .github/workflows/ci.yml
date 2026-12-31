@@ -27,6 +27,7 @@ jobs:
       backend: ${{ steps.changes.outputs.backend }}
       frontend: ${{ steps.changes.outputs.frontend }}
       scan_runner: ${{ steps.changes.outputs.scan_runner }}
+      vlab_cli: ${{ steps.changes.outputs.vlab_cli }}
       infra: ${{ steps.changes.outputs.infra }}
       ansible: ${{ steps.changes.outputs.ansible }}
       lint: ${{ steps.changes.outputs.lint }}
@@ -64,6 +65,12 @@ jobs:
     if: needs.changes.outputs.scan_runner == 'true'
     uses: ./.github/workflows/scan-runner-tests.yml
 
+  vlab-cli:
+    name: vlab CLI
+    needs: changes
+    if: needs.changes.outputs.vlab_cli == 'true'
+    uses: ./.github/workflows/vlab-cli-tests.yml
+
   infra:
     name: Infra
     needs: changes
@@ -89,7 +96,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [changes, backend, frontend, scan-runner, infra, ansible, lint, secret-scan]
+    needs: [changes, backend, frontend, scan-runner, vlab-cli, infra, ansible, lint, secret-scan]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
