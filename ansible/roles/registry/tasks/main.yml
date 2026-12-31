@@ -19,11 +19,14 @@
       ใส่ใน group_vars/all.yml
     quiet: true
 
+# เครื่องที่มี docker-ce แล้ว (เช่นอยู่เครื่องเดียวกับ web-service) ใช้ตัวเดิม docker.io ชนกับ containerd.io
+- name: Check which Docker package is installed
+  ansible.builtin.package_facts:
+    manager: apt
+
 - name: Ensure Docker Engine and htpasswd are installed
   ansible.builtin.apt:
-    name:
-      - docker.io
-      - apache2-utils
+    name: "{{ ['apache2-utils'] + ([] if 'docker-ce' in ansible_facts.packages else ['docker.io']) }}"
     state: present
     update_cache: true
     # ถ้าไม่ใส่ cache_valid_time จะบังคับดึง index ใหม่ทุกครั้งที่รัน playbook

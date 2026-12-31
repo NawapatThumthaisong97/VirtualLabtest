@@ -1,0 +1,121 @@
+# ตรวจ Terraform / Worker / Ansible / manifest ของ K8s ถูกเรียกจาก ci.yml
+# ไม่ใช้ credential และไม่ต่อ cloud หรือเครื่องจริง: ไม่มี plan / apply / --check
+name: Infra checks
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  terraform:
+    name: Terraform (${{ matrix.root }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # root ใหม่ต้องเพิ่มที่นี่ (.github/scripts/test_ci.py ตรวจว่าครบ)
+        root:
+          - terraform
+          - terraform/storage
+          - terraform/cloudflare/r2-event-pipeline
+          - sensorstream/terraform
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.16.2
+
+      - run: terraform fmt -check -diff
+        working-directory: ${{ matrix.root }}
+
+      - run: terraform init -backend=false -input=false
+        working-directory: ${{ matrix.root }}
+
+      - run: terraform validate
+        working-directory: ${{ matrix.root }}
+
+  worker:
+    name: Cloudflare Worker syntax
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      # terraform validate อ่าน Worker เป็นแค่ข้อความ และ .js เฉยๆ node ไม่ถือว่าเป็น ES module
+      - run: |
+          cp cloudflare-worker/index.js "$RUNNER_TEMP/worker.mjs"
+          node --check "$RUNNER_TEMP/worker.mjs"
+
+  ansible:
+    name: Ansible syntax
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install Ansible
+        run: |
+          pip install ansible-core==2.16.14
+          # ติดตั้ง ansible.posix 1.5.4 จาก GitHub (pin commit) เพราะ Galaxy ล่มแล้ว CI แดง
+          ansible-galaxy collection install git+https://github.com/ansible-collections/ansible.posix.git,f48515aad3f253fd7f8a2830b42b0bd0fa6cd727
+
+      # syntax-check ไม่อ่าน templates/ และ files/ จึงตรวจ script ใน files/ แยก
+      - name: Syntax check playbooks
+        working-directory: ansible
+        run: |
+          cp inventory.yml.example inventory.yml
+          cp group_vars/all.yml.example group_vars/all.yml
+          playbooks=$(grep -lE '^- (name|hosts|import_playbook):' ./*.yml | grep -v inventory)
+          for playbook in $playbooks; do
+            ansible-playbook -i inventory.yml "$playbook" --syntax-check
+          done
+
+      - name: Check role scripts
+        working-directory: ansible
+        run: |
+          find roles -path '*/files/*' -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
+          find roles -path '*/files/*' -name '*.py' -print0 | xargs -0 -r python3 -m py_compile
+
+  k8s:
+    name: Kubernetes manifests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install kubeconform
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO --retry 3 https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz
+          echo "9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883  kubeconform-linux-amd64.tar.gz" | sha256sum -c -
+          tar -xzf kubeconform-linux-amd64.tar.gz kubeconform
+
+      # kubernetes-version ตาม k3s_version ใน ansible/group_vars/all.yml.example
+      # CRD (Traefik Middleware) ใช้ schema จาก CRDs-catalog ที่ pin commit ไว้ kind ที่ไม่มี schema จะ fail
+      - name: Validate manifests
+        run: |
+          "$RUNNER_TEMP/kubeconform" -strict -summary -kubernetes-version 1.35.5 \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/b2fda0af6c83ddb67f0f3190d0170c5daac622e6/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            k8s/

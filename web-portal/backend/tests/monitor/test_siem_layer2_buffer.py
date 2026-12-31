@@ -15,6 +15,7 @@ Verifies:
 import json
 import os
 import socket
+import time
 import urllib.request
 from pathlib import Path
 import pytest
@@ -123,13 +124,18 @@ class TestLayer2NatsJetStreamManifests:
             sock.sendall(f"PUB siem.logs.telemetry {len(payload)}\r\n".encode("utf-8") + payload + b"\r\nPING\r\n")
             sock.recv(1024)
 
-        with urllib.request.urlopen("http://127.0.0.1:8222/jsz?streams=true", timeout=5) as res:
-            jsz = json.loads(res.read().decode("utf-8"))
-        streams = {
-            s["name"]: s
-            for acc in jsz.get("account_details", [])
-            for s in acc.get("stream_detail", [])
-        }
+        # /jsz อาจยังไม่นับ message ที่เพิ่ง publish
+        for _ in range(15):
+            with urllib.request.urlopen("http://127.0.0.1:8222/jsz?streams=true", timeout=5) as res:
+                jsz = json.loads(res.read().decode("utf-8"))
+            streams = {
+                s["name"]: s
+                for acc in jsz.get("account_details", [])
+                for s in acc.get("stream_detail", [])
+            }
+            if streams.get("SIEM_TELEMETRY", {}).get("state", {}).get("messages", 0) >= 1:
+                break
+            time.sleep(0.4)
         assert "SIEM_TELEMETRY" in streams
         assert "SIEM_FAST_TRACK" in streams
         assert "KV_SIEM_ALERT_STATE" in streams

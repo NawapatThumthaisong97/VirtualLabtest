@@ -14,8 +14,8 @@ data:
     {
       "Bucket": "vlab-siem-cold-storage-568318158381",
       "Region": "ap-southeast-1",
-      "Format": "apache-parquet",
-      "Compression": "zstd",
+      "Format": "ndjson",
+      "Compression": "gzip",
       "Rules": [
         {
           "ID": "SIEM-Cold-Storage-Parquet-Retention-90-to-365-Days",
@@ -40,7 +40,7 @@ data:
       ]
     }
   vector-aws-s3-parquet-reference.yaml: |
-    # Production AWS S3 Cold Storage Sink (Vector native aws_s3 .parquet)
+    # Production AWS S3 Cold Storage Sink (Vector native aws_s3 .ndjson.gz)
     sinks:
       aws_s3_cold_storage_parquet:
         type: aws_s3
@@ -49,8 +49,12 @@ data:
         bucket: "${SIEM_AWS_S3_BUCKET:-vlab-siem-cold-storage-568318158381}"
         region: "${SIEM_AWS_REGION:-ap-southeast-1}"
         key_prefix: "siem-ecs-archive/year=%Y/month=%m/day=%d/"
-        filename_extension: "parquet"
-        compression: zstd
+        filename_extension: "ndjson.gz"
+        compression: gzip
+        encoding:
+          codec: json
+        framing:
+          method: newline_delimited
         batch:
           max_bytes: 10485760
           timeout_secs: 300
@@ -58,6 +62,7 @@ data:
     import gzip
     import hashlib
     import hmac
+    import html
     import http.server
     import json
     import os
@@ -74,12 +79,14 @@ data:
     ARCHIVE_ROOT = Path("/s3-cold-archive") / BUCKET_NAME
     ARCHIVE_ROOT.mkdir(parents=True, exist_ok=True)
     AWS_SYNC_STATUS = {}
+    ARCHIVE_SUFFIX = ".ndjson.gz"
+    ARCHIVE_CONTENT_TYPE = "application/gzip"
 
     def _sign(key: bytes, msg: str) -> bytes:
         return hmac.new(key, msg.encode("utf-8"), hashlib.sha256).digest()
 
     def upload_to_real_aws_s3(object_key: str, payload: bytes) -> str:
-        """Uploads .parquet bytes to real AWS S3 using SigV4 (zero external dependencies)."""
+        """Uploads archive bytes to real AWS S3 using SigV4 (zero external dependencies)."""
         if not AWS_ACCESS_KEY_ID or not AWS_SECRET_ACCESS_KEY:
             return "local-only (no AWS credentials)"
         try:
@@ -92,7 +99,7 @@ data:
             payload_hash = hashlib.sha256(payload).hexdigest()
 
             canonical_headers = (
-                f"content-type:application/vnd.apache.parquet\n"
+                f"content-type:{ARCHIVE_CONTENT_TYPE}\n"
                 f"host:{host}\n"
                 f"x-amz-content-sha256:{payload_hash}\n"
                 f"x-amz-date:{amz_date}\n"
@@ -125,7 +132,7 @@ data:
                 data=payload,
                 method="PUT",
                 headers={
-                    "Content-Type": "application/vnd.apache.parquet",
+                    "Content-Type": ARCHIVE_CONTENT_TYPE,
                     "Host": host,
                     "x-amz-content-sha256": payload_hash,
                     "x-amz-date": amz_date,
@@ -137,46 +144,39 @@ data:
         except Exception as exc:
             return f"AWS S3 Error: {exc}"
 
-    def build_parquet_bytes(records: list) -> bytes:
-        columns = {
-            "timestamp": [r.get("timestamp", datetime.now(timezone.utc).isoformat()) for r in records],
-            "severity": [r.get("severity", "INFO") for r in records],
-            "category": [r.get("category", "INFRASTRUCTURE") for r in records],
-            "eventType": [r.get("eventType", "SYSTEM_LOG") for r in records],
-            "source": [r.get("source", "k3s-worker") for r in records],
-            "message": [r.get("message", "") for r in records],
-            "ecs_version": [(r.get("metadata") or {}).get("ecs_version", "8.11.0") for r in records],
-            "metadata_json": [json.dumps(r.get("metadata") or {}) for r in records],
-        }
-        compressed_columns = gzip.compress(json.dumps(columns).encode("utf-8"))
-        return b"PAR1" + compressed_columns + b"PAR1"
+    def build_archive_bytes(records: list) -> bytes:
+        """1 event ต่อ 1 บรรทัด เก็บทุก field ที่ได้รับ เปิดด้วย zcat / jq / Athena / DuckDB ได้โดยไม่ต้องมีโค้ดนี้"""
+        now = datetime.now(timezone.utc).isoformat()  # aggregator ไม่ส่งเวลามากับ event ทั่วไป ใช้เวลาที่เก็บแทน
+        lines = "".join(json.dumps({"timestamp": now, **r}, ensure_ascii=False) + "\n" for r in records)
+        return gzip.compress(lines.encode("utf-8"))
 
-    class S3ParquetHandler(http.server.BaseHTTPRequestHandler):
+    def read_archive_bytes(payload: bytes) -> list:
+        return [json.loads(line) for line in gzip.decompress(payload).decode("utf-8").split("\n") if line]
+
+    class S3ArchiveHandler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             if self.path.startswith("/health"):
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()
-                self.wfile.write(b'{"status":"ok","tier":"cold-storage-s3-parquet"}')
+                self.wfile.write(b'{"status":"ok","tier":"cold-storage-s3"}')
                 return
 
-            files = sorted(ARCHIVE_ROOT.rglob("*.parquet"), key=lambda p: p.stat().st_mtime, reverse=True)
+            files = sorted(ARCHIVE_ROOT.rglob(f"*{ARCHIVE_SUFFIX}"), key=lambda p: p.stat().st_mtime, reverse=True)
             objects = []
             latest_preview = None
             for idx, f in enumerate(files[:25]):
                 rel = f.relative_to(ARCHIVE_ROOT).as_posix()
-                raw_bytes = f.read_bytes()
-                is_par1 = raw_bytes[:4] == b"PAR1" and raw_bytes[-4:] == b"PAR1"
-                if idx == 0 and is_par1:
+                if idx == 0:
                     try:
-                        latest_preview = json.loads(gzip.decompress(raw_bytes[4:-4]).decode("utf-8"))
+                        latest_preview = read_archive_bytes(f.read_bytes())
                     except Exception:
                         latest_preview = None
                 objects.append({
                     "s3_uri": f"s3://{BUCKET_NAME}/{rel}",
                     "key": rel,
                     "size_bytes": f.stat().st_size,
-                    "format": "parquet (PAR1)" if is_par1 else "parquet",
+                    "format": "ndjson.gz",
                     "aws_sync": AWS_SYNC_STATUS.get(rel, "Synced to AWS S3"),
                     "retention_policy": "90d-365d (AWS S3 Glacier IR)",
                 })
@@ -191,7 +191,7 @@ data:
                     "retention_days_max": 365,
                     "object_count": len(files),
                     "objects": objects,
-                    "latest_parquet_columns": latest_preview,
+                    "latest_records": latest_preview,
                 }).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
@@ -205,14 +205,15 @@ data:
                 f"<td><span class='aws'>{o['aws_sync']}</span></td>"
                 f"<td>{o['retention_policy']}</td></tr>"
                 for o in objects
-            ) or "<tr><td colspan='5'>No .parquet files archived yet</td></tr>"
-            preview_json = json.dumps(latest_preview, indent=2) if latest_preview else "{}"
+            ) or "<tr><td colspan='5'>No files archived yet</td></tr>"
+            # log มีข้อความจากคนนอก ต้อง escape ก่อนใส่ในหน้าเว็บ
+            preview_json = html.escape(json.dumps(latest_preview or [], indent=2, ensure_ascii=False))
             aws_console_url = f"https://{AWS_REGION}.console.aws.amazon.com/s3/buckets/{BUCKET_NAME}?region={AWS_REGION}"
-            html = f"""<!DOCTYPE html>
+            page = f"""<!DOCTYPE html>
     <html>
     <head>
       <meta charset="utf-8">
-      <title>AWS S3 Cold Storage (.parquet) - VirtualLab SIEM Layer 4</title>
+      <title>AWS S3 Cold Storage (.ndjson.gz) - VirtualLab SIEM Layer 4</title>
       <style>
         body {{ font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; padding: 24px; }}
         .card {{ background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 20px; margin-bottom: 20px; }}
@@ -231,14 +232,14 @@ data:
       <div class="card">
         <h1>Layer 4 Cold Storage: Real AWS S3 Bucket (s3://{BUCKET_NAME})</h1>
         <p><strong>AWS Console Link:</strong> <a href="{aws_console_url}" target="_blank">{aws_console_url}</a></p>
-        <p><strong>Retention Policy:</strong> 30d Standard-IA &rarr; 90d Glacier Instant Retrieval &rarr; 365d Expiration | <strong>Total .parquet Files:</strong> {len(files)}</p>
+        <p><strong>Retention Policy:</strong> 30d Standard-IA &rarr; 90d Glacier Instant Retrieval &rarr; 365d Expiration | <strong>Total Files:</strong> {len(files)}</p>
         <table>
-          <thead><tr><th>S3 Object URI (.parquet Partition)</th><th>Compressed Size</th><th>Header Format</th><th>Real AWS S3 Sync</th><th>Lifecycle Policy</th></tr></thead>
+          <thead><tr><th>S3 Object URI (.ndjson.gz Partition)</th><th>Compressed Size</th><th>Format</th><th>Real AWS S3 Sync</th><th>Lifecycle Policy</th></tr></thead>
           <tbody>{rows_html}</tbody>
         </table>
       </div>
       <div class="card">
-        <h2>Decoded Columnar Data from Latest .parquet Object (PAR1 ZSTD/GZIP Column Store)</h2>
+        <h2>Events in the Latest Object</h2>
         <pre>{preview_json}</pre>
       </div>
     </body>
@@ -246,7 +247,7 @@ data:
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
-            self.wfile.write(html.encode("utf-8"))
+            self.wfile.write(page.encode("utf-8"))
 
         def do_POST(self):
             length = int(self.headers.get("Content-Length", "0"))
@@ -267,20 +268,20 @@ data:
             )
             partition_dir.mkdir(parents=True, exist_ok=True)
             digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:10]
-            filename = f"siem_ecs_{now.strftime('%H%M%S')}_{digest}.parquet"
+            filename = f"siem_ecs_{now.strftime('%H%M%S')}_{digest}{ARCHIVE_SUFFIX}"
             filepath = partition_dir / filename
 
-            parquet_bytes = build_parquet_bytes(records)
-            filepath.write_bytes(parquet_bytes)
+            payload = build_archive_bytes(records)
+            filepath.write_bytes(payload)
             rel_key = filepath.relative_to(ARCHIVE_ROOT).as_posix()
-            aws_status = upload_to_real_aws_s3(rel_key, parquet_bytes)
+            aws_status = upload_to_real_aws_s3(rel_key, payload)
             AWS_SYNC_STATUS[rel_key] = aws_status
 
             resp = json.dumps({
                 "status": "archived",
                 "s3_uri": f"s3://{BUCKET_NAME}/{rel_key}",
                 "aws_s3_status": aws_status,
-                "size_bytes": len(parquet_bytes),
+                "size_bytes": len(payload),
                 "records_archived": len(records),
             }).encode("utf-8")
             self.send_response(200)
@@ -292,8 +293,8 @@ data:
             return
 
     if __name__ == "__main__":
-        server = http.server.HTTPServer(("0.0.0.0", 9000), S3ParquetHandler)
-        print(f"S3 Parquet Cold-Storage Gateway listening on :9000 (Bucket={BUCKET_NAME})", flush=True)
+        server = http.server.HTTPServer(("0.0.0.0", 9000), S3ArchiveHandler)
+        print(f"S3 Cold-Storage Gateway listening on :9000 (Bucket={BUCKET_NAME})", flush=True)
         server.serve_forever()
 ---
 apiVersion: v1
@@ -332,6 +333,9 @@ metadata:
     vlab.siem/storage-tier: "cold"
 spec:
   replicas: 1
+  # hostNetwork จอง port 9000 ของเครื่อง pod ใหม่ขึ้นข้าง pod เก่าบนเครื่องเดียวกันไม่ได้
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: s3-cold-storage-archiver

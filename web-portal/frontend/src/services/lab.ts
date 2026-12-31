@@ -28,7 +28,6 @@ export interface CreateLabPayload {
   /** ไม่ส่ง = backend ต่อท้ายวิชาให้ (เลขสูงสุด + 1) */
   orderNo?: number;
   description?: string | null;
-  docUrl?: string | null;
   imageId?: string | null;
   dueAt?: string | null;
   status?: LabStatus;
@@ -39,7 +38,6 @@ export interface UpdateLabPayload {
   title?: string;
   orderNo?: number;
   description?: string | null;
-  docUrl?: string | null;
   imageId?: string | null;
   dueAt?: string | null;
   status?: LabStatus;
@@ -163,7 +161,6 @@ export const labService = {
       title: payload.title,
       order_no: payload.orderNo,
       description: payload.description || null,
-      doc_url: payload.docUrl || null,
       image_id: payload.imageId || null,
       due_at: payload.dueAt || null,
       status: payload.status || 'draft',
@@ -179,7 +176,6 @@ export const labService = {
     if (payload.title !== undefined) apiPayload.title = payload.title;
     if (payload.orderNo !== undefined) apiPayload.order_no = payload.orderNo;
     if (payload.description !== undefined) apiPayload.description = payload.description;
-    if (payload.docUrl !== undefined) apiPayload.doc_url = payload.docUrl;
     if (payload.imageId !== undefined) apiPayload.image_id = payload.imageId;
     if (payload.dueAt !== undefined) apiPayload.due_at = payload.dueAt;
     if (payload.status !== undefined) apiPayload.status = payload.status;

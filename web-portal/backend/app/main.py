@@ -65,6 +65,7 @@ from app.exceptions.domain import (
 )
 from app.middlewares.admin_auth import AdminAuth
 from app.middlewares.security_log import SecurityLogMiddleware, open_log
+from app.middlewares.trusted_proxy import TrustedProxySchemeMiddleware
 from app.routes import api_router
 from app.schemas.response import ApiResponse, ErrorDetail
 from app.utils.logger import logger
@@ -259,12 +260,15 @@ async def lifespan(app: FastAPI):
 
 
 # สร้าง FastAPI app
+# ปิด Swagger/ReDoc/openapi.json ใน production ไม่ให้คนนอกดึง schema ของทุก route มา map ระบบ
+_docs_enabled = not settings.is_production
 app = FastAPI(
     title=settings.APP_NAME,
     version=settings.APP_VERSION,
     description="FastAPI Backend with PostgreSQL, Cloudflare R2, and more",
-    docs_url="/docs",
-    redoc_url="/redoc",
+    docs_url="/docs" if _docs_enabled else None,
+    redoc_url="/redoc" if _docs_enabled else None,
+    openapi_url="/openapi.json" if _docs_enabled else None,
     lifespan=lifespan,
 )
 
@@ -279,6 +283,9 @@ app.add_middleware(
 
 # GZip Compression Middleware
 app.add_middleware(GZipMiddleware, minimum_size=1000)
+
+# หน้า SQLAdmin หลัง tailscale serve (HTTPS) ต้องได้ลิงก์ https://
+app.add_middleware(TrustedProxySchemeMiddleware)
 
 # ใส่ท้ายสุด = อยู่นอกสุด เห็น status จริงของทุก request
 if settings.SECURITY_LOG_PATH:
@@ -329,33 +336,10 @@ async def domain_exception_handler(request, exc: DomainError):
 
     logger.warning(f"[{exc.code}] {exc.message}")
     request.state.error_code = exc.code
-    
-    # Generic message based on error type for top-level message
-    generic_messages = {
-        status.HTTP_404_NOT_FOUND: "Resource not found",
-        status.HTTP_403_FORBIDDEN: "Access denied",
-        status.HTTP_401_UNAUTHORIZED: "Authentication required",
-        status.HTTP_409_CONFLICT: "Resource conflict",
-        status.HTTP_400_BAD_REQUEST: "Invalid request",
-        status.HTTP_500_INTERNAL_SERVER_ERROR: "Internal server error",
-    }
-    
-    generic_message = generic_messages.get(status_code, "Request failed")
 
     return JSONResponse(
         status_code=status_code,
         content=error_response_content(exc.code, exc.message),
-    )
-
-
-@app.exception_handler(RequestValidationError)
-async def request_validation_exception_handler(request, exc: RequestValidationError):
-    logger.warning("Request validation failed")
-    return JSONResponse(
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-        content=error_response_content(
-            "validation_error", "Request validation failed"
-        ),
     )
 
 
@@ -384,21 +368,13 @@ async def validation_exception_handler(request, exc: RequestValidationError):
     error_msg = first_error.get("msg", "Validation error")
     
     message = f"Invalid {field_name}: {error_msg}"
-    
+
     logger.warning(f"Validation error: {message}")
-    
+
+    # ไม่ใส่ exc.errors() (มี field "input" = ค่าดิบที่ client ส่งมา) ลง response กัน echo input กลับ
     return JSONResponse(
         status_code=status.HTTP_400_BAD_REQUEST,
-        content={
-            "success": False,
-            "message": message,
-            "data": None,
-            "error": {
-                "code": "validation_error",
-                "message": message,
-                "details": errors,  # รายละเอียดเต็มสำหรับ debug
-            },
-        },
+        content=error_response_content("validation_error", message),
     )
 
 

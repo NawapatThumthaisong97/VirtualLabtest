@@ -1,0 +1,62 @@
+# lint เฉพาะไฟล์ที่ PR แก้และยังมีอยู่ ถูกเรียกจาก ci.yml เฉพาะ pull_request
+name: Lint
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: flake8
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - run: pip install flake8==7.1.1
+
+      - name: Lint changed Python files
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        # เฉพาะ error จริง (E9,F): โค้ดเดิมมีข้อติเรื่องรูปแบบหลายพันจุด ส่วน F811 ชนกับการ import pytest fixture
+        run: |
+          python3 .github/scripts/ci.py files py > "$RUNNER_TEMP/files"
+          xargs -0 -r -a "$RUNNER_TEMP/files" flake8 --select=E9,F --extend-ignore=F811 --
+
+  frontend:
+    name: oxlint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web-portal/frontend/package-lock.json
+
+      - run: npm ci --ignore-scripts
+        working-directory: web-portal/frontend
+
+      - name: Lint changed frontend files
+        working-directory: web-portal/frontend
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 ../../.github/scripts/ci.py files js > "$RUNNER_TEMP/files"
+          xargs -0 -r -a "$RUNNER_TEMP/files" npx --no-install oxlint --deny-warnings

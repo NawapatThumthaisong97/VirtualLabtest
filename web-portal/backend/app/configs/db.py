@@ -15,7 +15,7 @@ engine = create_engine(
     pool_pre_ping=True,  # เช็คการเชื่อมต่อก่อนใช้งาน
     pool_size=10,
     max_overflow=20,
-    echo=True
+    echo=settings.DEBUG,  # echo=True log ทุก SQL + ค่าพารามิเตอร์ (อาจมี PII) ลง stdout และช้า
 )
 
 # Create SessionLocal class

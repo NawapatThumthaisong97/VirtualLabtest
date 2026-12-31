@@ -1,0 +1,47 @@
+# ค่า config ของตัวตรวจ secret ใช้ทั้ง pre-commit และ CI วิธีใช้อยู่ที่ docs/SECRET_SCANNING.md
+# filter ด้านล่างปล่อยผ่านเฉพาะเมื่อ path ตรงเป๊ะ และ sha256 ของค่าตรงกัน ค่าอื่นหรือไฟล์อื่นยังถูกจับ
+
+# path จาก `filesystem .` ขึ้นต้นด้วย "./" แต่จาก git และ stdin --git-diff ไม่มี จึงตัดออกก่อนเทียบ
+filter = '''
+let path = trimPrefix(attributes["path"] ?? "", "./");
+let hash = crypto.sha256(finding["secret"]);
+(
+    // ค่า default ตัวอย่างของ Postgres ใน compose, CI และสคริปต์ตั้งค่า
+    hash == "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8"
+    && path in [
+        ".github/workflows/backend-tests.yml",
+        "web-portal/docker-compose.yml",
+        "k8s/scripts/setup-auth-secrets.sh",
+        "k8s/scripts/setup-auth-secrets.ps1",
+    ]
+)
+|| (
+    // รหัสปลอมใน unit test ของหน้า login
+    hash == "ef92b778bafe771e89245b89ecbc08a44a4e166c06659911881f383d4473e94f"
+    && path == "web-portal/frontend/src/__tests__/authService.test.ts"
+)
+|| (
+    // AWS key ปลอมใน unit test ของ sensorstream
+    hash == "457643f44d19aed85fd756aa50cc0cd6b57376d4e8f5a72f9f85972a522002a3"
+    && path == "web-portal/backend/tests/sensorstream/test_results.py"
+)
+|| (
+    // รหัสปลอมใน unit test ของ security log
+    hash == "f52fbd32b2b3b86ff88ef6c490628285f482af15ddcb29541f94bcf526a3f6c7"
+    && path == "web-portal/backend/tests/monitor/test_security_log.py"
+)
+|| (
+    // รหัสของบัญชีตัวอย่าง (seed) ที่เทส OWASP e2e ใช้ล็อกอินเว็บชั่วคราว
+    hash in [
+        "6a26fb685ede4719c2e43fa94dc768c118b72f96a7bcab7c840d56e35285ce8e",
+        "ef6f9118c11ea8625c1b2db6c61ce2367d9374b113802bd7b16c0ae5fc04b6dc",
+    ]
+    && path == "web-portal/backend/tests/monitor/test_owasp_e2e.py"
+)
+'''
+
+# `filesystem .` อ่าน object ใน .git ด้วย จึงข้ามไป (history ตรวจด้วย `git` อยู่แล้ว)
+prefilter = '''matchesAny(attributes["path"] ?? "", [`(^|/)\.git/`])'''
+
+[extend]
+useDefault = true

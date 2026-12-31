@@ -1,6 +1,6 @@
 # Comprehensive Architecture Guide: 5-Layer Production SIEM, Dual-Tier Storage & Zero-Trust Detection Plane
 
-เอกสารสรุปสถาปัตยกรรม การตัดสินใจทางวิศวกรรม (Engineering Decision Records) โครงสร้างไฟล์ และคู่มือการทดสอบจริงแบบ **Zero-Mock Production** สำหรับระบบ **5-Layer SIEM (Security Information and Event Management)** ของแพลตฟอร์ม **Virtual Lab (Hybrid K3s + AWS SkyPilot Cloud)**
+เอกสารสรุปสถาปัตยกรรม การตัดสินใจทางวิศวกรรม (Engineering Decision Records) โครงสร้างไฟล์ และคู่มือการทดสอบ สำหรับระบบ **5-Layer SIEM (Security Information and Event Management)** ของแพลตฟอร์ม **Virtual Lab (Hybrid K3s + AWS SkyPilot Cloud)**
 
 ---
 
@@ -23,7 +23,7 @@
 |                  |  LAYER 4: DUAL-TIER STORAGE & RETENTION           |                 |
 |  +---------------+------------------------+   +----------------------+--------------+  |
 |  | HOT STORAGE (7 - 14 Days Fast Search)  |   | COLD STORAGE (90 Days - 1 Year)     |  |
-|  | เครื่องมือ: VictoriaLogs StatefulSet      |   | เครื่องมือ: AWS S3 (.parquet / PAR1)  |  |
+|  | เครื่องมือ: VictoriaLogs StatefulSet      |   | เครื่องมือ: AWS S3 (.ndjson.gz)       |  |
 |  | - พอร์ต :30428 (-retentionPeriod=14d)  |   | - Bucket: vlab-siem-cold-storage-*  |  |
 |  | - Schema-less Column-Oriented Store    |   | - Partition: year=YYYY/month=MM/... |  |
 |  | - กิน RAM ต่ำมาก (< 64-128 MB)          |   | - S3 Lifecycle: 30d Standard-IA ->  |  |
@@ -88,7 +88,7 @@ flowchart TD
 
     subgraph L4["Layer 4: Storage & Retention (Dual-Tier)"]
         VL[("Hot Tier: VictoriaLogs (:30428)<br/>Retention: 14 Days | Schema-less<br/>K3s PVC 10Gi (/vlogs-data)")]
-        S3[("Cold Tier: Real AWS S3 (:30900)<br/>s3://vlab-siem-cold-storage-568318158381<br/>Apache Parquet (.parquet PAR1)<br/>Lifecycle: 90d Glacier -> 365d Expire")]
+        S3[("Cold Tier: Real AWS S3 (:30900)<br/>s3://vlab-siem-cold-storage-568318158381<br/>NDJSON + gzip (.ndjson.gz)<br/>Lifecycle: 90d Glacier -> 365d Expire")]
     end
 
     subgraph L5["Layer 5: Detection & Visualization"]
@@ -100,7 +100,7 @@ flowchart TD
     VA -->|"Tailscale VPN (tailscale0)<br/>siem.logs.telemetry"| NATS
     NATS -->|"Queue Group:<br/>vector-aggregator-workers"| Agg
     VRL -->|"HTTP NDJSON"| VL
-    VRL -->|"Batch Zstd/Gzip<br/>Parquet Archive"| S3
+    VRL -->|"Batch Gzip<br/>NDJSON Archive"| S3
     Falco ==>|"CRITICAL Kernel Event!<br/>Fast-Track Express"| FT
     FT ==>|"Immediate Index"| VL
     VL -->|"LogsQL Scan"| Sigma
@@ -175,7 +175,7 @@ flowchart TD
 | :--- | :--- | :--- |
 | **เครื่องมือ** | **VictoriaLogs** (`v1.15.0-victorialogs`) บน K3s | **AWS S3** (`s3://vlab-siem-cold-storage-568318158381`) |
 | **ระยะเวลาเก็บข้อมูล** | **7 – 14 วันล่าสุด** (`-retentionPeriod=14d`) | **90 วัน – 1 ปี** (`365 Days` ตาม พ.ร.บ. คอมพิวเตอร์) |
-| **รูปแบบข้อมูล** | Schema-less Column-Oriented Blocks (`/vlogs-data` PVC `10Gi`) | ไฟล์บีบอัด **Apache Parquet (`.parquet` / `PAR1`)** |
+| **รูปแบบข้อมูล** | Schema-less Column-Oriented Blocks (`/vlogs-data` PVC `10Gi`) | ไฟล์ **NDJSON + gzip (`.ndjson.gz`)** 1 event ต่อบรรทัด |
 | **การใช้ทรัพยากร** | กิน RAM ต่ำมาก (`Request 64Mi / Limit 256Mi`) ประหยัดกว่า ELK 10 เท่า | จ่ายตามพื้นที่จริงบน AWS S3 (หลักสตางค์ต่อ GB) |
 | **การค้นหา / ใช้งาน** | ค้นหาข้อความด้วย **`LogsQL`** เร็วระดับมิลลิวินาที (`:30428`) | ตรวจสอบผ่าน AWS S3 Console หรือ Cold Storage Inspector (`:30900`) |
 
@@ -183,7 +183,7 @@ flowchart TD
   - **ไม่ต้องสร้าง Table / Migration ล่วงหน้า (100% Schema-less):** เมื่อ Vector ยิง JSON ที่มีฟิลด์ซ้อนกันลึกแค่ไหนเข้ามาที่ `/insert/jsonline` VictoriaLogs จะสร้าง Column อัตโนมัติทันที
   - **ลบข้อมูลเก่าอัตโนมัติ (Built-in Retention):** เพียงตั้ง `-retentionPeriod=14d` ระบบจะจัดการหมุนเวียนและลบบล็อกที่เกิน 14 วันให้เองโดยไม่ต้องทำ `VACUUM` เหมือน Postgres
 * **กฎ AWS S3 Lifecycle Policy จริงบน `ap-southeast-1` ([`01-aws-s3-cold-storage.yaml`](../k8s/siem/layer4-storage/01-aws-s3-cold-storage.yaml)):**
-  - พาธจัดเก็บแยกตามวัน: `siem-ecs-archive/year=YYYY/month=MM/day=DD/siem_ecs_*.parquet`
+  - พาธจัดเก็บแยกตามวัน: `siem-ecs-archive/year=YYYY/month=MM/day=DD/siem_ecs_*.ndjson.gz` (ไฟล์ที่ archive ก่อนเปลี่ยนรูปแบบลงท้าย `.parquet` ดูวิธีเปิดในข้อ 6.3)
   - **วันที่ 1 – 30:** เก็บใน `S3 Standard`
   - **วันที่ 30:** ย้ายเข้า `STANDARD_IA` (Infrequent Access) อัตโนมัติ
   - **วันที่ 90:** ย้ายเข้า `GLACIER_IR` (Glacier Instant Retrieval — ราคาถูกมากแต่ดึงไฟล์กลับมาตรวจได้ทันทีในระดับมิลลิวินาที)
@@ -242,11 +242,11 @@ VirtualLabtest/
 │   │   └── 02-vector-aggregator-deployment.yaml   # Vector Aggregator Deployment (Anti-Affinity แยกจาก Master Node)
 │   ├── layer4-storage/
 │   │   ├── 00-victorialogs-hot-storage.yaml       # VictoriaLogs StatefulSet (:30428, Retention 14d, 10Gi PVC)
-│   │   └── 01-aws-s3-cold-storage.yaml            # AWS S3 .parquet (PAR1) Cold Storage Archiver (:30900) + Lifecycle 90d-365d
+│   │   └── 01-aws-s3-cold-storage.yaml            # AWS S3 .ndjson.gz Cold Storage Archiver (:30900) + Lifecycle 90d-365d
 │   └── layer5-detection/
 │       ├── 00-grafana-deployment.yaml             # Grafana 11.2.0 Deployment (:30300) + Datasources & Alerting Provisioning
 │       ├── 01-grafana-dashboards-configmap.yaml   # 2 Dashboards: Threat Analytics (vlab-siem-analytics) & Command Center (vlab-siem-5layer)
-│       └── 02-sigma-rules-cronjob.yaml            # Sigma Rules 4 ข้อ + คอมไพเลอร์ Sigma-to-LogsQL (_time:2m) รันทุก 2 นาที (CronJob)
+│       └── 02-sigma-rules-cronjob.yaml            # Sigma Rules 4 ข้อ + คอมไพเลอร์ Sigma-to-LogsQL (_time:2m, rule เว็บ 150s / 4m) รันทุก 2 นาที (CronJob)
 │
 ├── ansible/roles/siem-layer1-collector/           # Ansible Role สำหรับฝัง Vector Agent + Falco ลงใน AWS Golden AMI
 │   ├── defaults/main.yml
@@ -258,7 +258,7 @@ VirtualLabtest/
 ├── web-portal/
 │   ├── frontend/src/pages/AdminMonitor.tsx        # หน้า Full-Screen Grafana SIEM (2 แท็บ + ปุ่มคัดลอกคำสั่งยิง Test จริง)
 │   ├── frontend/src/__tests__/AdminMonitor.test.tsx # Vitest ทดสอบหน้า Full-Screen Grafana SIEM
-│   └── backend/tests/monitor/                     # Automated Pytest + Live CI Container Verification (44 Tests)
+│   └── backend/tests/monitor/                     # Pytest (บางข้อใช้ service ที่ CI เปิดให้ ดูข้อ 5)
 │       ├── test_monitor_api.py
 │       ├── test_siem_layer1_collector.py
 │       ├── test_siem_layer2_buffer.py
@@ -266,7 +266,7 @@ VirtualLabtest/
 │       ├── test_siem_layer4_storage.py
 │       └── test_siem_layer5_detection.py
 │
-├── script/                                        # สคริปต์ยิงทดสอบจริงบนคลัสเตอร์ K3s + AWS S3 (Zero Mock)
+├── script/                                        # สคริปต์ยิงทดสอบจริงบนคลัสเตอร์ K3s + AWS S3
 │   ├── test_siem_5layers_production_e2e.py        # สคริปต์รันทดสอบครบทั้ง 5 Layers รวดเดียวบนเครื่องจริง
 │   ├── test_siem_layer1_live.py
 │   ├── test_siem_layer2_live.py
@@ -274,7 +274,9 @@ VirtualLabtest/
 │   ├── test_siem_layer4_live.py
 │   └── test_siem_layer5_live.py
 │
-└── .github/workflows/backend-tests.yml            # GitHub Actions CI บูต Production Containers ของจริงครบทั้ง 5 Layers
+├── web-portal/siem/ci/                            # สคริปต์เปิด/ตรวจ/เก็บกวาด SIEM test stack ของ CI
+│
+└── .github/workflows/backend-tests.yml            # CI (เรียกจาก ci.yml): pytest + SIEM test stack บน runner เครื่องเดียว ไม่มี K3s (ดูข้อ 5)
 ```
 
 ---
@@ -287,30 +289,35 @@ VirtualLabtest/
 | **Layer 2 (Buffer)** | **NATS JetStream (`StatefulSet` + KV)** | Apache Kafka, RabbitMQ, Redis Streams | Kafka กิน RAM ระดับหลาย GB แต่ NATS JetStream ใช้ RAM เพียง `~50-128 MB` มีทั้ง Persistent File Stream และ Key-Value Store (`SIEM_ALERT_STATE`) ในตัวเดียว |
 | **Layer 3 (Processing)** | **Vector Aggregator (`VRL` -> `ECS v8.11.0`)** | Logstash Grok, Fluentd | ภาษา `VRL` คอมไพล์เร็วระดับ Native มี Type-safety ไม่เสี่ยงเกิด Regex ReDoS และแปลงเข้ามาตรฐาน `ECS v8.11.0` พร้อมทำ GeoIP/IOC ได้ในขั้นตอนเดียว |
 | **Layer 4 (Hot Storage)** | **VictoriaLogs (`14d` Schema-less)** | Elasticsearch / OpenSearch, Grafana Loki | Elasticsearch กิน RAM มหาศาล ส่วน Loki ทำ Index เฉพาะ Label แต่ `VictoriaLogs` ทำ Full-text & Field Index ทุกฟิลด์แบบ Schema-less กิน RAM น้อยกว่า 10 เท่า และค้นด้วย `LogsQL` เร็วมาก |
-| **Layer 4 (Cold Storage)** | **AWS S3 + `.parquet` (`PAR1`)** | เก็บไว้ใน Disk K3s หรือ RDS Postgres | การบีบอัดเป็น `.parquet` แล้วโยนเข้า S3 พร้อม Lifecycle `90d Glacier IR -> 365d Expire` ทำให้เก็บหลักฐานครบ 1 ปีตามกฎหมายได้ในราคาถูกที่สุดโดยดิสก์ K3s ไม่มีวันเต็ม |
+| **Layer 4 (Cold Storage)** | **AWS S3 + `.ndjson.gz`** | เก็บไว้ใน Disk K3s หรือ RDS Postgres | การบีบอัดเป็น `.ndjson.gz` แล้วโยนเข้า S3 พร้อม Lifecycle `90d Glacier IR -> 365d Expire` ทำให้เก็บหลักฐานครบ 1 ปีตามกฎหมายได้ในราคาถูกที่สุดโดยดิสก์ K3s ไม่มีวันเต็ม |
 | **Layer 5 (Detection & UI)** | **Full-Screen Grafana + Sigma (`LogsQL`) + Fast-Track** | เขียนตาราง React เองทั้งหมด, ElastAlert | `Grafana` ให้กราฟวิเคราะห์ระดับ SOC ครบเครื่อง (`Donut`, `MITRE Bar`, `GeoIP Pie`, `Heatmap`), `Sigma Rules` เป็นมาตรฐานสากล และมีท่อด่วน `Fast-Track` สำหรับเหตุวิกฤตระดับมิลลิวินาที |
 
 ---
 
-## 5. ระบบ GitHub Actions CI/CD (100% Real Production Container Verification)
+## 5. ระบบ GitHub Actions CI/CD (ขอบเขตการทดสอบ)
 
-ไฟล์เวิร์กโฟลว์ [`.github/workflows/backend-tests.yml`](../.github/workflows/backend-tests.yml) ใน Job **`Monitor & SIEM telemetry tests`** ไม่ได้ตรวจแค่ไฟล์ YAML แบบ Static แต่ทำการ **บูต Production Containers ของจริงขึ้นมาทดสอบบน GitHub Actions Runner (`ubuntu-24.04`)** ทุกครั้งที่เปิด PR หรือ Push:
+Job **`Monitor & SIEM telemetry tests`** ใน [`backend-tests.yml`](../.github/workflows/backend-tests.yml) ถูกเรียกจาก [`ci.yml`](../.github/workflows/ci.yml) เมื่อ PR แตะ path ของ backend (กำหนดใน `.github/scripts/ci.py`) และทุก push เข้า `main` สั่งรันเองได้ (ดู [CI.md](CI.md))
 
-1. **Layer 1 & 3 Official Vector Validation:** รันคอนเทนเนอร์จริง `timberio/vector:0.42.0-debian` ด้วยคำสั่ง `vector validate --no-environment` เพื่อตรวจไวยากรณ์ VRL และการเชื่อมต่อ Sinks จากไฟล์ ConfigMap จริง
-2. **Layer 2 Live NATS JetStream & KV Test:** บูต `nats:2.10.22-alpine` จริง + รัน `natsio/nats-box:0.14.5` ประมวลผลสคริปต์ `bootstrap.sh` สร้าง Stream `SIEM_TELEMETRY`, `SIEM_FAST_TRACK` และ KV `SIEM_ALERT_STATE` บนดิสก์จริง แล้วทดสอบยิง Burst Message จริง
-3. **Layer 4 Live VictoriaLogs & S3 Parquet Test:** บูต `victoriametrics/victoria-logs:v1.15.0-victorialogs` (`:9428`, `-retentionPeriod=14d`) และ `s3_parquet_gateway.py` (`:9000` โหมด `local-only` สำหรับ CI) ยิงข้อมูล ECS เข้าไปค้นหาด้วย `LogsQL` จริง และตรวจไฟล์ `.parquet` ว่ามี Header/Footer `PAR1` ครบถ้วน
-4. **Layer 5 Live Fast-Track, Sigma LogsQL & Grafana 11.2.0 Test:**
-   - ยิง Falco eBPF Critical Alert เข้า `:9080/falco-fast-track` ยืนยันความหน่วง `< 500 ms`
-   - รัน `sigma_logsql_engine.py` คอมไพล์กฎ Sigma ทั้ง 4 ข้อเป็น `LogsQL` สแกน VictoriaLogs จริง
-   - บูต `grafana/grafana:11.2.0` (`:3000`) พร้อม Mount ไฟล์ Provisioning & Dashboards จริง แล้วเรียก `/api/dashboards/uid/vlab-siem-analytics` และ `/api/dashboards/uid/vlab-siem-5layer` ยืนยันว่าทั้ง 2 แท็บโหลดสำเร็จ (`HTTP 200 OK`)
-   - รัน Frontend **Vitest** (`npx vitest run src/__tests__/AdminMonitor.test.tsx`)
+Job นี้เรียก [`web-portal/siem/ci/siem-stack.sh`](../web-portal/siem/ci/siem-stack.sh) เพื่อเปิด NATS, VictoriaLogs, S3 gateway และ Grafana บน runner เครื่องเดียว (host network ไม่มี K3s) โดยอ่าน image tag จาก manifest ใน `k8s/siem` จากนั้นรัน `pytest tests/monitor`, `pytest tests/billing` และ Vitest ของหน้า `AdminMonitor`
+ไฟล์ config หายหรือ service ไม่ขึ้น job จะ fail พร้อมชื่อไฟล์ หรือชื่อและ log ของ service
+วิธีรันในเครื่องดู [`web-portal/siem/ci/README.md`](../web-portal/siem/ci/README.md)
+
+| เลเยอร์ | ของจริง | จำลอง | ไม่ได้ทดสอบ |
+| :--- | :--- | :--- | :--- |
+| **1 Collector** | `vector validate --deny-warnings` กับ config ของ agent, รัน VRL 3 ตัวและตรวจค่าที่ transform เติมในผลลัพธ์, ตรวจ manifest แบบ static | ตัวอย่าง event อย่างละ 1 ชิ้น | Falco (ไม่ได้รัน ไม่มี eBPF), DaemonSet บน K3s, การอ่าน journal และไฟล์ log, การรับ Falco ที่ `127.0.0.1:8687/falco`, การส่งเข้า NATS |
+| **2 Buffer** | NATS JetStream `2.10.22` ด้วย config จาก ConfigMap, `bootstrap.sh` สร้าง stream และ KV | เครื่องเดียว, เทส publish 1 message เข้า NATS ตรงๆ | StatefulSet/PVC, ข้อมูลอยู่รอดหลัง restart, โหลดแบบ burst, การใช้ KV กัน alert ซ้ำ, args และ env ของ NATS ใน StatefulSet (สคริปต์เขียนซ้ำเอง) |
+| **3 Processing** | `vector validate` กับ config ของ aggregator, VRL ของ aggregator (ตรวจค่าที่เติม), web-ingest และตัวส่ง web log รันด้วย Vector จริงและตรวจผลลัพธ์ใน `test_siem_web_shipping.py` | event ตัวอย่าง | aggregator ที่รันค้างจริง, การดึงจาก NATS, การส่งออกทุก sink, Deployment บน K3s |
+| **4 Storage** | VictoriaLogs `v1.15.0` รับข้อมูลและค้นด้วย LogsQL, โค้ด gateway จาก ConfigMap เขียนไฟล์ `.ndjson.gz` แล้วเปิดด้วย gzip + JSON ธรรมดาใน `test_siem_cold_archive.py` | เทส insert เข้าตรงๆ, gateway เป็น local-only เก็บลงดิสก์ | AWS S3 จริง, lifecycle policy, retention, StatefulSet/PVC, args ของ VictoriaLogs ใน StatefulSet (สคริปต์เขียนซ้ำเอง และไม่ได้ใส่ `-insert.maxLineSizeBytes`, `-search.maxQueryDuration`) |
+| **5 Detection & UI** | Sigma engine จาก ConfigMap ค้น VictoriaLogs (ต้องเจออย่างน้อย 1 match รวมทุกกฎ), Grafana `11.2.0` โหลด 2 dashboards ได้, Vitest ของหน้า React | เหตุการณ์ Falco ถูก insert เข้า VictoriaLogs ตรงๆ, alert จาก Sigma ส่งกลับเข้า VictoriaLogs แทน backend, Vitest ใช้ auth ปลอมและไม่ต่อ Grafana | Grafana query datasource (CI ไม่ได้ติดตั้ง plugin VictoriaLogs), ข้อมูลบน panel, การยิง alert และการแจ้งเตือน, CronJob, env ของ Grafana ใน Deployment (สคริปต์เขียนซ้ำเอง) |
+
+**ไม่ได้ทดสอบทั้งระบบ:** การส่งข้ามเลเยอร์ (agent → NATS → aggregator → VictoriaLogs), K3s, latency และการแจ้งเตือน สคริปต์ `script/test_siem_*.py` ยิงระบบจริงและ CI ไม่ได้รัน
 
 ---
 
-## 6. คู่มือการรันทดสอบจริง (Zero-Mock Verification Guide)
+## 6. คู่มือการรันทดสอบ
 
 ### 6.1 รันทดสอบครบทั้ง 5 Layers บนคลัสเตอร์ K3s + AWS S3 จริง (End-to-End Production Test)
-คำสั่งเดียวที่จะทดสอบตั้งแต่การยิง Falco eBPF Fast-Track (`:30080`), การส่งผ่าน NATS JetStream -> Vector Aggregator ECS `v8.11.0`, การค้นหาใน VictoriaLogs (`:30428`), การอัปโหลดไฟล์ `.parquet` ขึ้น AWS S3 จริง (`s3://vlab-siem-cold-storage-568318158381`), การรัน Sigma Rules `LogsQL` ไปจนถึงการตรวจสอบหน้า Grafana (`:30300`):
+คำสั่งเดียวที่จะทดสอบตั้งแต่การยิง Falco eBPF Fast-Track (`:30080`), การส่งผ่าน NATS JetStream -> Vector Aggregator ECS `v8.11.0`, การค้นหาใน VictoriaLogs (`:30428`), การอัปโหลดไฟล์ `.ndjson.gz` ขึ้น AWS S3 จริง (`s3://vlab-siem-cold-storage-568318158381`), การรัน Sigma Rules `LogsQL` ไปจนถึงการตรวจสอบหน้า Grafana (`:30300`):
 
 ```bash
 python script/test_siem_5layers_production_e2e.py
@@ -328,7 +335,7 @@ python script/test_siem_layer2_live.py
 # Layer 3: ทดสอบ Vector Aggregator VRL แปลง ECS v8.11.0 + GeoIP + Threat Intel IOC
 python script/test_siem_layer3_live.py
 
-# Layer 4: ทดสอบ VictoriaLogs Hot Storage (14d) + อัปโหลดไฟล์ .parquet (PAR1) ขึ้น AWS S3 จริง
+# Layer 4: ทดสอบ VictoriaLogs Hot Storage (14d) + อัปโหลดไฟล์ .ndjson.gz ขึ้น AWS S3 จริง
 python script/test_siem_layer4_live.py
 
 # Layer 5: ทดสอบ Full-Screen Grafana (2 Dashboards) + Sigma Rules LogsQL + Falco Fast-Track
@@ -351,20 +358,38 @@ curl -X POST http://100.69.137.47:30080/falco-fast-track \
 curl -X POST http://100.69.137.47:30428/select/logsql/query \
   -d 'query=category:"SECURITY_VIOLATION" AND "/etc/shadow"&limit=5'
 
-# 3. ตรวจสอบรายการไฟล์ .parquet บน Cold Storage Gateway (:30900)
+# 3. ตรวจสอบรายการไฟล์บน Cold Storage Gateway (:30900)
 curl -H "Accept: application/json" http://100.69.137.47:30900/buckets
+
+# 4. อ่าน log ย้อนหลังจาก S3 (เลือกวันจาก path)
+aws s3 cp --recursive s3://vlab-siem-cold-storage-568318158381/siem-ecs-archive/year=2026/month=12/day=28/ ./archive/
+python3 script/read_siem_archive.py ./archive | jq 'select(.severity == "CRITICAL")'
 ```
+
+ไฟล์ `.ndjson.gz` เปิดด้วย `zcat` ได้เลย ส่วนไฟล์ `.parquet` รุ่นเก่า**ไม่ใช่ Parquet จริง** (เป็น JSON ที่บีบอัดแล้วคั่นด้วย `PAR1`) โปรแกรมที่อ่าน Parquet จึงเปิดไม่ได้ แต่ข้อมูลข้างในยังอยู่ และ `read_siem_archive.py` อ่านได้ทั้งสองแบบ
 
 ### 6.4 รัน Automated Test Suites (Backend Pytest + Frontend Vitest)
 
 ```bash
-# 1. รัน Backend Monitor & 5-Layer SIEM Pytest (44 Tests)
+# 1. รัน Backend Monitor & 5-Layer SIEM Pytest
 cd web-portal/backend
-pytest tests/monitor --color=yes
+TEST_DATABASE_URL=postgresql://postgres:password@localhost:5432/virtual_lab_test pytest tests/monitor --color=yes
 
 # 2. รัน Frontend Vitest สำหรับหน้า Full-Screen Grafana SIEM (4 Tests)
 cd ../frontend
 npx vitest run src/__tests__/AdminMonitor.test.tsx
+```
+
+---
+
+### 6.5 ติดตั้งทั้ง 5 layer ด้วย Ansible
+
+ตั้ง `siem_stack_enabled: true` และ `vault_siem_*` ทั้ง 4 ตัวใน `ansible/group_vars/all.yml` แล้วรันบนเครื่องที่ deploy
+role สร้าง Secret, apply ตามลำดับ และ restart pod ให้เมื่อ Secret หรือ config เปลี่ยน รันซ้ำได้
+ถ้าไม่สร้าง Secret `aws-s3-cold-storage-secret` เอง cold archive จะอยู่ใน pod และหายเมื่อ pod ถูกสร้างใหม่
+
+```bash
+ansible-playbook -i inventory.yml site.yml -K --tags web-service,siem-stack
 ```
 
 ---
@@ -378,5 +403,67 @@ npx vitest run src/__tests__/AdminMonitor.test.tsx
 | **Grafana Tab 2: SIEM Command Center** | Layer 5 | `http://100.69.137.47:30300/d/vlab-siem-5layer/virtuallab-5-layer-siem-command-center-ecs-sigma-falco-fast-track?orgId=1` |
 | **Falco eBPF Fast-Track Express Endpoint** | Layer 5 | `http://100.69.137.47:30080/falco-fast-track` |
 | **VictoriaLogs Web UI (`vmui` — Hot Storage)** | Layer 4 | `http://100.69.137.47:30428/select/vmui` |
-| **AWS S3 Cold Storage `.parquet` Inspector** | Layer 4 | `http://100.69.137.47:30900` |
+| **AWS S3 Cold Storage Inspector** | Layer 4 | `http://100.69.137.47:30900` |
 | **Real AWS S3 Bucket Console (`ap-southeast-1`)** | Layer 4 | `https://ap-southeast-1.console.aws.amazon.com/s3/buckets/vlab-siem-cold-storage-568318158381?region=ap-southeast-1` |
+
+---
+
+## 8. ตรวจจับการโจมตีหน้าเว็บ (OWASP Top 10:2025)
+
+แจ้งเตือนอย่างเดียว ไม่บล็อก request และ**ปิดเป็นค่าเริ่มต้น**
+
+```
+backend (security.jsonl) ─┐
+nginx (syslog loopback) ──┴► web-log-shipper ─► web-ingest :30910 ─► NATS ─► aggregator ─► VictoriaLogs ─► Sigma ─► Postgres / Grafana
+└────────── เครื่อง webservice ──────────┘      └──────────────────── siem-system ────────────────────┘
+```
+
+### เปิดใช้
+
+```bash
+TOKEN=$(python3 -c 'import secrets;print(secrets.token_urlsafe(48))')
+kubectl create secret generic siem-web-ingest -n siem-system --from-literal=token="$TOKEN"
+kubectl apply -f k8s/siem/layer3-processing/ -f k8s/siem/layer5-detection/02-sigma-rules-cronjob.yaml
+kubectl -n siem-system rollout restart deployment/vector-aggregator
+# ใส่ค่าเดียวกันเป็น vault_siem_web_ingest_token ใน ansible/group_vars/all.yml แล้วรัน
+ansible-playbook -i inventory.yml site.yml --tags web-service
+```
+
+Tailscale ACL ต้องให้**เฉพาะ** webservice เข้า master พอร์ต 30910 ได้ และควรจำกัดพอร์ต 30428 (VictoriaLogs ไม่มีรหัสผ่าน และตอนนี้มี IP ของผู้ใช้) ถ้ายังไม่สร้าง Secret pod `web-ingest` จะไม่ start แต่ส่วนอื่นทำงานปกติ
+ปิด: ลบ token ออกจาก `all.yml` รัน playbook ซ้ำ แล้ว `docker rm -f virtual_lab_web_log_shipper`
+
+### จับอะไรได้ และจับอะไรไม่ได้
+
+| หมวด | rule | แจ้งเมื่อ | จับไม่ได้ |
+|---|---|---|---|
+| A01 Broken Access Control | 05, 06, 07 | โดน 403 ≥ 20 ครั้ง, path traversal / SSRF, ไล่หา path ที่ไม่มี ≥ 20 path | เข้าข้อมูลคนอื่นได้สำเร็จเพราะ backend ลืมเช็กสิทธิ์ (ได้ 200 เหมือนปกติ) |
+| A02 Security Misconfiguration | 08, 09 | หาไฟล์ `.env`, `.git`, backup หรือใช้ scanner ที่บอกชื่อตัวเอง | config ที่ผิดแต่ยังไม่มีใครลอง, scanner ที่ปลอมชื่อ |
+| A03 Supply Chain Failures | 10 | lab image สแกนไม่ผ่าน | ช่องโหว่ใน library ของ backend / frontend เอง |
+| A04 Cryptographic Failures | 11 | ส่ง token หรือรหัสผ่านใน URL | การเข้ารหัสที่อ่อน, ข้อมูลที่ไม่ได้เข้ารหัส |
+| A05 Injection | 12, 13 | SQLi, XSS, CRLF, command, template / Log4Shell | payload ที่เขียนเลี่ยง pattern, อยู่ใน body หลัง 64 KB หรือส่งแบบ multipart |
+| A06 Insecure Design | 14 | ผู้ใช้คนเดียวขอเปิด lab ≥ 10 ครั้ง | ข้อผิดพลาดของการออกแบบแบบอื่น |
+| A07 Authentication Failures | 15, 16, 17 | login ผิด ≥ 10 ครั้ง, หน้า `/admin` ≥ 5 ครั้ง, token ปลอม algorithm | เดารหัสช้า ๆ หรือกระจายหลาย IP |
+| A08 Integrity Failures | 18, 19 | webhook ปลอม, serialized object | |
+| A09 Logging & Alerting Failures | 20 | ส่ง log ด้วย token ผิด ≥ 5 ครั้ง | log ที่หายไปเงียบ ๆ (ตัวส่งล่ม) |
+| A10 Exceptional Conditions | 21 | client เดียวทำให้เกิด 5xx ≥ 20 ครั้ง (ไม่นับ 501) | |
+
+- จำนวนครั้งนับต่อ IP (rule 14 นับต่อผู้ใช้) ในช่วง 4 นาทีที่ซ้อนกันทุก 2 นาที เหตุเดียวจึงอาจแจ้ง 2 ครั้ง
+- pattern เป็นการตรวจแบบ best-effort ไม่ใช่ WAF คนที่ตั้งใจเลี่ยงทำได้ และข้อความปกติบางแบบ (เช่น `docker run | sh`) อาจแจ้งเตือนผิด
+- nginx (พอร์ต 80) มีแค่หน้าเว็บ static จึงตรวจแค่ path กับ user-agent (rule 08, 09) ไม่ตรวจ query
+- SSRF ไป `localhost` ไม่แจ้ง เพราะ redirect ตอน dev ใช้
+- `web-ingest` รับไม่เกิน 600 event ต่อ IP ต่อนาที ส่วนเกินทิ้ง
+- body ของ `/labs`, `/courses`, `/lab-image`, `/v1/sensorstream` ไม่ถูกตรวจ เพราะเนื้อหาแลปมี SQL / shell อยู่แล้ว
+- IP จาก nginx อาจเป็น IP ของ Docker gateway ส่วน IP จาก backend เป็น Tailscale IP จริง
+
+### ข้อมูลที่เก็บ
+
+เวลา, IP, รหัสแฝงของผู้ใช้, method, path, **ชื่อ** parameter, status, user-agent และชนิดการโจมตี ไม่เก็บค่าใน query, body, token หรืออีเมล
+อยู่ใน VictoriaLogs 14 วัน ไม่เข้า S3 ส่วน alert (มี IP) เข้า Postgres เหมือน alert อื่น
+
+### เทส
+
+```bash
+cd web-portal/backend
+pytest tests/monitor/test_security_log.py tests/monitor/test_sigma_engine.py tests/monitor/test_siem_web_shipping.py
+SIEM_WEB_E2E=1 pytest tests/monitor/test_owasp_e2e.py    # ยิงโจมตีจริงใส่เว็บชั่วคราวใน Docker
+```

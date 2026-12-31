@@ -87,9 +87,366 @@ data:
     tags:
       - attack.privilege_escalation
       - attack.t1611
+  # OWASP Top 10:2025 for the web portal (docs/SIEM.md). "correlation" = count per client within the 2-minute window
+  sigma_rule_05_web_forbidden_burst.yml: |
+    title: Web Portal Repeated Forbidden Requests
+    id: sigma-vlab-005-web-forbidden-burst
+    status: experimental
+    description: One client is refused (403) many times in a short period, for example a student trying admin APIs
+    logsource:
+      product: web_portal
+      service: security_log
+    detection:
+      selection:
+        eventType: 'WEB_REQUEST'
+        metadata.http.status: 403
+      condition: selection
+    correlation:
+      type: event_count
+      group-by: metadata.http.client_ip
+      gte: 20
+    level: high
+    tags:
+      - attack.privilege_escalation
+      - attack.t1068
+      - owasp.a01
+  sigma_rule_06_web_traversal_ssrf.yml: |
+    title: Web Portal Path Traversal or SSRF Attempt
+    id: sigma-vlab-006-web-traversal-ssrf
+    status: experimental
+    description: Request tries to read files outside the site or make the server call internal addresses
+    logsource:
+      product: web_portal
+      service: security_log
+    detection:
+      selection:
+        eventType: 'WEB_REQUEST'
+        metadata.http.attack|contains:
+          - 'traversal'
+          - 'ssrf'
+      condition: selection
+    level: high
+    tags:
+      - attack.initial_access
+      - attack.t1190
+      - owasp.a01
+  sigma_rule_07_web_api_enumeration.yml: |
+    title: Web Portal API Enumeration
+    id: sigma-vlab-007-web-api-enumeration
+    status: experimental
+    description: One client requests many different API paths that do not exist or do not belong to it
+    logsource:
+      product: web_portal
+      service: security_log
+    detection:
+      selection:
+        eventType: 'WEB_REQUEST'
+        source: 'web-portal-backend'
+        metadata.http.status: 404
+      condition: selection
+    correlation:
+      type: value_count
+      field: metadata.http.path
+      group-by: metadata.http.client_ip
+      gte: 20
+    level: medium
+    tags:
+      - attack.reconnaissance
+      - attack.t1595
+      - owasp.a01
+  sigma_rule_08_web_sensitive_file_probe.yml: |
+    title: Web Portal Sensitive File Probe
+    id: sigma-vlab-008-web-sensitive-file-probe
+    status: experimental
+    description: Request looks for configuration files, repositories, backups or admin tools left exposed
+    logsource:
+      product: web_portal
+      service: security_log
+    detection:
+      selection:
+        eventType: 'WEB_REQUEST'
+        metadata.http.path|re: '(?i)/(\.env|\.git/|\.aws/|\.ssh/|\.svn/|wp-admin|wp-login|phpmyadmin|phpinfo|server-status|actuator|(backup|dump|database)\.(zip|sql|tar|gz)|config\.(php|json|ya?ml))'
+      condition: selection
+    level: medium
+    tags:
+      - attack.reconnaissance
+      - attack.t1595
+      - owasp.a02
+  sigma_rule_09_web_scanner_tool.yml: |
+    title: Web Portal Vulnerability Scanner
+    id: sigma-vlab-009-web-scanner-tool
+    status: experimental
+    description: Client identifies itself as a known attack or scanning tool
+    logsource:
+      product: web_portal
+      service: security_log
+    detection:
+      selection:
+        eventType: 'WEB_REQUEST'
+        metadata.http.user_agent|re: '(?i)(sqlmap|nikto|nuclei|nmap|gobuster|dirbuster|feroxbuster|ffuf|wpscan|acunetix|zgrab|masscan|hydra|burp)'
+      condition: selection
+    level: medium
+    tags:
+      - attack.reconnaissance
+      - attack.t1595
+      - owasp.a02
+  sigma_rule_10_web_image_scan_failed.yml: |
+    title: Lab Image Failed Security Scan
+    id: sigma-vlab-010-web-image-scan-failed
+    status: experimental
+    description: An uploaded lab image contains vulnerable or unsafe components
+    logsource:
+      product: web_portal
+      service: security_log
+    detection:
+      selection:
+        eventType: 'LAB_IMAGE_SCAN_FAILED'
+      condition: selection
+    level: medium
+    tags:
+      - attack.initial_access
+      - attack.t1195
+      - owasp.a03
+  sigma_rule_11_web_secret_in_url.yml: |
+    title: Credential Sent in a URL
+    id: sigma-vlab-011-web-secret-in-url
+    status: experimental
+    description: A token or password is sent in the query string, where proxies and logs can store it
+    logsource:
+      product: web_portal
+      service: security_log
+    detection:
+      selection:
+        eventType: 'WEB_REQUEST'
+        metadata.http.secret_in_url: 'true'
+      condition: selection
+    level: medium
+    tags:
+      - attack.credential_access
+      - attack.t1552
+      - owasp.a04
+  sigma_rule_12_web_injection.yml: |
+    title: Web Portal SQL Injection, XSS or Header Injection Attempt
+    id: sigma-vlab-012-web-injection
+    status: experimental
+    description: Request carries SQL injection, cross-site scripting or CR/LF injection
+    logsource:
+      product: web_portal
+      service: security_log
+    detection:
+      selection:
+        eventType: 'WEB_REQUEST'
+        metadata.http.attack|contains:
+          - 'sqli'
+          - 'xss'
+          - 'crlf'
+      condition: selection
+    level: high
+    tags:
+      - attack.initial_access
+      - attack.t1190
+      - owasp.a05
+  sigma_rule_13_web_code_injection.yml: |
+    title: Web Portal Command or Template Injection Attempt
+    id: sigma-vlab-013-web-code-injection
+    status: experimental
+    description: Request tries to run a command or template expression on the server
+    logsource:
+      product: web_portal
+      service: security_log
+    detection:
+      selection:
+        eventType: 'WEB_REQUEST'
+        metadata.http.attack|contains:
+          - 'cmdi'
+          - 'template'
+      condition: selection
+    level: high
+    tags:
+      - attack.execution
+      - attack.t1059
+      - owasp.a05
+  sigma_rule_14_web_session_abuse.yml: |
+    title: Web Portal Mass Lab Session Requests
+    id: sigma-vlab-014-web-session-abuse
+    status: experimental
+    description: One user asks for many lab sessions in a short period, which could exhaust shared machines
+    logsource:
+      product: web_portal
+      service: security_log
+    detection:
+      selection:
+        eventType: 'WEB_REQUEST'
+        metadata.http.method: 'POST'
+        metadata.http.path: '/api/sessions'
+      condition: selection
+    correlation:
+      type: event_count
+      group-by: metadata.http.user
+      gte: 10
+    level: medium
+    tags:
+      - attack.impact
+      - attack.t1499
+      - owasp.a06
+  sigma_rule_15_web_login_bruteforce.yml: |
+    title: Web Portal Login Brute Force
+    id: sigma-vlab-015-web-login-bruteforce
+    status: experimental
+    description: One client fails to log in many times in a short period
+    logsource:
+      product: web_portal
+      service: security_log
+    detection:
+      selection:
+        eventType: 'WEB_REQUEST'
+        metadata.http.error:
+          - 'invalid_credentials'
+          - 'sso_authentication_failed'
+      condition: selection
+    correlation:
+      type: event_count
+      group-by: metadata.http.client_ip
+      gte: 10
+    level: high
+    tags:
+      - attack.credential_access
+      - attack.t1110
+      - owasp.a07
+  sigma_rule_16_web_admin_login_bruteforce.yml: |
+    title: Admin Console Login Brute Force
+    id: sigma-vlab-016-web-admin-login-bruteforce
+    status: experimental
+    description: One client fails to log in to the database admin console several times
+    logsource:
+      product: web_portal
+      service: security_log
+    detection:
+      selection:
+        eventType: 'WEB_REQUEST'
+        metadata.http.method: 'POST'
+        metadata.http.path: '/admin/login'
+        metadata.http.status: 400
+      condition: selection
+    correlation:
+      type: event_count
+      group-by: metadata.http.client_ip
+      gte: 5
+    level: critical
+    tags:
+      - attack.credential_access
+      - attack.t1110
+      - owasp.a07
+  sigma_rule_17_web_jwt_tampering.yml: |
+    title: Web Portal Forged Login Token
+    id: sigma-vlab-017-web-jwt-tampering
+    status: experimental
+    description: A login token uses a signing algorithm the portal never issues, such as none
+    logsource:
+      product: web_portal
+      service: security_log
+    detection:
+      selection:
+        eventType: 'WEB_REQUEST'
+        metadata.http.attack|contains: 'jwt_tampering'
+      condition: selection
+    level: critical
+    tags:
+      - attack.credential_access
+      - attack.t1606
+      - owasp.a07
+  sigma_rule_18_web_forged_webhook.yml: |
+    title: Forged Image Upload Webhook
+    id: sigma-vlab-018-web-forged-webhook
+    status: experimental
+    description: Someone without the shared secret tries to report an image upload
+    logsource:
+      product: web_portal
+      service: security_log
+    detection:
+      selection:
+        eventType: 'WEB_REQUEST'
+        metadata.http.error: 'invalid_webhook_secret'
+      condition: selection
+    level: high
+    tags:
+      - attack.initial_access
+      - attack.t1195
+      - owasp.a08
+  sigma_rule_19_web_deserialization.yml: |
+    title: Web Portal Unsafe Deserialization Attempt
+    id: sigma-vlab-019-web-deserialization
+    status: experimental
+    description: Request carries a serialized object that could run code when loaded
+    logsource:
+      product: web_portal
+      service: security_log
+    detection:
+      selection:
+        eventType: 'WEB_REQUEST'
+        metadata.http.attack|contains: 'deserialization'
+      condition: selection
+    level: critical
+    tags:
+      - attack.execution
+      - attack.t1059
+      - owasp.a08
+  sigma_rule_20_web_log_ingest_rejected.yml: |
+    title: SIEM Log Ingestion Rejected
+    id: sigma-vlab-020-web-log-ingest-rejected
+    status: experimental
+    description: Log deliveries are refused, so someone is forging logs or a collector lost its token
+    logsource:
+      product: web_portal
+      service: security_log
+    detection:
+      selection:
+        eventType: 'WEB_REQUEST'
+        metadata.http.method: 'POST'
+        metadata.http.path:
+          - '/api/v1/logs'
+          - '/api/logs'
+        metadata.http.status:
+          - '401'
+          - '403'
+      condition: selection
+    correlation:
+      type: event_count
+      group-by: metadata.http.client_ip
+      gte: 5
+    level: high
+    tags:
+      - attack.defense_evasion
+      - attack.t1562
+      - owasp.a09
+  sigma_rule_21_web_server_error_burst.yml: |
+    title: Web Portal Server Error Burst
+    id: sigma-vlab-021-web-server-error-burst
+    status: experimental
+    description: One client triggers many server errors, for example by fuzzing inputs
+    logsource:
+      product: web_portal
+      service: security_log
+    detection:
+      selection:
+        eventType: 'WEB_REQUEST'
+        metadata.http.status|gte: 500
+      filter:
+        metadata.http.status: 501
+      condition: selection and not filter
+    correlation:
+      type: event_count
+      group-by: metadata.http.client_ip
+      gte: 20
+    level: high
+    tags:
+      - attack.impact
+      - attack.t1499
+      - owasp.a10
   sigma_logsql_engine.py: |
     import json
     import os
+    import re
     import urllib.parse
     import urllib.request
     from pathlib import Path
@@ -105,49 +462,101 @@ data:
     COLLECTOR_TOKEN = os.getenv("SIEM_COLLECTOR_TOKEN", "")
     RULES_DIR = Path("/etc/sigma-rules")
 
+    def _scalar(raw: str):
+        raw = raw.strip()
+        if len(raw) > 1 and raw[0] == raw[-1] and raw[0] in "\"'":
+            return json.loads(raw) if raw[0] == '"' else raw[1:-1].replace("''", "'")
+        return int(raw) if raw.isdigit() else raw
+
+    def _block(lines: list):
+        if lines[0][1].startswith("- "):
+            return [_scalar(text[2:]) for _, text in lines]
+        result, indent, i = {}, lines[0][0], 0
+        while i < len(lines):
+            key, _, value = lines[i][1].partition(":")
+            end = i + 1
+            while end < len(lines) and lines[end][0] > indent:
+                end += 1
+            result[key] = _block(lines[i + 1:end]) if end > i + 1 else _scalar(value)
+            i = end
+        return result
+
     def parse_simple_sigma_yaml(text: str) -> dict:
-        """Lightweight zero-dependency parser for Sigma Rule YAML files."""
-        rule = {"keywords": [], "tags": []}
-        mode = None
-        for raw_line in text.splitlines():
-            line = raw_line.strip()
-            if not line or line.startswith("#"):
-                continue
-            if line.startswith("title:"):
-                rule["title"] = line.split(":", 1)[1].strip()
-            elif line.startswith("id:"):
-                rule["id"] = line.split(":", 1)[1].strip()
-            elif line.startswith("level:"):
-                rule["level"] = line.split(":", 1)[1].strip()
-            elif line.startswith("category:"):
-                rule["category"] = line.split(":", 1)[1].strip()
-            elif line.startswith("keywords:"):
-                mode = "keywords"
-            elif line.startswith("tags:"):
-                mode = "tags"
-            elif line.startswith("- ") and mode in ("keywords", "tags"):
-                val = line[2:].strip().strip('"').strip("'")
-                rule[mode].append(val)
-            elif ":" in line:
-                mode = None
-        return rule
+        """Zero-dependency parser for the YAML used in rules: nested maps, lists of scalars, scalars."""
+        lines = [
+            (len(line) - len(line.lstrip()), line.strip())
+            for line in text.splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        ]
+        return _block(lines)
+
+    def _quote(value) -> str:
+        return json.dumps(str(value), ensure_ascii=False)
+
+    def _term(key: str, value) -> str:
+        if key == "keywords":
+            return _quote(value)
+        field, _, modifier = key.partition("|")
+        if modifier == "":
+            return f"{_quote(field)}:={_quote(value)}"
+        if modifier == "contains":
+            return f"{_quote(field)}:~{_quote(re.escape(str(value)))}"
+        if modifier == "re":
+            return f"{_quote(field)}:~{_quote(value)}"
+        if modifier == "gte":
+            return f"{_quote(field)}:>={int(value)}"
+        raise ValueError(f"unsupported Sigma modifier: {modifier}")
+
+    def _selection(fields: dict) -> str:
+        parts = []
+        for key, value in fields.items():
+            terms = [_term(key, v) for v in (value if isinstance(value, list) else [value])]
+            parts.append(terms[0] if len(terms) == 1 else "(" + " OR ".join(terms) + ")")
+        return "(" + " AND ".join(parts) + ")"
 
     def compile_sigma_to_logsql(rule: dict) -> str:
         """Compiles a Sigma detection block into a VictoriaLogs LogsQL query expression."""
-        cat = rule.get("category", "SECURITY_VIOLATION")
-        keywords = rule.get("keywords", [])
-        if not keywords:
-            return f'_time:2m AND category:"{cat}"'
-        escaped_kws = [kw.replace('"', '\\"') for kw in keywords]
-        kw_expr = " OR ".join(f'"{kw}"' for kw in escaped_kws)
-        return f'_time:2m AND category:"{cat}" AND ({kw_expr})'
+        detection = rule["detection"]
+        operators = {"and": "AND", "or": "OR", "not": "NOT"}
+        condition = " ".join(
+            operators.get(word) or _selection(detection[word])
+            for word in detection["condition"].split()
+        )
+        correlation = rule.get("correlation")
+        # The CronJob runs every 2 minutes. Web windows overlap, so a burst across two runs or an event
+        # that arrives a few seconds late is still seen; the cost is that one attack can alert twice.
+        web = rule.get("logsource", {}).get("product") == "web_portal"
+        window = "4m" if correlation else "150s" if web else "2m"
+        query = f"_time:{window} AND ({condition})"
+        if not correlation:
+            return query
+        group = _quote(correlation["group-by"])
+        count = {
+            "event_count": lambda: "count()",
+            "value_count": lambda: f"count_uniq({_quote(correlation['field'])})",
+        }[correlation["type"]]()
+        return (
+            f'{query} AND {group}:* | stats by ({group}) {count} as hits'
+            f' | filter hits:>={int(correlation["gte"])}'
+        )
+
+    def _offenders(rule: dict, rows: list) -> list:
+        """Who to look at: the grouped value for a correlation, else the client IPs of the matches."""
+        correlation = rule.get("correlation")
+        if correlation:
+            return [f'{row.get(correlation["group-by"])} ({row.get("hits")})' for row in rows]
+        return sorted({row["metadata.http.client_ip"] for row in rows if row.get("metadata.http.client_ip")})
 
     def run_sigma_scan():
         results = []
         for yml_file in sorted(RULES_DIR.glob("sigma_rule_*.yml")):
-            rule = parse_simple_sigma_yaml(yml_file.read_text(encoding="utf-8"))
-            logsql_query = compile_sigma_to_logsql(rule)
-            data = urllib.parse.urlencode({"query": logsql_query, "limit": "5"}).encode("utf-8")
+            try:
+                rule = parse_simple_sigma_yaml(yml_file.read_text(encoding="utf-8"))
+                logsql_query = compile_sigma_to_logsql(rule)
+            except Exception as exc:
+                print(f"ERROR skipping invalid rule {yml_file.name}: {exc!r}")
+                continue
+            data = urllib.parse.urlencode({"query": logsql_query, "limit": "100"}).encode("utf-8")
             req = urllib.request.Request(VICTORIALOGS_URL, data=data, method="POST")
             matched_lines = []
             try:
@@ -172,13 +581,20 @@ data:
                 "Execution",
             )
 
+            owasp = next(
+                (t.split(".")[1].upper() for t in rule.get("tags", []) if t.startswith("owasp.")), None
+            )
+            offenders = _offenders(rule, matched_lines)
             hit_count = len(matched_lines)
+            unit = "client(s)" if rule.get("correlation") else "event(s)"
             results.append({
                 "sigma_rule_id": rule.get("id"),
                 "sigma_rule_title": rule.get("title"),
                 "compiled_logsql": logsql_query,
                 "matches_found": hit_count,
                 "mitre_technique": mitre_tech,
+                "owasp": owasp,
+                "offenders": offenders,
             })
 
             if hit_count > 0:
@@ -187,7 +603,8 @@ data:
                     "category": "SECURITY_VIOLATION",
                     "eventType": "SIGMA_RULE_MATCH",
                     "source": "layer5-sigma-logsql-detector",
-                    "message": f"[Sigma Detection-as-Code] Rule '{rule.get('title')}' ({rule.get('id')}) matched {hit_count} event(s) in VictoriaLogs via LogsQL [{logsql_query}]",
+                    "message": f"[Sigma Detection-as-Code] Rule '{rule.get('title')}' ({rule.get('id')}) matched {hit_count} {unit} in VictoriaLogs via LogsQL [{logsql_query}]"
+                    + (f" from {', '.join(offenders[:10])}" if offenders else ""),
                     "clusterOrSubnet": "192.168.1.0/24",
                     "metadata": {
                         "siem_layer": "layer5-detection",
@@ -198,6 +615,8 @@ data:
                         "matches_found": hit_count,
                         "sigma_mitre_technique": mitre_tech,
                         "sigma_mitre_tactic": mitre_tactic,
+                        "owasp": owasp,
+                        "offenders": offenders,
                         "fast_track": False,
                     },
                 }

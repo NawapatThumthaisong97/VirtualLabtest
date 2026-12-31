@@ -1,4 +1,3 @@
-import ipaddress
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -8,6 +7,7 @@ from starlette.requests import Request
 from app.configs.db import SessionLocal
 from app.configs.settings import settings
 from app.exceptions.domain import DomainError
+from app.middlewares.trusted_proxy import is_trusted_proxy
 from app.models.rbac import Role, UserRoleAssignment
 from app.models.user import User, UserRole
 from app.repositories.user_repository import UserRepository
@@ -120,17 +120,8 @@ class AdminAuth(AuthenticationBackend):
         """Verify that request comes from Tailscale network with correct identity"""
         if request.client is None:
             return False
-        
-        try:
-            peer_ip = ipaddress.ip_address(request.client.host)
-            trusted_proxy_cidrs = [
-                ipaddress.ip_network(cidr, strict=False)
-                for cidr in settings.tailscale_trusted_proxy_cidrs
-            ]
-        except ValueError:
-            return False
 
-        if not any(peer_ip in trusted_cidr for trusted_cidr in trusted_proxy_cidrs):
+        if not is_trusted_proxy(request.client.host):
             return False
         tailscale_login = request.headers.get("Tailscale-User-Login", "").strip()
         return tailscale_login.casefold() == expected_email.casefold()

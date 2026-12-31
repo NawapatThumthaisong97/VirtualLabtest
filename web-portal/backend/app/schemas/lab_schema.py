@@ -63,13 +63,13 @@ class LabDetailResponse(LabResponse):
 
 
 # Sending information POST
+# ไม่มี doc_url ทั้งตอนสร้างและแก้: เป็น key ภายในของ storage ตั้งได้จาก POST/DELETE /labs/{id}/doc เท่านั้น
 class LabCreateRequest(CamelModel):
     course_id: UUID
     title: str = Field(max_length=255)
     # ไม่ส่ง = ต่อท้าย (เลขสูงสุดในวิชา + 1) ฟอร์มอาจารย์ไม่ต้องมีช่องนี้
     order_no: int | None = Field(None, gt=0)
     description: str | None = None
-    doc_url: str | None = None
     image_id: UUID | None = None
     due_at: datetime | None = None
     status: LabStatus = LabStatus.DRAFT
@@ -83,7 +83,6 @@ class LabUpdateRequest(CamelModel):
     # ทุก field ต้องมี default None ไม่งั้นกลายเป็น required -> PATCH แก้ field เดียวไม่ได้
     title: str | None = Field(None, max_length=255)
     description: str | None = None
-    doc_url: str | None = None
     order_no: int | None = Field(None, gt=0)
     due_at: datetime | None = None
     status: LabStatus | None = None

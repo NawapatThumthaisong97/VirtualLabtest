@@ -84,6 +84,15 @@ In `web-portal/backend/.env`, set `DATABASE_URL` to the database you intend to m
 
 Both values must be at least 32 characters and must not be the same. Never commit `.env` or paste real secrets into chat. `TAILSCALE_TRUSTED_PROXY_CIDRS_STR` must contain the immediate proxy IP/CIDR that the backend actually sees; leave it empty if SQLAdmin should remain inaccessible until that proxy is configured. The proxy must strip client-supplied Tailscale identity headers before setting its own.
 
+On machines deployed with Ansible, `webservice_environment: production` and `webservice_tailscale_trusted_proxy_cidrs` (the web-service machine's own Tailscale IP, `/32`) are already set, so SQLAdmin only opens through `tailscale serve` on that machine. Run once on it, after enabling MagicDNS and HTTPS certificates in the Tailscale admin console:
+
+```bash
+sudo tailscale serve --bg --https=8443 --set-path=/admin http://<tailscale-ip>:8000/admin
+# open https://<machine>.<tailnet>.ts.net:8443/admin/
+```
+
+Only `/admin` is exposed this way: API calls through the proxy would all appear to come from the web-service machine and break the lab-machine rule. The email of the admin account must match the Tailscale login of the person, and devices with a tag have no login, so they are refused. Do not trust the whole tailnet (`100.64.0.0/10`): any device could then send a forged `Tailscale-User-Login` header.
+
 Install dependencies in the project environment if it is not already provisioned, then verify the database connection and run the schema migration:
 
 ```powershell
@@ -105,7 +114,7 @@ For the local Compose database only, verify that all three roles and their grant
 docker compose -f ..\docker-compose.yml exec db psql -U postgres -d virtual_lab -c "SELECT r.role_name, count(rp.permission_id) AS permission_count FROM roles r LEFT JOIN role_permissions rp ON rp.role_id = r.id AND rp.deleted_at IS NULL GROUP BY r.role_name ORDER BY r.role_name;"
 ```
 
-`init_db.py` delegates to Alembic and never calls `Base.metadata.create_all`. A fresh database runs the baseline and subsequent revisions. For an unversioned database with the complete legacy schema, it stamps the detected baseline/RBAC revision and upgrades. Revision `20261013_03` repairs RBAC soft-delete/provenance columns; revision `20261013_04` repairs the known legacy `courses`, `lab_images`, and `sessions` column drift, preserves old columns, and backfills `sessions.lab_image_id` only when `image_ref` exactly matches one `repository:tag`. Partial or unrecognized schemas are rejected. The RBAC seeder is separate from sample data, creates missing user-role assignments from legacy `users.role` without reactivating revoked assignments, upserts seed-owned grants, and soft-disables stale seed-owned grants without deleting custom grants. Do not edit or delete an applied migration; add a new reversible migration instead. Downgrading the baseline drops the entire application schema and data, so do not use it as a routine rollback.
+`init_db.py` delegates to Alembic and never calls `Base.metadata.create_all`. A fresh database runs the baseline and subsequent revisions. For an unversioned database with the complete legacy schema, it stamps the detected baseline/RBAC revision and upgrades. Revision `20261013_03` repairs RBAC soft-delete/provenance columns; revision `20261013_04` repairs the known legacy `courses`, `lab_images`, and `sessions` column drift, preserves old columns, and backfills `sessions.lab_image_id` only when `image_ref` exactly matches one `repository:tag`. Partial or unrecognized schemas are rejected. Changing `users.role` through the ORM (including the `/admin` page) revokes the previous system role in `user_roles` and grants the new one in the same transaction; a raw SQL `UPDATE users` bypasses this. The RBAC seeder is separate from sample data, creates missing user-role assignments from legacy `users.role` without reactivating revoked assignments, upserts seed-owned grants, and soft-disables stale seed-owned grants without deleting custom grants. Do not edit or delete an applied migration; add a new reversible migration instead. Downgrading the baseline drops the entire application schema and data, so do not use it as a routine rollback.
 
 ### Troubleshooting
 

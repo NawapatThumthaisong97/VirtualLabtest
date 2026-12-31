@@ -26,6 +26,12 @@ variable "bucket_name" {
   default     = "film-mini-project"
 }
 
+variable "manage_bucket" {
+  description = "true = create the bucket and its CORS here. false = the bucket already exists: only add the event pipeline, never touch the bucket or its CORS"
+  type        = bool
+  default     = true
+}
+
 variable "app_domain" {
   description = "Production domain for CORS configuration"
   type        = string

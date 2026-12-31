@@ -1,16 +1,8 @@
-# รัน type check + build + vitest ทั้งหมดของ frontend ทุก PR / push ที่แตะ web-portal/frontend
+# type check + build + vitest ทั้งหมดของ frontend ถูกเรียกจาก ci.yml เมื่อ PR แตะ web-portal/frontend และทุก push เข้า main
 name: Frontend tests
 
 on:
-  pull_request:
-    paths:
-      - "web-portal/frontend/**"
-      - ".github/workflows/frontend-tests.yml"
-  push:
-    branches: [main]
-    paths:
-      - "web-portal/frontend/**"
-      - ".github/workflows/frontend-tests.yml"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -27,9 +19,11 @@ jobs:
         working-directory: web-portal/frontend
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm

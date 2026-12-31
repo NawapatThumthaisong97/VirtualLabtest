@@ -3,7 +3,7 @@
 - Layer 1: Real K3s Container Attack (/etc/shadow read + C2 egress) -> Vector Agent + Falco eBPF over Tailscale
 - Layer 2: Real NATS JetStream StatefulSet Disk Buffer (/data/jetstream) + KV Store (SIEM_ALERT_STATE)
 - Layer 3: Real Vector Aggregator Deployment (VRL -> ECS v8.11.0 + GeoIP + Threat Intelligence IOCs)
-- Layer 4: Real VictoriaLogs Hot Storage (14d LogsQL) + Real AWS S3 Bucket (s3://vlab-siem-cold-storage-568318158381 .parquet)
+- Layer 4: Real VictoriaLogs Hot Storage (14d LogsQL) + Real AWS S3 Bucket (s3://vlab-siem-cold-storage-568318158381 .ndjson.gz)
 - Layer 5: Real Grafana SIEM Command Center (:30300) + Real K8s CronJob Sigma Rules (LogsQL) + Sub-Second Falco Fast-Track (:30080)
 """
 
@@ -85,7 +85,7 @@ def trigger_real_layer1_and_layer2_nats(v1: client.CoreV1Api):
 
 
 def verify_real_layer3_and_layer4(bucket_name: str):
-    print("\n[Layer 3 & Layer 4] Verifying Real ECS v8.11.0 Normalization, VictoriaLogs (Hot) & Real AWS S3 .parquet (Cold)...")
+    print("\n[Layer 3 & Layer 4] Verifying Real ECS v8.11.0 Normalization, VictoriaLogs (Hot) & Real AWS S3 (Cold)...")
     try:
         urllib.request.urlopen(f"http://{K3S_TAILSCALE_IP}:30428/internal/force_flush", timeout=5)
     except Exception:
@@ -112,7 +112,7 @@ def verify_real_layer3_and_layer4(bucket_name: str):
     resp = s3.list_objects_v2(Bucket=bucket_name, Prefix="siem-ecs-archive/")
     objs = sorted(resp.get("Contents", []), key=lambda x: x["LastModified"], reverse=True)
     assert len(objs) >= 1
-    print(f"  ✓ Layer 4 Cold Storage (Real AWS S3) : {len(objs)} .parquet file(s) in s3://{bucket_name}/")
+    print(f"  ✓ Layer 4 Cold Storage (Real AWS S3) : {len(objs)} file(s) in s3://{bucket_name}/")
     print(f"    • Latest AWS S3 Object : s3://{bucket_name}/{objs[0]['Key']} ({objs[0]['Size']} bytes)")
 
 
