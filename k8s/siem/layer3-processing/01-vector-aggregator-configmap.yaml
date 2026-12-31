@@ -270,6 +270,11 @@ data:
         batch:
           max_events: 10
           timeout_secs: 1
+        # ช่วงที่ S3 ล่ม batch จะรอส่งใหม่บน disk และไม่หน่วง sink อื่น เต็มแล้วทิ้งเฉพาะ event ใหม่ของ sink นี้
+        buffer:
+          type: disk
+          max_size: 536870912
+          when_full: drop_newest
 
       # Control Plane API Sink (Admin Monitor UI & PostgreSQL Summary)
       central_siem_control_plane:

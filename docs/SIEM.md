@@ -188,6 +188,7 @@ flowchart TD
   - **วันที่ 30:** ย้ายเข้า `STANDARD_IA` (Infrequent Access) อัตโนมัติ
   - **วันที่ 90:** ย้ายเข้า `GLACIER_IR` (Glacier Instant Retrieval — ราคาถูกมากแต่ดึงไฟล์กลับมาตรวจได้ทันทีในระดับมิลลิวินาที)
   - **วันที่ 365 (1 ปี):** ลบไฟล์ทิ้งอัตโนมัติ (`Expiration: 365 Days`)
+* **เมื่ออัปขึ้น S3 ไม่สำเร็จ:** gateway ตอบ `503` แล้ว Vector Aggregator เก็บ batch ไว้ใน disk buffer (512 MB) และส่งใหม่เองจนสำเร็จ จึงอาจมี event ซ้ำได้บ้าง ดูสาเหตุได้จาก `kubectl -n siem-system logs deploy/s3-cold-storage-archiver` buffer อยู่ใน `emptyDir` จึงห้ามลบหรือ rollout pod `vector-aggregator` ระหว่างที่ S3 ยังล่ม
 
 ---
 
