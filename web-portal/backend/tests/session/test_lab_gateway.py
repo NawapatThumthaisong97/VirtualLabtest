@@ -292,7 +292,7 @@ class TestRoutesEndpoint:
     def test_registered_in_api_router(self):
         """route is registered in the main api_router (path /internal/v1/gateway/routes)"""
         from app.routes import api_router
-        assert "/internal/v1/gateway/routes" in {r.path for r in api_router.routes}
+        assert api_router.url_path_for("gateway_routes") == "/internal/v1/gateway/routes"
 
     def test_not_in_openapi(self):
         """endpoint hidden from OpenAPI docs"""
