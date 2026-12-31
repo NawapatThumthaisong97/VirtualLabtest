@@ -1,0 +1,3 @@
+---
+# เพดาน process + thread ต่อ pod (ทุก pod บนเครื่อง ไม่ใช่แค่ lab) ต้องเท่ากันใน role k3s-server และ k3s-agent
+k3s_pod_max_pids: 4096
