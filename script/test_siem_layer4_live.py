@@ -1,10 +1,9 @@
 """
 Live End-to-End Deployment & Verification Script for SIEM Layer 4: Storage & Retention (Dual-Tier)
 - Tier 1 (Hot Storage): VictoriaLogs on K3s (7-14 days retention, Schema-less, LogsQL search)
-- Tier 2 (Cold Storage): Real AWS S3 Bucket (vlab-siem-cold-storage-568318158381 in ap-southeast-1, 90d-365d Lifecycle, .parquet)
+- Tier 2 (Cold Storage): Real AWS S3 Bucket (vlab-siem-cold-storage-568318158381 in ap-southeast-1, 90d-365d Lifecycle, .ndjson.gz)
 """
 
-import ast
 import json
 import os
 from pathlib import Path
@@ -95,7 +94,7 @@ def provision_real_aws_s3_and_k8s_secret(v1: client.CoreV1Api) -> str:
 
 
 def apply_manifests(v1: client.CoreV1Api, apps_v1: client.AppsV1Api):
-    print("\n[1/5] Deploying Layer 4 Dual-Tier Storage (VictoriaLogs + AWS S3 .parquet) & updating Layer 3 Sinks...")
+    print("\n[1/5] Deploying Layer 4 Dual-Tier Storage (VictoriaLogs + AWS S3) & updating Layer 3 Sinks...")
     manifest_files = sorted(LAYER4_DIR.glob("*.yaml")) + [
         LAYER3_DIR / "01-vector-aggregator-configmap.yaml"
     ]
@@ -152,7 +151,7 @@ def apply_manifests(v1: client.CoreV1Api, apps_v1: client.AppsV1Api):
 
 
 def wait_for_layer4_pods(v1: client.CoreV1Api, timeout_sec: int = 90) -> str:
-    print("\n[2/5] Waiting for VictoriaLogs (Hot Storage), S3 Parquet Archiver (Cold Storage), and Vector Aggregator...")
+    print("\n[2/5] Waiting for VictoriaLogs (Hot Storage), S3 Archiver (Cold Storage), and Vector Aggregator...")
     deadline = time.time() + timeout_sec
     while time.time() < deadline:
         pods = v1.list_namespaced_pod("siem-system").items
@@ -185,7 +184,7 @@ def wait_for_layer4_pods(v1: client.CoreV1Api, timeout_sec: int = 90) -> str:
                 "victorialogs-hot-disk-victorialogs-0", "siem-system"
             )
             print(f"  ✓ Hot Storage Pod  : victorialogs-0 -> Running (PVC '{pvc.metadata.name}'={pvc.status.phase}, Retention=14d)")
-            print(f"  ✓ Cold Storage Pod : {s3_pod} -> Running (AWS S3 .parquet Archiver, Retention=90d-365d)")
+            print(f"  ✓ Cold Storage Pod : {s3_pod} -> Running (AWS S3 Archiver, Retention=90d-365d)")
             print("  ✓ Processor Pod    : vector-aggregator -> Running (Dual-Tier Fan-out Active)")
             return s3_pod
         time.sleep(2)
@@ -256,7 +255,7 @@ def publish_production_events_through_pipeline(v1: client.CoreV1Api):
         stdout=True,
         tty=False,
     )
-    print("  ✓ 4 multi-stream events published! Waiting 4s for VictoriaLogs indexing & Real AWS S3 .parquet upload...")
+    print("  ✓ 4 multi-stream events published! Waiting 4s for VictoriaLogs indexing & Real AWS S3 upload...")
     time.sleep(4)
 
 
@@ -297,7 +296,7 @@ def verify_real_aws_s3_parquet_cold_storage(bucket_name: str):
     resp = s3.list_objects_v2(Bucket=bucket_name, Prefix="siem-ecs-archive/")
     contents = sorted(resp.get("Contents", []), key=lambda x: x["LastModified"], reverse=True)
     print(f"  ✓ Real AWS S3 Bucket     : s3://{bucket_name} (Region: {aws_region})")
-    print(f"  ✓ Real .parquet Objects  : {len(contents)} file(s) physically stored in AWS S3!")
+    print(f"  ✓ Archived Objects       : {len(contents)} file(s) physically stored in AWS S3!")
     for obj in contents[:3]:
         print(f"    • s3://{bucket_name}/{obj['Key']} ({obj['Size']} bytes, LastModified={obj['LastModified']})")
     print(f"  ★ AWS S3 Console Link    : https://{aws_region}.console.aws.amazon.com/s3/buckets/{bucket_name}?region={aws_region}")
@@ -306,7 +305,7 @@ def verify_real_aws_s3_parquet_cold_storage(bucket_name: str):
 
 if __name__ == "__main__":
     print("=" * 78)
-    print("  LIVE TEST: SIEM Layer 4 (VictoriaLogs Hot Storage + Real AWS S3 .parquet)")
+    print("  LIVE TEST: SIEM Layer 4 (VictoriaLogs Hot Storage + Real AWS S3)")
     print("=" * 78)
     config.load_kube_config(str(KUBECONFIG_PATH))
     v1 = client.CoreV1Api()

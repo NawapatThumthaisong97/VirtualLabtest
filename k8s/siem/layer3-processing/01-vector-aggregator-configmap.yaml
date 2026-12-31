@@ -258,7 +258,7 @@ data:
           max_events: 10
           timeout_secs: 1
 
-      # Layer 4 Tier 2 (Cold Storage): AWS S3 .parquet Archiver (90 Days - 1 Year Retention)
+      # Layer 4 Tier 2 (Cold Storage): AWS S3 .ndjson.gz Archiver (90 Days - 1 Year Retention)
       aws_s3_cold_storage_parquet:
         type: http
         inputs:
