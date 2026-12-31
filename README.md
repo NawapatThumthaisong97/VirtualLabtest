@@ -24,4 +24,4 @@
   <img src="assets/architecture.png" alt="โครงสร้างของ Virtual Lab แบ่งเป็นชั้น: Lab Work, IoT และ Sandbox, เว็บ Virtual Lab, Kubernetes Cluster, AWS Cloud, Storage, Application services และ Platform services" width="720">
 </p>
 
-ก่อน commit ครั้งแรก ให้ติดตั้งตัวตรวจ secret ตาม [docs/SECRET_SCANNING.md](docs/SECRET_SCANNING.md)
+
